@@ -1,372 +1,372 @@
 # WhatsOnMyNet
 
-*English version: [README.en.md](README.en.md)*
+*Deutsche Fassung: [README.de.md](README.de.md)*
 
-**Finde, was in deinem Netz läuft - und behalte nur, was wichtig ist.**
+**Find what is on your network - keep what matters.**
 
-Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scannt dein Netz, erkennt Geräte selbst, überwacht Webseiten, Dienste, Server und Hypervisoren und meldet sich, bevor jemand anruft. Läuft lokal, lädt nichts aus dem Internet, liest fremde Systeme nur.
+Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans your network, recognises devices by itself, watches websites, services, servers and hypervisors and tells you before someone calls. Runs locally, loads nothing from the internet, only reads other systems.
 
-> **Für den eigenen Einsatz gebaut - Nutzung in eigener Verantwortung.** Ich habe WhatsOnMyNet in erster Linie für mich selbst entwickelt, weil ich genau so ein Werkzeug in meiner eigenen Umgebung haben wollte: einfach im Einstieg wie Uptime Kuma, aber mit Inventar, Meldungen, Sensoren und Ausfallsicherung, wenn man tiefer gräbt. Ich nutze es selbst im Betrieb; Fehler fallen mir dadurch meist schnell auf und werden zügig behoben. Wenn du WhatsOnMyNet ebenfalls einsetzen möchtest: gern - aber in eigener Verantwortung. Es gibt keine Gewährleistung und keine Haftung (Abschnitte 15 und 16 der [Lizenz](LICENSE)). Probier es zuerst in einer Testumgebung aus und leg Sicherungen an. Fehlerberichte und Verbesserungsvorschläge sind willkommen - am besten als [Issue](https://github.com/soleil0815/whatsonmynet/issues); Sicherheitslücken bitte nicht öffentlich, sondern wie in [SECURITY.md](SECURITY.md) beschrieben melden. Support oder feste Antwortzeiten kann ich nicht zusagen.
+> **Built for my own use - use at your own responsibility.** I built WhatsOnMyNet primarily for myself, because I wanted exactly this kind of tool for my own environment: as easy to start with as Uptime Kuma, but with inventory, messages, sensors and failover when you dig deeper. I run it in production myself, so I usually notice bugs quickly and fix them promptly. If you would like to use WhatsOnMyNet too: you are welcome to - at your own responsibility. There is no warranty and no liability (sections 15 and 16 of the [license](LICENSE)). Try it in a test environment first and keep backups. Bug reports and suggestions for improvement are welcome - preferably as an [issue](https://github.com/soleil0815/whatsonmynet/issues); please report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md). I cannot promise support or response times.
 
-![Meldungen durchsuchen und zeitlich eingrenzen](.github/readme/logsearch-de.webp)
+![Search messages and narrow them in time](.github/readme/logsearch-en.webp)
 
 <p>
-  <img src=".github/readme/dashboard-de.webp" alt="Übersicht: was zu tun ist" width="49%">
-  <img src=".github/readme/monitoring-de.webp" alt="Monitoring" width="49%">
-  <img src=".github/readme/virtualization-de.webp" alt="Proxmox und Hyper-V" width="49%">
-  <img src=".github/readme/topology-de.webp" alt="Netzplan" width="49%">
-  <img src=".github/readme/eventrules-de.webp" alt="Windows-Ereignisse mit Regeln" width="49%">
-  <img src=".github/readme/sensors-de.webp" alt="Sensoren mit Grenzwert" width="49%">
+  <img src=".github/readme/dashboard-en.webp" alt="Overview: what needs doing" width="49%">
+  <img src=".github/readme/monitoring-en.webp" alt="Monitoring" width="49%">
+  <img src=".github/readme/virtualization-en.webp" alt="Proxmox and Hyper-V" width="49%">
+  <img src=".github/readme/topology-en.webp" alt="Network map" width="49%">
+  <img src=".github/readme/eventrules-en.webp" alt="Windows events with rules" width="49%">
+  <img src=".github/readme/sensors-en.webp" alt="Sensors with thresholds" width="49%">
 </p>
 
-📖 **Handbuch:** [als PDF](public/help/WhatsOnMyNet-Handbuch.pdf) · in der App unter *Hilfe* · [English manual](public/help/WhatsOnMyNet-Manual.pdf) · **Neuigkeiten:** [CHANGELOG.md](CHANGELOG.md)
+📖 **Manual:** [as PDF](public/help/WhatsOnMyNet-Manual.pdf) · in the app under *Help* · [deutsches Handbuch](public/help/WhatsOnMyNet-Handbuch.pdf) · **What's new:** [CHANGELOG.en.md](CHANGELOG.en.md)
 
-### Auf einen Blick
+### At a glance
 
 | | |
 |---|---|
-| 🔍 **Scan und Inventar** | Schonender Scan mit Radar, Hersteller und Gerätetyp von selbst (auch Telematik), Inventar per Häkchen, MAC als Ausweis, Netzplan aus den Switches |
-| 📈 **Monitoring** | Neue Geräte sind gleich überwacht (Monitor und erste Sensoren von selbst); Web, TCP, Ping, Netzlaufwerke, Docker, MariaDB/PostgreSQL/Redis, Zertifikate - mit Eskalation, Abhängigkeiten, Gruppen (ein Alarm je Gruppe), Wartungsfenstern, Verlauf über ein Jahr und Statusseiten ohne Anmeldung (wie in Uptime Kuma) |
-| 🌡️ **Sensoren wie bei PRTG** | Toner, Festplatten, Ports, USV, jede Temperatur, CPU, RAM, VMs und Sicherungen - mit Grenzwert, Alarm und Diagramm, das Ausfälle mit Beginn, Ende und Dauer zeigt |
-| 🖥️ **Virtualisierung und Hardware** | Proxmox VE/Backup Server (auch Cluster), VMware, Hyper-V, XCP-ng, Nutanix, oVirt, KVM; UniFi, Omada, MikroTik; iDRAC, iLO, XClarity per Redfish. Läuft auf Knoten oder VMs das Skript, stehen Updates, Neustart, Dienste und Festplatten gleich mit dabei |
-| 🧪 **Weitere Prüfungen** | Mailserver (SMTP/IMAP/POP3 mit TLS und Zertifikat), DNS, LDAP/Active Directory, Zeitserver (NTP), Microsoft SQL Server |
-| 🔔 **Meldungen** | SNMP-Traps, Syslog (UDP, TCP, TLS) und Windows-Ereignisse (NXLog, Fluent Bit) empfangen, dem Gerät zuordnen, sofort alarmieren; Ereignisregeln schicken ausgewählte Meldungen per Mail oder ans Ticketsystem |
-| 📈 **Prometheus & Grafana** | /metrics mit Schlüssel, fertiges Grafana-Dashboard |
-| 🧩 **Eigene Prüfungen und Plugins** | Eigene Skripte im Checkmk-Format (Local Checks) auf Windows- und Linux-Rechnern; Plugins direkt in WhatsOnMyNet schreiben, für alle oder einzelne Rechner verteilen - es läuft nur genau die freigegebene Datei, ihre Werte werden Sensoren |
-| 💾 **Veeam** | Jobs mit letztem Ergebnis, Repositories - Veeam Backup & Replication 12+ (REST, nur lesend) |
-| ☁️ **Cloud** | AWS, Azure, Google Cloud, Microsoft 365 (Dienststatus, Störungen, Lizenzen): VMs mit den Prüfungen des Anbieters, Datenbanken, Load Balancer, Alarme, Kosten - nur lesend |
-| 💻 **Rechner ohne Agent** | Windows und Linux melden sich per kleinem Skript: CPU, RAM, Laufwerke, Dienste, Updates, Virenschutz, Temperaturen |
-| 🔔 **Benachrichtigungen** | E-Mail, Telegram, Teams, Slack, Discord, Matrix, Signal, ntfy, Gotify, Pushover, Home Assistant, Webhook und über Apprise 100 weitere |
-| 🛟 **Ausfallsicherung** | Ein zweites WhatsOnMyNet als Standby übernimmt, wenn der Master ausfällt, und gibt danach samt Messwerten wieder ab; er weiß alles, was der Master weiß, auch die Meldungen - gekoppelt mit einem Code |
-| 🔒 **Sicherheit** | HTTPS ab dem ersten Start, Active Directory, Zwei-Faktor-Anmeldung, Rechte pro Standort, Passwörter verschlüsselt, nur lesender Zugriff auf fremde Systeme |
+| 🔍 **Scan and inventory** | Gentle scan with radar, manufacturer and device type by itself (Telematik too), inventory by ticking, MAC as identity, network map from the switches |
+| 📈 **Monitoring** | New devices are watched right away (monitor and first sensors by themselves); web, TCP, ping, network drives, Docker, MariaDB/PostgreSQL/Redis, certificates - with escalation, dependencies, groups (one alarm per group), maintenance windows, a year of history and status pages without login (as in Uptime Kuma) |
+| 🌡️ **Sensors like PRTG** | Toner, disks, ports, UPS, every temperature, CPU, RAM, VMs and backups - with limit, alarm and a chart that shows outages with start, end and length |
+| 🖥️ **Virtualization and hardware** | Proxmox VE/Backup Server (clusters too), VMware, Hyper-V, XCP-ng, Nutanix, oVirt, KVM; UniFi, Omada, MikroTik; iDRAC, iLO, XClarity via Redfish. If nodes or VMs run the script, updates, restart, services and disks are shown right along |
+| 🧪 **More checks** | Mail servers (SMTP/IMAP/POP3 with TLS and certificate), DNS, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server |
+| 🔔 **Messages** | Receive SNMP traps, syslog (UDP, TCP, TLS) and Windows events (NXLog, Fluent Bit), match them to the device, alarm at once; event rules send chosen messages by mail or to the ticket system |
+| 📈 **Prometheus & Grafana** | /metrics with a key, ready-made Grafana dashboard |
+| 🧩 **Own checks and plugins** | Own scripts in the Checkmk format (local checks) on Windows and Linux machines; plugins written right in WhatsOnMyNet, handed out for all or single machines - only exactly the approved file runs, its values become sensors |
+| 💾 **Veeam** | Jobs with last result, repositories - Veeam Backup & Replication 12+ (REST, read only) |
+| ☁️ **Cloud** | AWS, Azure, Google Cloud, Microsoft 365 (service health, incidents, licences): VMs with the checks of the provider, databases, load balancers, alarms, costs - read only |
+| 💻 **Machines without agent** | Windows and Linux report through a small script: CPU, RAM, drives, services, updates, antivirus, temperatures |
+| 🔔 **Notifications** | E-mail, Telegram, Teams, Slack, Discord, Matrix, Signal, ntfy, Gotify, Pushover, Home Assistant, webhook and 100 more through Apprise |
+| 🛟 **Failover** | A second WhatsOnMyNet as standby takes over when the master fails and hands back afterwards, measurements included; it knows everything the master knows, the messages too - paired with a code |
+| 🔒 **Security** | HTTPS from the first start, Active Directory, two-factor sign-in, rights per location, passwords encrypted, read-only access to other systems |
 
 | | | |
 |---|---|---|
-| ![Scan mit Radar](public/help/img/scan-de.png) | ![Netzplan](public/help/img/topology-de.png) | ![Monitoring](public/help/img/monitoring-de.png) |
-| Schonender Scan mit Radar | Netzplan aus den Switches | Monitoring nach Gruppe, mit Verlauf |
-| ![Monitor mit Ausfällen](public/help/img/monitor-de.png) | ![Sensor mit Grenzwert](public/help/img/sensor-de.png) | ![Sensoren](public/help/img/sensors-de.png) |
-| Ausfälle mit Beginn, Ende und Dauer | Sensor mit Grenzwert und Alarmzeiten | Sensoren: Temperatur, RAM, Speicher, VMs |
-| ![Drucker](public/help/img/printer-de.png) | ![Switch](public/help/img/switch-de.png) | ![Virtualisierung](public/help/img/proxmox-de.png) |
-| Toner, Trommel, Zähler | Ports und angeschlossene Geräte | Proxmox, Hyper-V und mehr |
-| ![Ausfallsicherung](public/help/img/failover-de.png) | ![Bericht](public/help/img/report-de.png) | ![Benachrichtigungen](public/help/img/settings-de.png) |
-| Ausfallsicherung mit Standby | Geplante Berichte per E-Mail | Einstellungen mit kurzer Erklärung |
-| ![Meldungen](public/help/img/events-de.png) | ![Ereignisregeln](public/help/img/eventrules-de.png) | ![Cloud](public/help/img/cloud-de.png) |
-| Syslog, Traps und Windows-Ereignisse | Ereignisregeln: Mail oder Ticket | AWS, Azure, Google Cloud |
-| ![Statusseite](public/help/img/statuspage-de.png) | ![Übersicht](public/help/img/dashboard-de.png) | ![NAS](public/help/img/nas-de.png) |
-| Statusseite ohne Anmeldung | Übersicht auf einen Blick | NAS mit Platten und Volumes |
+| ![Scan with radar](public/help/img/scan-en.png) | ![Network map](public/help/img/topology-en.png) | ![Monitoring](public/help/img/monitoring-en.png) |
+| Gentle scan with radar | Network map from the switches | Monitoring by group, with history |
+| ![Monitor with outages](public/help/img/monitor-en.png) | ![Sensor with limit](public/help/img/sensor-en.png) | ![Sensors](public/help/img/sensors-en.png) |
+| Outages with start, end and length | Sensor with limit and alarm periods | Sensors: temperature, RAM, storage, VMs |
+| ![Printer](public/help/img/printer-en.png) | ![Switch](public/help/img/switch-en.png) | ![Virtualization](public/help/img/proxmox-en.png) |
+| Toner, drum, counter | Ports and attached devices | Proxmox, Hyper-V and more |
+| ![Failover](public/help/img/failover-en.png) | ![Report](public/help/img/report-en.png) | ![Notifications](public/help/img/settings-en.png) |
+| Failover with standby | Scheduled reports by e-mail | Settings with a short explanation |
+| ![Messages](public/help/img/events-en.png) | ![Event rules](public/help/img/eventrules-en.png) | ![Cloud](public/help/img/cloud-en.png) |
+| Syslog, traps and Windows events | Event rules: mail or ticket | AWS, Azure, Google Cloud |
+| ![Status page](public/help/img/statuspage-en.png) | ![Overview](public/help/img/dashboard-en.png) | ![NAS](public/help/img/nas-en.png) |
+| Status page without login | Overview at a glance | NAS with disks and volumes |
 
-> Gebaut für den eigenen Einsatz. Wer WhatsOnMyNet nutzt, tut das in eigener Verantwortung.
+> Built for own use. Whoever uses WhatsOnMyNet does so at their own risk.
 
-## Was WhatsOnMyNet kann
+## What WhatsOnMyNet does
 
-- **Schonender Netzwerkscan** - Geräte im eigenen Netz werden über ARP gefunden (jedes Gerät antwortet darauf, auch mit geschlossener Firewall), in gerouteten Netzen über Ping und wenige TCP-Verbindungsversuche. Geprüft werden nur 26 typische Ports, gedrosselt auf 40 Versuche pro Sekunde. Für eine Firewall sieht das aus wie normaler Netzwerkverkehr.
-- **Automatische Erkennung** - Hersteller aus der MAC-Adresse (IEEE-Liste), Gerätetyp aus offenen Ports, Titel der Weboberfläche, Zertifikat, SNMP (nur lesend; v1/v2c oder v3 mit Authentifizierung und Verschlüsselung), NetBIOS-Name und Reverse DNS. Unsichere Erkennungen sind markiert, den Typ kannst du vor dem Übernehmen ändern.
-- **Telematik** - Kartenterminals (SICCT-Port 4742, ORGA, Cherry …) und TI-Konnektoren (KoCoBox, secunet, RISE …) bekommen ein eigenes Symbol und eine eigene Kategorie. Ihre Tiefenprüfung bleibt immer beim schonenden Profil - auch bei einem noch unklaren Gerät: Die Tiefenprüfung fragt zuerst nur Port 4742 (SICCT) ab; antwortet er, bleibt es beim schonenden Profil.
-- **Nur übernehmen, was du willst** - Scan-Ergebnis in vier Reitern: *Neu*, *Geändert*, *Bekannt*, *Ignoriert*. Neue Geräte per Häkchen übernehmen oder dauerhaft ignorieren. Übernehmen und Ignorieren geht aus dem neuesten Scan eines Subnetzes; ältere Scans bleiben lesbar, „Nicht mehr ignorieren“ geht auch dort.
-- **MAC-Adresse als Ausweis** - ändert sich die IP eines bekannten Geräts, übernimmt der nächste Scan die neue Adresse automatisch, mit Eintrag im Verlauf. Einen von Hand eingetragenen Rechnernamen lässt der Scan stehen; er füllt den Namen nur, solange er leer ist oder vom Scan stammt.
-- **Inventar** - Suche über alles, Filter nach Typ und Standort, Ansicht als Liste, nach Subnetz oder nach Typ, Status „beim letzten Scan gesehen“, Export als CSV (Excel) und JSON.
-- **Suche über alles und Erste Schritte** - Strg K (⌘K) findet von jeder Seite Geräte (auch per IP oder MAC), Monitore, Sensoren, Einstellungen und Kapitel im Handbuch. Auf einer neuen Installation führt die Liste „Erste Schritte“ auf der Übersicht vom Standort über den ersten Scan bis zum ersten Monitor.
-- **Schnellzugriff** - ein Klick öffnet die Weboberfläche des Geräts (Proxmox auf 8006, Synology auf 5001, Drucker …). Die Adresse schlägt der Scan vor.
-- **Kauf, Garantie, Wartung** - optionale Felder mit Hinweis auf der Übersicht, wenn die Garantie bald endet.
-- **Tiefenprüfung** - für einzelne unklare Geräte, von Hand gestartet: rund 110 Ports und alle Weboberflächen.
-- **Standorte** - fassen Subnetze zusammen. Vor dem Scan nur noch Häkchen setzen, gefundene Geräte bekommen ihren Standort automatisch.
-- **Benutzer und Rollen** - Administrator, Bearbeiter, Nur lesen; Anmeldung auch über Active Directory, Rechte auf Standorte beschränkbar (ab 0.3).
-- **HTTPS ab dem ersten Start** - selbst erzeugtes Zertifikat, eigenes Zertifikat (PEM oder PFX) in der Oberfläche hochladbar, HTTP leitet auf HTTPS um (außer für einen vertrauten Reverse Proxy, siehe unten).
-- **Deutsch und Englisch**, hell und dunkel, auch am Handy bedienbar.
+- **Gentle network scan** - devices in local networks are found via ARP (every device answers, even with a closed firewall), in routed networks via ping and a few TCP connection attempts. Only 26 typical ports are checked, limited to 40 attempts per second. To a firewall this looks like normal traffic.
+- **Automatic recognition** - manufacturer from the MAC address (IEEE registry), device type from open ports, web interface title, certificate, SNMP (read-only; v1/v2c or v3 with authentication and encryption), NetBIOS name and reverse DNS. Unsure guesses are marked; you can change the type before adopting.
+- **Telematik** - card terminals (SICCT port 4742, ORGA, Cherry …) and TI connectors (KoCoBox, secunet, RISE …) get their own icon and category. Their deep check always keeps the gentle profile - also for a device not yet recognised: the deep check first asks port 4742 (SICCT) alone; if it answers, the gentle profile stays.
+- **Adopt only what you want** - scan results in four tabs: *New*, *Changed*, *Known*, *Ignored*. Tick new devices to adopt them or ignore them for good. Adopt and ignore work from the newest scan of a subnet; older scans stay readable, and "Stop ignoring" works there too.
+- **MAC address as identity** - when a known device gets a new IP, the next scan takes it over automatically, with an entry in the history. A host name typed by hand stays; the scan only fills the name while it is empty or came from the scan.
+- **Inventory** - search across everything, filter by type and location, view as list, by subnet or by type, "seen in the last scan" status, export as CSV (Excel) and JSON.
+- **Search everything and first steps** - Ctrl K (⌘K) finds devices (also by IP or MAC), monitors, sensors, settings and chapters of the manual from every page. On a new installation the "First steps" list on the overview leads from the location through the first scan to the first monitor.
+- **Quick access** - one click opens the device's web interface (Proxmox on 8006, Synology on 5001, printers …). The scan suggests the address.
+- **Purchase, warranty, maintenance** - optional fields, with a notice on the overview when a warranty ends soon.
+- **Deep check** - for single unclear devices, started by hand: about 110 ports and all web interfaces.
+- **Locations** - group subnets. Before a scan you just tick them; devices found get their location automatically.
+- **Users and roles** - administrator, editor, read only; sign-in with Active Directory too, rights can be limited to locations (from 0.3).
+- **HTTPS from the first start** - generated certificate, own certificate (PEM or PFX) uploadable in the interface, HTTP redirects to HTTPS (except for a trusted reverse proxy, see below).
+- **German and English**, light and dark, usable on a phone.
 
-![Inventar](public/help/img/inventory-de.png)
+![Inventory](public/help/img/inventory-en.png)
 
-## Monitoring (ab Version 0.2)
+## Monitoring (from version 0.2)
 
-WhatsOnMyNet überwacht Geräte, Dienste und Webseiten und ersetzt damit Uptime Kuma für den Online-Status:
+WhatsOnMyNet monitors devices, services and websites and replaces Uptime Kuma for the online status:
 
-- **Prüfungen**: Web (HTTP/HTTPS mit gültigen Statuscodes und optionalem Stichwort), TCP-Port oder Ping, alle 20 Sekunden bis 24 Stunden.
-- **Ohne Fehlalarme**: Ein Alarm kommt erst nach mehreren Fehlversuchen hintereinander (Standard 3), eine Entwarnung mit der Dauer des Ausfalls. Optional wiederholt sich der Alarm, solange die Störung anhält.
-- **Zertifikate**: Bei HTTPS wird das Ablaufdatum gelesen, gewarnt wird z. B. 30, 14 und 7 Tage vorher, jede Stufe einmal. Die Prüfung von Kette und Name ist für Internetseiten einschaltbar; LAN-Geräte mit selbstsigniertem Zertifikat funktionieren ohne.
-- **Benachrichtigungen** unter *Einstellungen → Benachrichtigungen*: Discord, Slack, Microsoft Teams, Google Chat, Mattermost, Rocket.Chat, Matrix, Signal, WhatsApp (CallMeBot), ntfy, Gotify, Pushover, Pushbullet, Home Assistant und Apprise (über 100 weitere Dienste), jeweils mit kurzer Anleitung im Formular; außerdem E-Mail (über den SMTP-Server), Telegram-Bot (Token von @BotFather, Chat-ID) und Webhook mit eigener JSON-Vorlage (`{{text}}`, `{{name}}`, `{{status}}`, `{{message}}`, `{{target}}`, `{{time}}`) und optionalem Header für einen Schlüssel. Token und Header werden verschlüsselt gespeichert. Jeder Kanal hat eine Testnachricht.
-- **Wartungsfenster** einmalig oder wöchentlich (auch über Mitternacht), für alle oder ausgewählte Monitore - währenddessen keine Alarme. Der Status „Wartung“ steht ab Beginn des Fensters da, nicht erst nach der nächsten Prüfung.
-- **Mehrere auf einmal**: In den Listen *Monitore* und *Sensoren* lassen sich Zeilen ankreuzen (auch alle angezeigten) und gemeinsam bearbeiten - Prüfintervall, Fehlversuche, Zeitlimit, Wiederholung, Eskalation, Kanäle, bei Sensoren auch Grenzwert - oder gemeinsam pausieren, fortsetzen und löschen.
-- **Verfügbarkeit** über 24 Stunden, 7 und 30 Tage, Antwortzeit als Diagramm, Ereignisse mit Hinweis, an wen gemeldet wurde.
-- **Geräte**: Auf der Seite eines Geräts legt „Überwachen“ einen passenden Monitor an (Weboberfläche, sonst Ping oder ein offener Port). Ändert der Scan die IP-Adresse eines Geräts, ziehen seine Monitore mit. Ein Monitor mit gespeichertem Passwort (Datenbank, Netzlaufwerk) zieht nicht mit: Er wird pausiert, seine Benachrichtigungskanäle bekommen eine Meldung, und mit dem neu eingegebenen Passwort läuft er an der neuen Adresse weiter - das Passwort geht nie ungefragt an eine andere Adresse. Kehrt das Gerät zur alten Adresse zurück, läuft er von selbst wieder.
+- **Checks**: web (HTTP/HTTPS with valid status codes and an optional keyword), TCP port or ping, every 20 seconds up to 24 hours.
+- **No false alarms**: an alarm comes only after several failed checks in a row (default 3), the all-clear with the length of the outage. Optionally the alarm repeats while the outage lasts.
+- **Certificates**: for HTTPS the expiry date is read; warnings e.g. 30, 14 and 7 days before, each step once. Checking chain and name can be switched on for internet sites; LAN devices with self-signed certificates work without it.
+- **Notifications** under *Settings → Notifications*: Discord, Slack, Microsoft Teams, Google Chat, Mattermost, Rocket.Chat, Matrix, Signal, WhatsApp (CallMeBot), ntfy, Gotify, Pushover, Pushbullet, Home Assistant and Apprise (more than 100 further services), each with a short guide in the form; also email (through the SMTP server), Telegram bot (token from @BotFather, chat ID) and webhook with an own JSON template (`{{text}}`, `{{name}}`, `{{status}}`, `{{message}}`, `{{target}}`, `{{time}}`) and an optional header for a key. Token and header are stored encrypted. Every channel has a test message.
+- **Maintenance windows** once or weekly (also across midnight), for all or selected monitors - no alarms meanwhile. The status "maintenance" is shown from the start of the window, not only after the next check.
+- **Several at once**: in the *Monitors* and *Sensors* lists, tick rows (also all shown) and edit them together - check interval, failed checks, time limit, repeat, escalation, channels, for sensors also the limit - or pause, resume and delete them together.
+- **Availability** over 24 hours, 7 and 30 days, response time chart, events showing who was notified.
+- **Devices**: on a device page, “Monitor” adds a fitting monitor (web interface, else ping or an open port). When the scan changes a device's IP address, its monitors follow. A monitor with a stored password (database, network share) does not follow: it is paused, its notification channels get a message, and with the password entered again it continues at the new address - the password is never sent to another address unasked. When the device returns to the old address, it runs again by itself.
 
-Prüfergebnisse bleiben 7 Tage im Detail und stundenweise über ein Jahr gespeichert.
+Check results are kept in detail for 7 days and hourly for a year.
 
-### Docker-Container und Datenbanken (ab Version 0.3)
+### Docker containers and databases (from version 0.3)
 
-- **Docker**: Unter *Einstellungen → Docker* trägst du deine Docker-Hosts ein. Ein Monitor vom Typ *Docker-Container* meldet, wenn ein Container nicht läuft, ständig neu startet oder sein Healthcheck „unhealthy“ meldet. „Alle laufenden überwachen“ legt mit einem Klick für jeden Container einen Monitor an.
-  Empfohlen ist ein **Socket-Proxy** auf dem Docker-Host, der nur lesende Container-Abfragen erlaubt (z. B. `tecnativa/docker-socket-proxy` mit `CONTAINERS=1`, `POST=0`; Adresse dann `http://<host>:2375`). Die Vorlage steht in den Einstellungen. Den Docker-Socket direkt in den Container einzubinden ist nicht vorgesehen: WhatsOnMyNet läuft dort als normaler Benutzer ohne die Gruppe `docker` (und der Socket gäbe mehr Rechte als nötig) - nimm den Socket-Proxy.
-- **Datenbanken**: MariaDB/MySQL, PostgreSQL und Redis/Valkey. Geprüft wird: anmelden und eine harmlose Abfrage (Version bzw. `PING`), auf Wunsch über TLS. Lege dafür am besten einen eigenen Benutzer nur mit Login-Recht an. Das Passwort wird verschlüsselt gespeichert und nie an den Browser zurückgegeben.
+- **Docker**: add your Docker hosts under *Settings → Docker*. A monitor of type *Docker container* reports when a container is not running, keeps restarting or its health check says "unhealthy". "Watch all running" creates a monitor for every container with one click.
+  Recommended is a **socket proxy** on the Docker host that only allows read-only container queries (e.g. `tecnativa/docker-socket-proxy` with `CONTAINERS=1`, `POST=0`; address `http://<host>:2375`). The template is shown in the settings. Mounting the Docker socket directly into the container is not intended: WhatsOnMyNet runs there as a normal user without the group `docker` (and the socket would grant more rights than needed) - use the socket proxy.
+- **Databases**: MariaDB/MySQL, PostgreSQL and Redis/Valkey. The check logs in and runs one harmless query (version or `PING`), optionally over TLS. Best create a user of its own with login rights only. The password is stored encrypted and never sent back to the browser.
 
-### Sensoren (ab Version 0.4)
+### Sensors (from version 0.4)
 
-Wie bei PRTG lässt sich jeder Wert, den ein Gerät liefert, als eigener Monitor überwachen - mit Verlauf, Alarm und Wartungsfenstern:
+Like in PRTG, every value a device delivers can be watched as a monitor of its own - with history, alarm and maintenance windows:
 
-- **Sensor (Gerätewert)**: auf der Geräteseite „Sensor anlegen“, dann Wert und Bedingung wählen - z. B. „Toner Cyan kleiner oder gleich 10 %“, „Volume 1 größer oder gleich 85 %“, „Temperatur Drive 2 über 50 °C“, „Port 10 (Uplink) verbunden“, „Festplatte/Speicherpool in Ordnung“, „Störungen am Drucker“. Gelesen wird der letzte Stand der Drucker-/Switch-/NAS-Abfrage, ohne zusätzliche Anfragen ans Gerät. Werte, die schon ein anderer Sensor überwacht, bietet der Dialog nicht noch einmal an.
-- **SNMP-Wert (OID)**: jeder per SNMP lesbare Wert mit eigener Bedingung (kleiner, größer, gleich, enthält Text …) - z. B. Restlaufzeit einer USV, Temperatur einer Klimaanlage, Sitzungen einer Firewall.
-- Der Verlauf zeigt den gemessenen Wert über 24 Stunden bis zu einem Jahr (ab 30 Tagen als Stundenzusammenfassung).
+- **Sensor (device value)**: "Add sensor" on the device page, then choose value and condition - e.g. "toner cyan less than or equal 10 %", "volume 1 at least 85 %", "temperature drive 2 above 50 °C", "port 10 (uplink) connected", "disk/storage pool fine", "faults at the printer". It reads the latest state of the printer/switch/NAS query, without extra requests to the device. Values another sensor already watches are not offered again.
+- **SNMP value (OID)**: any value readable via SNMP with its own condition (less, greater, equal, contains text …) - e.g. runtime left of a UPS, temperature of an air conditioner, sessions of a firewall.
+- The history shows the measured value over 24 hours up to one year (from 30 days as an hourly summary).
 
-### Netzlaufwerke (ab Version 0.4)
+### Network drives (from version 0.4)
 
-Der Typ **Netzlaufwerk (SMB)** meldet sich an einer Windows- oder NAS-Freigabe an (z. B. `\\fs01\Abteilung`), liest sie oder einen bestimmten Ordner und fragt den freien Platz ab - über SMB 2/3 und nur lesend. Gemeldet wird, wenn die Anmeldung scheitert (Passwort abgelaufen, Konto gesperrt), die Freigabe oder der Ordner fehlt, der Zugriff verweigert wird oder weniger als … % bzw. … GB frei sind. Am besten ein eigenes Konto nur mit Leserecht verwenden; das Passwort wird verschlüsselt gespeichert und nur über die Umgebung an `smbclient` übergeben, nie auf der Befehlszeile. Im Bericht gibt es den Abschnitt *Netzlaufwerke* mit dem freien Platz.
+The kind **Network drive (SMB)** signs in to a Windows or NAS share (e.g. `\\fs01\Department`), reads it or a given folder and asks for the free space - over SMB 2/3 and read-only. It reports when the sign-in fails (password expired, account locked), the share or folder is missing, access is denied or less than … % or … GB are free. Best use an account of its own with read rights only; the password is stored encrypted and handed to `smbclient` only through the environment, never on the command line. Reports have the section *Network drives* with the free space.
 
 ## Installation
 
-Voraussetzung: ein **Linux-Host mit Docker** (Server, VM, Proxmox-LXC mit Docker, Synology Container Manager). WhatsOnMyNet läuft im **Host-Netzwerk** - nur so sieht es die MAC-Adressen deiner Geräte. Docker Desktop unter Windows oder macOS sieht das echte Netz nicht und eignet sich deshalb nicht.
+Requirement: a **Linux host with Docker** (server, VM, Proxmox LXC with Docker, Synology Container Manager). WhatsOnMyNet runs in the **host network** - only this way it sees the MAC addresses of your devices. Docker Desktop on Windows or macOS does not see the real network and is therefore not suitable.
 
 ```sh
 mkdir whatsonmynet && cd whatsonmynet
 curl -fsSLO https://raw.githubusercontent.com/soleil0815/whatsonmynet/main/docker-compose.yml
 curl -fsSL -o .env https://raw.githubusercontent.com/soleil0815/whatsonmynet/main/env.example
 docker compose up -d
-docker compose logs whatsonmynet      # zeigt den Einrichtungscode
+docker compose logs whatsonmynet      # shows the setup code
 ```
 
-Dann `https://<adresse-des-servers>:8743` öffnen. Der Browser warnt beim ersten Mal vor dem selbst erzeugten Zertifikat - das ist erwartet. Im Assistenten gibst du den Einrichtungscode aus dem Protokoll ein und legst den Hauptadministrator an.
+Then open `https://<server-address>:8743`. The first time the browser warns about the generated certificate - that is expected. In the wizard you enter the setup code from the log and create the main administrator.
 
-Danach:
+Then:
 
-1. **Standorte** anlegen und ihre Subnetze eintragen (die Netze des Servers werden vorgeschlagen).
-2. **Netzwerk scannen** → Standorte ankreuzen → *Scan starten*.
-3. Im Reiter *Neu* auswählen, was ins Inventar soll, Typ und Name bei Bedarf anpassen → *Ins Inventar übernehmen*.
+1. Create **locations** and enter their subnets (the server's networks are suggested).
+2. **Scan network** → tick locations → *Start scan*.
+3. In the *New* tab choose what goes into the inventory, adjust type and name if needed → *Adopt into inventory*.
 
-### Ports ändern
+### Changing ports
 
-Die Ports stehen in der `.env`, nicht in der `docker-compose.yml`:
+The ports are in `.env`, not in `docker-compose.yml`:
 
 ```sh
-WOMN_HTTPS_PORT=8743   # Weboberfläche
-WOMN_HTTP_PORT=8780    # leitet nur auf HTTPS um (0 = aus)
+WOMN_HTTPS_PORT=8743   # web interface
+WOMN_HTTP_PORT=8780    # only redirects to HTTPS (0 = off)
 ```
 
-Danach `docker compose up -d`.
+Then `docker compose up -d`.
 
-## Nächtlicher Leicht-Scan und neue Geräte (ab Version 0.3)
+## Nightly light scan and new devices (from version 0.3)
 
-**WhatsOnMyNet scannt nichts von sich aus.** Bei einer neuen Installation (ab 0.42) ist der nächtliche Scan **aus**; ein Administrator schaltet ihn unter *Einstellungen → Scan* oder direkt auf der Seite *Netzwerk scannen* ein - das steht im Protokoll. Installationen von vorher behalten ihre Einstellung.
+**WhatsOnMyNet scans nothing on its own.** On a new installation (from 0.42) the nightly scan is **off**; an administrator switches it on under *Settings → Scan* or right on the page *Scan network* - it is written to the log. Installations from before keep their setting.
 
-Einmal pro Nacht (Standard 02:30 Uhr Ortszeit, `TZ` in der `.env`) sucht WhatsOnMyNet in allen Subnetzen deiner Standorte nur nach Geräten: ARP, NetBIOS und - wenn erlaubt - Ping; in gerouteten Subnetzen zusätzlich wenige TCP-Verbindungsversuche (Ports 443, 80, 22, 445, 3389) und die ARP-Tabelle der Router per SNMP. Keine Port-Prüfung der Geräte, keine Webanfragen. So bleibt der Scan unauffällig.
+Once a night (default 02:30 local time, `TZ` in `.env`) WhatsOnMyNet only looks for devices in all subnets of your locations: ARP, NetBIOS and - if allowed - ping; in routed subnets also a few TCP connection attempts (ports 443, 80, 22, 445, 3389) and the ARP table of the routers via SNMP. No port check of the devices, no web requests, so the scan stays inconspicuous.
 
-- Bekannte Geräte bekommen ihre neue IP-Adresse automatisch (die MAC-Adresse ist die Identität), ihre Monitore ziehen mit - außer Monitore mit gespeichertem Passwort: Sie werden pausiert und brauchen das Passwort neu (siehe Monitoring).
-- Unbekannte Geräte landen im Scan-Ergebnis zum Übernehmen oder Ignorieren; die Übersicht zeigt, wie viele warten.
-- **Neue Geräte melden**: Ein Gerät, das zum allerersten Mal auftaucht, wird einmal über die Benachrichtigungskanäle gemeldet. Der erste Scan nach dem Update lernt nur, was schon da ist - keine Flut an Meldungen.
-- Uhrzeit, Kanäle und „Jetzt ausführen“ unter *Einstellungen → Scan*. Nach einem Neustart holt WhatsOnMyNet den Scan bis zu 4 Stunden später nach.
+- Known devices get their new IP address automatically (the MAC address is the identity), their monitors follow - except monitors with a stored password: they are paused and need the password again (see Monitoring).
+- Unknown devices wait in the scan result to be adopted or ignored; the overview shows how many are waiting.
+- **Report new devices**: a device that shows up for the very first time is reported once through the notification channels. The first scan after the update only learns what is already there - no flood of notices.
+- Time, channels and "Run now" under *Settings → Scan*. After a restart the scan is caught up to 4 hours later.
 
-## Drucker per SNMP (ab Version 0.3)
+## Printers via SNMP (from version 0.3)
 
-Geräte vom Typ *Drucker* werden regelmäßig (Standard stündlich) per SNMP gefragt - nur lesend, über die Printer-MIB, die fast alle Netzwerkdrucker können:
+Devices of type *Printer* are queried regularly (default hourly) via SNMP - read-only, using the Printer MIB that almost every network printer supports:
 
-- Toner bzw. Tinte je Farbe, Trommel, Resttonerbehälter, Fixiereinheit - als Balken in der Farbe des Toners
-- Seitenzähler gesamt und der letzten 30 Tage, Zustand (bereit, druckt …), Fehler wie Papierstau, kein Papier, Klappe offen, und der Text auf dem Display
-- **Meldung**, wenn ein Verbrauchsmaterial auf den Schwellwert fällt (Standard 15 %) und noch einmal, wenn es leer ist - einmal pro Kartusche, nach dem Wechsel wieder scharf
-- Die Übersicht zeigt alle Drucker, bei denen etwas zur Neige geht
+- Toner or ink per colour, drum, waste toner box, fuser - as bars in the colour of the toner
+- Page counter in total and for the last 30 days, state (ready, printing …), errors such as paper jam, no paper, door open, and the text on the display
+- **Notice** when a supply drops to the threshold (default 15 %) and again when it is empty - once per cartridge, armed again after replacing it
+- The overview lists all printers that are running low
 
-Einstellungen unter *Einstellungen → Drucker*. Die Community ist dieselbe wie beim Scan (*Einstellungen → Scan*). Am Drucker muss SNMP (v1/v2c oder v3) eingeschaltet sein.
+Settings under *Settings → Printers*. The community is the same as for the scan (*Settings → Scan*). SNMP (v1/v2c or v3) has to be switched on at the printer.
 
-## Switches und NAS per SNMP (ab Version 0.3)
+## Switches and NAS via SNMP (from version 0.3)
 
-Geräte vom Typ *Switch* und *NAS* werden regelmäßig (Standard alle 15 Minuten) per SNMP gefragt - nur lesend:
+Devices of type *Switch* and *NAS* are queried regularly (default every 15 minutes) via SNMP - read-only:
 
-- **Switch**: alle Ports als Kacheln wie an der Front (verbunden/getrennt, Geschwindigkeit, Bezeichnung), welche Geräte an welchem Port hängen (MAC-Tabelle, auch mit VLANs), Nachbarn per LLDP, Modell, Firmware und Seriennummer.
-- **Wo steckt das Gerät?** Auf der Seite jedes Geräts steht unter *Erkennung*, an welchem Switch und Port es angeschlossen ist. Hängen an einem Port viele Geräte, weist WhatsOnMyNet darauf hin, dass dazwischen vermutlich ein weiterer Switch oder Access Point steckt.
-- **NAS**: Volumes mit Füllstand (jedes NAS bzw. jeder Linux-Server mit SNMP), bei Synology zusätzlich Festplatten mit Status und Temperatur, Speicherpools/RAID, Systemstatus, Lüfter, Netzteil, DSM-Version und verfügbare Updates; bei QNAP Festplatten und Temperatur.
-- **Ins Inventar übernommen**: Seriennummer und Modell, die Drucker, Switches und NAS per SNMP melden, bei Switches und NAS zusätzlich die Firmware (bzw. DSM-Version), landen gleich in den Angaben des Geräts und bleiben aktuell; eigene abweichende Eingaben bleiben. Meldet ein Gerät unter derselben IP eine andere Seriennummer (Tausch), kommen Seriennummer, Modell und Firmware vom neuen Gerät und der nächste Scan übernimmt die neue MAC-Adresse; der Verlauf vermerkt den Tausch.
-- **Meldung** bei einer gestörten Festplatte, einem eingeschränkten RAID, Lüfter- oder Netzteilfehler und wenn ein Volume voll läuft (Standard 90 %) - einmal beim Auftreten und einmal, wenn alles wieder in Ordnung ist. Die Übersicht zeigt offene NAS-Probleme.
-- **Netzwerk-Ports anderer Geräte** (ab Version 0.58, je Gerät einschaltbar, standardmäßig aus): NAS, Router, Firewall per SNMP (IF-MIB, jeder Hersteller) und die Netzwerkkarten von Rechnern mit dem Rechner-Skript - mit Sensoren für *Port verbunden*, *Geschwindigkeit gesunken*, *neue Fehler* und *Auslastung*. Bei Switches kommen *Geschwindigkeit* und *neue Fehler* als Sensoren dazu.
+- **Switch**: all ports as tiles like on the front (connected/disconnected, speed, label), which devices are plugged into which port (MAC table, VLAN-aware), LLDP neighbours, model, firmware and serial number.
+- **Where is the device plugged in?** The page of every device shows under *Detection* the switch and port it is connected to. If many devices share a port, WhatsOnMyNet points out that another switch or access point is probably in between.
+- **NAS**: volumes with usage (any NAS or Linux server with SNMP); on Synology also disks with state and temperature, storage pools/RAID, system state, fans, power supply, DSM version and available updates; on QNAP disks and temperature.
+- **Taken into the inventory**: serial number and model that printers, switches and NAS report via SNMP, for switches and NAS also the firmware (or DSM version), go right into the details of the device and stay current; your own different entries stay. If a device at the same IP reports another serial number (exchange), serial number, model and firmware come from the new device and the next scan takes the new MAC address; the history notes the exchange.
+- **Notice** for a failing disk, a degraded RAID, fan or power supply failure and a volume running full (default 90 %) - once when it happens and once when everything is fine again. The overview lists open NAS problems.
+- **Network ports of other devices** (from version 0.58, switched on per device, off by default): NAS, router, firewall by SNMP (IF-MIB, any vendor) and the network cards of machines with the machine script - with sensors for *port connected*, *speed dropped*, *new errors* and *load*. Switches get the *speed* and *new errors* sensors too.
 
-Einstellungen unter *Einstellungen → Switches & NAS*. Einfache Switches ohne SNMP (z. B. TP-Link „Easy Smart“) liefern keine Daten; bei LANCOM, HP/Aruba, Cisco, Netgear Smart und Co. muss SNMP (v1/v2c oder v3) lesend aktiv sein.
+Settings under *Settings → Switches & NAS*. Simple switches without SNMP (e.g. TP-Link "Easy Smart") give no data; on LANCOM, HP/Aruba, Cisco, Netgear Smart and others SNMP (v1/v2c or v3) has to be enabled read-only.
 
-## Netzplan (ab Version 0.3)
+## Network map (from version 0.3)
 
-Der *Netzplan* zeigt aus den MAC-Tabellen und LLDP-Daten der Switches, welches Gerät an welchem Port hängt und wie die Switches untereinander verbunden sind - als Baum vom Switch mit dem Router aus. Geräte ohne Zuordnung (keine MAC-Adresse, WLAN, Switch ohne SNMP) stehen darunter.
+The *Network map* shows from the MAC tables and LLDP data of the switches which device hangs at which port and how the switches are connected - as a tree starting at the switch with the router. Devices without a place (no MAC address, WiFi, switch without SNMP) are listed below.
 
-**Entfernte Subnetze**: Hinter einem Router sieht der Scan keine MAC-Adressen. Ist SNMP an deinen Routern/Firewalls aktiv (im Inventar mit Typ *Router* oder *Firewall*), liest der Scan deren ARP-Tabelle - so bleibt die MAC-Adresse auch in entfernten Subnetzen die Identität eines Geräts (abschaltbar unter *Einstellungen → Scan*).
+**Remote subnets**: behind a router the scan sees no MAC addresses. If SNMP is on at your routers/firewalls (in the inventory with type *Router* or *Firewall*), the scan reads their ARP table - so the MAC address stays the identity of a device in remote subnets too (can be switched off under *Settings → Scan*).
 
 ### Ping
 
-WhatsOnMyNet läuft ohne Root-Rechte. Ping funktioniert dann nur, wenn der Host normalen Benutzern ICMP erlaubt (`net.ipv4.ping_group_range`, bei Debian, Ubuntu und Proxmox Standard). Ohne Ping findet der Scan lokale Geräte trotzdem über ARP und entfernte über TCP; das Programm zeigt dann einen Hinweis.
+WhatsOnMyNet runs without root. Ping then only works if the host allows ICMP for normal users (`net.ipv4.ping_group_range`, default on Debian, Ubuntu and Proxmox). Without ping the scan still finds local devices via ARP and remote ones via TCP; the program shows a notice.
 
-**Docker in einem Proxmox-LXC: Ping freischalten.** Im LXC ist ICMP für normale Benutzer meist aus (`cat /proc/sys/net/ipv4/ping_group_range` zeigt `1 0`). Weil WhatsOnMyNet im Host-Netzwerk läuft, gilt die Einstellung des LXC - sie wird **im LXC** gesetzt (nicht auf dem Proxmox-Host und nicht in der `docker-compose.yml`, Docker erlaubt `sysctls` im Host-Netzwerk nicht):
+**Docker in a Proxmox LXC: allow ping.** In an LXC, ICMP for normal users is usually off (`cat /proc/sys/net/ipv4/ping_group_range` shows `1 0`). As WhatsOnMyNet runs in the host network, the setting of the LXC applies - set it **inside the LXC** (not on the Proxmox host and not in `docker-compose.yml`; Docker does not allow `sysctls` in the host network):
 
 ```sh
-# im LXC als root - dauerhaft, auch nach einem Neustart
+# inside the LXC as root - permanent, also after a restart
 echo 'net.ipv4.ping_group_range = 0 65535' > /etc/sysctl.d/99-ping.conf
 sysctl -p /etc/sysctl.d/99-ping.conf
-# prüfen: jetzt "0 65535"
+# check: now "0 65535"
 cat /proc/sys/net/ipv4/ping_group_range
-# WhatsOnMyNet neu starten, damit es Ping wieder erkennt
+# restart WhatsOnMyNet so it detects ping again
 docker compose restart
 ```
 
-Danach verschwindet der Hinweis „Ping nicht möglich“ beim Scan, und Ping-Monitore funktionieren. Das geht auch im unprivilegierten LXC, ohne dem Container mehr Rechte zu geben. Höher als `65535` geht dort nicht (der Kernel meldet sonst „Invalid argument“) - im LXC gibt es nur die Gruppen 0–65535.
+Then the "ping not possible" notice of the scan is gone and ping monitors work. This works in an unprivileged LXC too, without giving the container more rights. Higher than `65535` does not work there (the kernel answers "Invalid argument") - an LXC only has the groups 0–65535.
 
 ### SNMP
 
-Standardmäßig fragt der Scan Geräte mit der Community `public` (SNMP v2c, sonst v1) nach Name, Beschreibung und Hersteller-ID - nur lesend. Eigene Communities trägst du unter *Einstellungen → Scan* ein; sie werden verschlüsselt gespeichert. Geräte, die nur SNMPv3 sprechen, fragt der Scan mit bis zu fünf Benutzern aus *Einstellungen → Scan → SNMPv3-Zugänge* (Authentifizierung und Verschlüsselung, Passwörter verschlüsselt gespeichert). Geräte ohne SNMP (z. B. einfache TP-Link-Switches) werden trotzdem erkannt, nur mit weniger Details.
+By default the scan asks devices with the community `public` (SNMP v2c, else v1) for name, description and vendor ID - read-only. Own communities go under *Settings → Scan*; they are stored encrypted. Devices that only speak SNMPv3 are asked with up to five users from *Settings → Scan → SNMPv3 accesses* (authentication and encryption, passwords stored encrypted). Devices without SNMP (e.g. simple TP-Link switches) are still recognised, just with fewer details.
 
-## Anmeldung mit Active Directory (ab Version 0.3)
+## Sign-in with Active Directory (from version 0.3)
 
-Unter *Einstellungen → Active Directory* meldest du dich mit dem Windows-Konto an:
+Under *Settings → Active Directory* users sign in with their Windows account:
 
-- Aufbau wie in Helfi.Space: **Domänencontroller**, **Verschlüsselung** (LDAPS 636 oder StartTLS 389) und **Port** als eigene Felder; Vertrauen *abgerufenes Zertifikat*, *System-CAs* oder *nicht prüfen* (nur zum Testen); Servernamen prüfen abschaltbar (DC über IP).
-- **Zertifikat vom DC abrufen** (ab 0.4): WhatsOnMyNet holt die Zertifikatskette direkt vom Domänencontroller und ergänzt fehlende CAs über die AIA-Adresse im Zertifikat. Du vergleichst den Fingerabdruck (SHA-256 und SHA-1, wie in certlm.msc) und bestätigst. Fehlt die Stamm-CA danach noch, wird sie über die nun vertrauenswürdige Verbindung aus dem AD gelesen (*Public Key Services*). Jede ergänzte CA muss das Zertifikat darunter tatsächlich signiert haben. Mit Stamm-CA wird auch ein erneuertes DC-Zertifikat ohne neue Bestätigung angenommen. PEM selbst einfügen geht weiterhin.
-- Ein **Dienstkonto ohne besondere Rechte** sucht das Konto, das Passwort prüft der Domänencontroller selbst - WhatsOnMyNet speichert es nie.
-- **Rollen über Gruppen**: je eine Gruppe für Administrator, Bearbeiter und Nur lesen, einfach mit dem **Gruppennamen** (z. B. `WOMN-Admins`) oder als DN; gesucht wird in der ganzen Domäne, verschachtelte Gruppen werden berücksichtigt. Die **Basis-DN** darf leer bleiben, sie wird aus dem AD ermittelt. Wer in keiner Gruppe ist, kann sich nicht anmelden. Name, E-Mail und Rolle werden bei jeder Anmeldung aus dem AD übernommen.
-- Lokale Konten funktionieren weiter; bei gleichem Namen hat das **lokale Konto immer Vorrang** - so bleibt der lokale Admin der Notfallzugang.
-- **Verbindung testen** prüft mit den Werten im Formular (auch ungespeichert) Schritt für Schritt: Verbindung, Dienstkonto, Basis-DN, jede Gruppe, Benutzer, Rolle und Passwort, jeweils mit ✓/✗ und dem Grund. Die Schritt-für-Schritt-Anleitung steht im Handbuch.
+- Built like Helfi.Space: **domain controller**, **encryption** (LDAPS 636 or StartTLS 389) and **port** as fields of their own; trust *fetched certificate*, *system CAs* or *do not check* (testing only); the server name check can be switched off (DC by IP).
+- **Fetch certificate from DC** (from 0.4): WhatsOnMyNet gets the certificate chain straight from the domain controller and adds missing CAs via the AIA address in the certificate. You compare the fingerprint (SHA-256 and SHA-1, as in certlm.msc) and confirm. If the root CA is still missing, it is read from AD over the now trusted connection (*Public Key Services*). Every added CA must really have signed the certificate below it. With the root CA a renewed DC certificate is accepted without a new confirmation. Pasting a PEM still works.
+- A **service account without special rights** finds the account, the domain controller itself checks the password - WhatsOnMyNet never stores it.
+- **Roles by group**: one group each for administrator, editor and read-only, simply by **group name** (e.g. `WOMN-Admins`) or as DN; the whole domain is searched, nested groups included. The **base DN** may stay empty, it is read from AD. Members of none cannot sign in. Name, e-mail and role are taken from AD at every sign-in.
+- Local accounts keep working; for the same name the **local account always wins** - so the local admin stays the emergency access.
+- **Test connection** checks with the values in the form (also unsaved) step by step: connection, service account, base DN, every group, user, role and password, each with ✓/✗ and the reason. The step-by-step guide is in the manual.
 
-## Rechte pro Standort (ab Version 0.3)
+## Rights per location (from version 0.3)
 
-Bearbeiter und Leser lassen sich unter *Einstellungen → Benutzer* auf einen oder mehrere Standorte beschränken - etwa für die IT einer Außenstelle. Ein beschränktes Konto sieht und ändert nur Geräte, Scan-Ergebnisse und Monitore dieser Standorte, scannt nur deren Subnetze und zählt auf der Übersicht nur sie. Geräte ohne Standort, freie Subnetze, der nächtliche Scan, Wartungsfenster und Docker-Hosts bleiben unbeschränkten Konten vorbehalten. Administratoren sind nie beschränkt; das gilt auch für Konten aus dem Active Directory.
+Editors and viewers can be limited to one or more locations under *Settings → Users* - e.g. for the IT of a branch office. A limited account only sees and changes devices, scan results and monitors of these locations, scans only their subnets and counts only them on the overview. Devices without a location, free subnets, the nightly scan, maintenance windows and Docker hosts stay with unlimited accounts. Administrators are never limited; this also applies to accounts from Active Directory.
 
-**Erlaubte Scan-Ziele:** Bearbeiter scannen nur private Netze (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 und 100.64.0.0/10) und die Subnetze, die ein Administrator bei den Standorten eingetragen hat. Öffentliche Adressen - als Subnetz im Scan oder als Tiefenprüfung eines Geräts - darf nur ein Administrator scannen. Monitor-Ziele, die ein Nicht-Administrator einträgt, dürfen nie auf den WhatsOnMyNet-Rechner selbst (127.x, ::1), 169.254.x/fe80:: oder 0.x zeigen; sonst ist alles erlaubt, auch Internet-Adressen wie `https://www.example.com`. Benutzer mit Standort-Beschränkung erreichen private Adressen nur in den Subnetzen ihrer Standorte (haben diese keine Subnetze, gelten die privaten Netze). SNMP-Monitore schicken die gespeicherten Communities und v3-Benutzer – sie gehen bei Nicht-Administratoren nur an private Netze und Standort-Subnetze (mit Standort-Beschränkung nur an die eigenen). Hostnamen werden beim Speichern aufgelöst: Gibt es IPv4-Antworten, entscheiden diese (jede muss passen) und IPv6-Antworten dürfen nur nicht auf den Rechner selbst zeigen; nur IPv6-Antworten müssen jede passen (fc00::/7 gilt als privat). Bei jeder Prüfung wird der Name erneut aufgelöst und nach derselben Regel geprüft; die Prüfung geht dann genau an die geprüfte Adresse. Ändert der Besitzer eines Namens dessen DNS-Antwort später (DNS-Rebinding), meldet der Monitor „Zieladresse nicht erlaubt“, statt den Rechner selbst oder fremde Netze anzusprechen. Das gilt für Monitore, deren Adresse ab Version 0.57 ein Nicht-Administrator gespeichert hat. Drucker, Switches & NAS und die SNMP-Monitore eines Administrators fragen mit allen gespeicherten Zugängen. Die IP-Adresse eines Geräts, die ein Nicht-Administrator einträgt, folgt der SNMP-Regel, denn Drucker, Switches und NAS werden mit den hinterlegten Zugängen abgefragt.
+**Allowed scan targets:** editors only scan private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 100.64.0.0/10) and the subnets an administrator entered at the locations. Public addresses - as a subnet in a scan or as the deep check of a device - only an administrator may scan. Monitor targets a non-admin enters never point at the WhatsOnMyNet host itself (127.x, ::1), 169.254.x/fe80:: or 0.x; anything else is allowed, internet addresses such as `https://www.example.com` too. Users limited to locations reach private addresses only inside the subnets of their locations (if those have no subnets, the private networks count). SNMP monitors send the stored communities and v3 users - for non-admins they only go to private networks and location subnets (limited to locations: only their own). Host names are resolved when saved: if there are IPv4 answers, those decide (each must fit) and IPv6 answers only must not point at the host itself; with IPv6 answers only, each must fit (fc00::/7 counts as private). Every check resolves the name again and checks it by the same rule; the check then contacts exactly the checked address. If the owner of a name changes its DNS answer later (DNS rebinding), the monitor reports "target address not allowed" instead of reaching the host itself or other networks. This applies to monitors whose address a non-admin saved from version 0.57 on. Printers, switches & NAS and an administrator's SNMP monitors ask with all stored access data. A device IP address entered by a non-admin follows the SNMP rule, because printers, switches and NAS are asked with the stored access data.
 
-## Scan-Agent für Außenstellen (ab Version 0.3)
+## Scan agent for branch offices (from version 0.3)
 
-ARP - und damit die MAC-Adresse - sieht man nur im eigenen Netz. Für eine Außenstelle läuft dort ein zweiter Container als **Scan-Agent**:
+ARP - and so the MAC address - is only visible inside the own network. For a branch office a second container runs there as **scan agent**:
 
-1. Zentrale: Standort der Außenstelle mit ihren Subnetzen anlegen, dann *Einstellungen → Scan-Agenten → Agent hinzufügen*. Angezeigt werden Schlüssel und - beim selbstsignierten Zertifikat - das Zertifikat der Zentrale als fertige `.env`. Dort auch wählen, welche SNMP-Zugangsdaten der Agent bekommt: keine (nur „public“, Standard), eigene nur für seinen Standort oder alle der Zentrale (ab 0.57; ältere Agenten stehen auf „alle“).
-2. Außenstelle: `docker-compose.agent.yml` aus dem Release und die `.env` ablegen, `docker compose -f docker-compose.agent.yml up -d`.
+1. Central server: add the location of the branch office with its subnets, then *Settings → Scan agents → Add agent*. Key and - with the self-signed certificate - the certificate of the central server are shown as a ready `.env`. Choose there as well which SNMP access data the agent gets: none (only "public", the default), its own for its location only, or all of the central server (from 0.57; older agents are on "all").
+2. Branch office: put `docker-compose.agent.yml` from the release and the `.env` there, `docker compose -f docker-compose.agent.yml up -d`.
 
-Der Agent hat keine Weboberfläche und öffnet keinen Port. Er fragt die Zentrale jede Minute nach Aufträgen (`WOMN_AGENT_INTERVAL` in Sekunden, 15 bis 3600, Standard 60; HTTPS; beim selbstsignierten Zertifikat vertraut er genau diesem einen Zertifikat - geprüft, bevor der Schlüssel gesendet wird. Erneuert sich das Zertifikat, braucht der Agent den neuen Wert), scannt dort genauso schonend und folgt der Uhrzeit des nächtlichen Leicht-Scans. Er darf nur Adressen aus den Subnetzen seines Standorts melden. „Scan starten“ für diesen Standort geht in der Zentrale automatisch als Auftrag an den Agenten; die Ergebnisse erscheinen wie gewohnt unter *Frühere Scans*.
+The agent has no web interface and opens no port. It asks the central server for jobs every minute (`WOMN_AGENT_INTERVAL` in seconds, 15 to 3600, default 60; HTTPS; with the self-signed certificate it trusts exactly this one certificate - checked before the key is sent. When the certificate is renewed, the agent needs the new value), scans there just as gently and follows the time of the nightly light scan. It may only report addresses from the subnets of its location. "Start scan" for that location is handed to the agent automatically; the results show up under *Earlier scans* as usual.
 
-## Ausfallsicherung: Master und Standby (ab Version 0.20)
+## Failover: master and standby (from version 0.20)
 
-Ein zweites WhatsOnMyNet steht als **Standby** bereit und übernimmt, wenn der **Master** ausfällt:
+A second WhatsOnMyNet stands by as **standby** and takes over when the **master** fails:
 
-1. Master: *Einstellungen → Ausfallsicherung → Zum Master machen* - ein Kopplungscode erscheint (einmalig).
-2. Standby: dort *Dieses System als Standby*, Adresse des Masters und Code eintragen, Zeit bis zur Übernahme wählen (Standard 10 Minuten, 3 bis 240) - **Koppeln**.
+1. Master: *Settings → Failover → Make this the master* - a pairing code appears (shown once).
+2. Standby: there *This server as standby*, enter the address of the master and the code, choose the time until it takes over (10 minutes by default, 3 to 240) - **Pair**.
 
-Der Standby holt jede Minute ein Lebenszeichen und die neuen Meldungen der Geräte, alle 5 Minuten die übrigen Daten samt Empfangs-Einstellungen (über HTTPS; der Schlüssel des Master-Zertifikats ist im Code und wird vor dem Senden geprüft). Er prüft, scannt und alarmiert nicht und zeigt nur an. Antwortet der Master länger als eingestellt nicht, überwacht und alarmiert der Standby und meldet das an die Standard-Kanäle. Ist der Master wieder da, gibt der Standby ihm seine Messwerte und Alarme aus der Zwischenzeit zurück (Einstellungen gehen nie zurück), ist wieder still und holt sich dessen Daten. Kommt der alte Master nicht wieder: am Standby *Zum Master machen*. Beide Systeme brauchen dieselbe Version - laufen sie eine halbe Stunde lang unterschiedlich, erinnert der Standby über die Standard-Kanäle daran, welches zu aktualisieren ist; der Standby übernimmt auch den Schlüssel (`secret.key`) des Masters. Details im Handbuch.
+The standby asks for a sign of life and the new messages of the devices every minute, for the rest of the data with the receiving settings every 5 minutes (over HTTPS; the key of the master's certificate is in the code and is checked before anything is sent). It does not check, scan or alarm and only shows. When the master does not answer for longer than set, the standby monitors and alarms and reports this to the default channels. When the master is back, the standby hands it its measurements and alarms of the time between (settings never go back), is quiet again and takes its data. If the old master does not come back: *Make this the master* on the standby. Both servers need the same version - if they run different ones for half an hour, the standby reminds you via the default channels which one to update; the standby also takes the key (`secret.key`) of the master. Details in the manual.
 
-## Proxmox VE und Backup Server (ab Version 0.4)
+## Proxmox VE and Backup Server (from version 0.4)
 
-Unter *Überwachung → Virtualisierung* liest WhatsOnMyNet Proxmox VE und Proxmox Backup Server über ihre eingebaute API - dort wird nichts installiert. Ein eigener Benutzer mit einem API-Token, der nur lesen darf, genügt (VE: Rolle *PVEAuditor* auf `/`, Backup Server: Rolle *Audit*). Der Dialog *Host hinzufügen → Proxmox VE* führt in zwei Schritten durch: die Befehle zum Kopieren (oder die Klicks in der Proxmox-Oberfläche), dann Adresse, **Zertifikat abrufen** mit Fingerabdruck-Vergleich und das Geheimnis. Fehlen dem Token Rechte, nennt die Detailansicht sie samt Befehl zum Beheben; das Geheimnis wird verschlüsselt gespeichert.
+Under *Monitoring → Virtualization* WhatsOnMyNet reads Proxmox VE and Proxmox Backup Server through their built-in API - nothing is installed there. A user of its own with an API token that may only read is enough (VE: role *PVEAuditor* on `/`, Backup Server: role *Audit*). The dialog *Add host → Proxmox VE* guides through two steps: the commands to copy (or the clicks in the Proxmox interface), then address, **Fetch certificate** with fingerprint comparison and the secret. If the token lacks rights, the detail view names them with a command to fix it; the secret is stored encrypted.
 
-Weitere Hypervisoren auf derselben Seite: **VMware ESXi/vCenter** (vSphere-API), **XCP-ng/XenServer** (XAPI), **Nutanix AHV** (Prism-API v2) und **oVirt/RHV/OLVM** (REST-API) werden mit einem Konto abgefragt, das nur lesen darf. **Hyper-V** und **KVM/libvirt** melden sich selbst: ein kleines Skript (PowerShell bzw. POSIX sh mit `virsh -r`) schickt alle 5 Minuten Hosts, Speicher und VMs - mit eigenem Schlüssel, ohne offenen Port auf dem Host. Alle erscheinen gleich und liefern dieselben Sensoren.
+More hypervisors on the same page: **VMware ESXi/vCenter** (vSphere API), **XCP-ng/XenServer** (XAPI), **Nutanix AHV** (Prism API v2) and **oVirt/RHV/OLVM** (REST API) are asked with an account that may only read. **Hyper-V** and **KVM/libvirt** report on their own: a small script (PowerShell or POSIX sh with `virsh -r`) sends hosts, storage and VMs every 5 minutes - with a key of its own, without an open port on the host. All appear the same way and offer the same sensors.
 
-**Netzwerk-Controller:** UniFi Network (UniFi OS und Network-App), TP-Link Omada und MikroTik RouterOS 7 werden mit einem Lesekonto abgefragt (*Überwachung → Netzwerk-Controller*): Access Points, Switches und Gateways mit Modell, Firmware (und anstehendem Update), Clients und Zustand. Modell, Seriennummer, Firmware und Typ gehen per MAC ins Inventar; Sensoren für Online-Zustand, Clients, CPU/RAM und Firmware-Updates. Der Scan erkennt UniFi, Omada, MikroTik und Aruba Instant On an ihren Modellnamen.
+**Network controllers:** UniFi Network (UniFi OS and Network app), TP-Link Omada and MikroTik RouterOS 7 are asked with a read-only account (*Monitoring → Network controllers*): access points, switches and gateways with model, firmware (and pending update), clients and state. Model, serial number, firmware and type go into the inventory by MAC; sensors for online state, clients, CPU/RAM and firmware updates. The scan recognises UniFi, Omada, MikroTik and Aruba Instant On by their model names.
 
-**Windows- und Linux-Rechner ohne Agent:** Ein kleines Skript (PowerShell bzw. POSIX sh) meldet alle 5 Minuten CPU, RAM, Laufwerke, Laufzeit und Dienste - kein Agent-Paket, nichts wird heruntergeladen, kein offener Port, kein Konto. Beim ersten Aufruf richtet es nur sich selbst und eine geplante Aufgabe (cron) ein, ein Deinstallationsskript entfernt es wieder. Meldet es sich einen Tag lang nicht, fragt die Geräteseite, ob es entfernt wurde, und der Rechner wird für neue Sensoren nicht mehr angeboten. Ein gemeinsames Skript je Betriebssystem - dieselbe Datei für alle Rechner (*Einstellungen → Rechner-Skripte* oder *Geräteseite → Mehr → Per Skript überwachen*); Meldungen werden dem Inventar über MAC, Rechnername oder IP zugeordnet - ein Gerät mit bekannter MAC nur, wenn die Meldung diese MAC nennt (den Schlüssel haben alle Rechner), und Seriennummer, Modell und MAC ändert sie nie von selbst. Neue Hardware unter altem Namen ordnet ein Klick zu (*Hardware getauscht*), ein Notebook an wechselnden Dockingstationen bekommt als Ausnahme ein eigenes Skript. **Ab 0.59 aktualisieren sich die Skripte selbst** (ab Werk an, abschaltbar): Die neue Version kommt von derselben Adresse mit Schlüssel und Zertifikatsprüfung, nur über HTTPS und mit passendem Fingerabdruck (SHA-256); Skripte vor 0.59 einmal neu verteilen, die Übersicht meldet sie.
+**Windows and Linux machines without agent:** a small script (PowerShell or POSIX sh) reports CPU, RAM, drives, uptime and services every 5 minutes - no agent package, nothing downloaded, no open port, no account. On its first call it only sets up itself and a scheduled task (cron), an uninstall script removes it again. If it does not report for a day, the device page asks whether it was removed, and the machine is no longer offered for new sensors. One shared script per operating system - the same file for all machines (*Settings → Machine scripts* or *device page → More → Monitor with script*); reports are matched to the inventory by MAC, machine name or IP - a device with a known MAC only when the report names that MAC (every machine holds the key), and it never changes serial number, model or MAC by itself. New hardware under the old name is assigned with one click (*Hardware swapped*), a laptop at changing docking stations gets a script of its own as the exception. **From 0.59 on the scripts update themselves** (on by default, can be switched off): the new version comes from the same address with key and certificate check, only over HTTPS and with a matching fingerprint (SHA-256); roll out scripts from before 0.59 once more, the overview reports them.
 
-- **VE**: Knoten (online, CPU, RAM), Speicher mit Belegung, VMs und Container (läuft/gestoppt), die letzten Sicherungen (vzdump) mit Fehlern
-- **Backup Server**: Datastores mit Belegung, Sicherungsgruppen mit dem Alter der letzten Sicherung, fehlgeschlagene Aufgaben (Verify, GC …)
-- **Sensoren** wie „Knoten online“, „Speicher local-zfs über 85 %“, „VM 101 läuft“, „letzte Sicherung von VM 101 älter als 26 Stunden“, „Datastore über 85 %“ oder „fehlgeschlagene Aufgaben“
+- **VE**: nodes (online, CPU, RAM), storage with usage, VMs and containers (running/stopped), the latest backups (vzdump) with errors
+- **Backup Server**: datastores with usage, backup groups with the age of their last backup, failed tasks (verify, GC …)
+- **Sensors** such as "node online", "storage local-zfs above 85 %", "VM 101 running", "last backup of VM 101 older than 26 hours", "datastore above 85 %" or "failed tasks"
 
-## Geplante Berichte (ab Version 0.4)
+## Planned reports (from version 0.4)
 
-Unter *Überwachung → Berichte* verschickt WhatsOnMyNet zu festen Zeiten Berichte per E-Mail - zum Beispiel jeden Montag um 8 Uhr die Tonerstände aller Drucker ans Büro, oder monatlich den Zustand der NAS.
+Under *Monitoring → Reports* WhatsOnMyNet sends reports by e-mail at set times - e.g. the toner levels of all printers to the office every Monday at 8:00, or the state of the NAS once a month.
 
-- **Inhalt**: Drucker (Toner je Farbe, Trommel, Resttoner, Seitenzähler, Störungen), NAS (Belegung, Platten, Temperatur), Switches und Netzlaufwerke (freier Platz); auf Standorte oder **einzelne Geräte** beschränkbar (z. B. ein Bericht nur für den Drucker im Sekretariat), wahlweise nur Geräte mit Handlungsbedarf. Drucker zeigen die gedruckten Seiten gesamt und im Berichtszeitraum. Was bald nachbestellt werden muss, ist rot markiert.
-- **Neutral**: Die Mail enthält keinen Link und keinen Programmnamen - nur deinen Absendernamen, Betreff (`{kw}`, `{datum}`), Einleitung, die Geräte und deinen Gruß, z. B. „Ihre freundliche IT“.
-- Zeitplan täglich, wöchentlich oder monatlich; Vorschau, „Test an mich“ und „Jetzt senden“ direkt in den Einstellungen.
+- **Content**: printers (toner per colour, drum, waste toner, page counter, faults), NAS (usage, disks, temperature), switches and network drives (free space); can be limited to locations or **single devices** (e.g. a report just for the printer in the front office), optionally only devices that need action. Printers show the pages printed in total and in the report period. What should be ordered soon is marked red.
+- **Neutral**: the mail has no link and no program name - only your sender name, subject (`{week}`, `{date}`), introduction, the devices and your closing, e.g. "Your IT team".
+- Schedule daily, weekly or monthly; preview, "Test to me" and "Send now" right in the settings.
 
-## Meldungen, Windows-Ereignisse und Ereignisregeln (ab Version 0.27)
+## Messages, Windows events and event rules (from version 0.27)
 
-- **Empfang** von SNMP-Traps (v1, v2c) und Syslog über UDP, TCP (RFC 6587) und TLS (RFC 5425, mit dem Zertifikat dieses Servers); jede Meldung wird über die Adresse dem Gerät im Inventar zugeordnet. Einschalten unter *Überwachung → Meldungen → Empfang einstellen*.
-- **Windows-Ereignisse** über [NXLog](https://nxlog.co): Ereignisnummer, Protokoll, Quelle und Konto werden erkannt und unter der Meldung gezeigt. Eine gewöhnliche NXLog-Konfiguration reicht, nur der Ausgang zeigt auf WhatsOnMyNet (TCP 1514).
-- **Überwachen** macht aus einer Meldung einen Monitor, der sofort alarmiert. **Ereignisregeln** schicken ausgewählte Meldungen - getrennt von den Monitoren und nie an die Standard-Empfänger - per Mail, Webhook oder ans Ticketsystem: fertige Regeln für Virenfund (Defender), Software-Einschränkung, AppLocker, gesperrtes Konto und mehr, einzeln mit Obergrenze je Stunde oder gesammelt; nichts geht verloren, wenn ein Empfänger kurz nicht erreichbar ist.
-- **Ereignis-Konsole:** Regeln zählen („ab 5 Fehlanmeldungen in 10 Minuten je Rechner“), nutzen reguläre Ausdrücke (vor dem Speichern auf Tempo geprüft) und führen **offene Ereignisse** - der erste Treffer meldet, weitere zählen nur hoch, bis jemand quittiert oder die Gegenmeldung („Port 7 link up“) es schließt. Die Seite zeigt die Meldungen **nach Absender**; je Absender lässt sich festlegen, was gespeichert wird (alles, ab Warnung … oder stumm).
-- **Zeitraum und Zeitleiste** (wie in Splunk oder Wazuh): letzte 15 Minuten bis 30 Tage oder ein eigener Zeitraum; über der Liste zählt eine Zeitleiste die Treffer je Zeitabschnitt (Fehler, Warnungen, Rest). Nach einem Ereignis suchen, dann einen Balken anklicken oder über mehrere ziehen - Liste und Zeitleiste grenzen sich darauf ein. Ein Klick auf die Uhrzeit einer Meldung zeigt die 5 Minuten davor und danach.
-- **Schnelle Suche auch in vielen GB:** ein Suchindex findet ganze Wörter und Wortanfänge, mehrere Begriffe zugleich (`PC-0001 4104 svc-pocketknife`), feste Wortfolgen in Anführungszeichen und `-wort` zum Ausschließen in Sekundenbruchteilen, auch über 30 oder 90 Tage; Teile mitten im Wort auf Wunsch. **Suchen speichern** (für sich oder für alle) - ein Klick statt erneut tippen.
-- Die Meldungen liegen in einer **eigenen Datei** (`data/events.sqlite`): 30 Tage in höchstens 2 GB, bei knappem Datenträger bleiben mindestens 10 % frei. Die Seite zeigt, wie lange der Platz reicht und wer die meisten Meldungen schickt.
-- **Was belegt den Platz?** zeigt, welche Windows-Ereignisse und Absender den Speicher füllen - mit Hinweisen, was man behalten sollte, Ausschließen per Klick (auch nur für eine Quelle, z. B. `1@Ntfs`) und einer anonymisierten Frage zum Kopieren in den KI-Chat des Vertrauens.
-- **Speicherpools überwacht:** ZFS und Ceph (Proxmox), ZFS und mdadm (Linux-Skript), Storage Spaces (Windows-Skript), **TrueNAS** und **Ceph** über ihre APIs - Alarm, wenn ein Pool degradiert, eine Platte ausfällt oder der Scrub überfällig ist.
-- **Windows-Skript mit Versionsnummer** (Registry `HKLM\SOFTWARE\WhatsOnMyNet`, Wert `HostScript` bzw. `HyperVScript`) zum Filtern in der Softwareverteilung; die Geräteseite markiert veraltete Skripte. Ein abgewiesener Bericht landet in einer Statusdatei statt als Warnung 4100 im Ereignisprotokoll.
-- **Zeitleiste und Übersicht sofort da**, auch bei Millionen Meldungen: eine Zählung je Minute und Stunde ersetzt das Durchlesen aller Meldungen - die Zahlen bleiben genau, alte Meldungen gehen in Stücken, ohne den Empfang aufzuhalten.
-- **Platz planen:** gerechnet rund 2 KB je Meldung, samt Suchindex - *Platz ≈ Meldungen pro Tag × Tage × 2 KB*. Grob für 30 Tage:
+- **Receiving** SNMP traps (v1, v2c) and syslog over UDP, TCP (RFC 6587) and TLS (RFC 5425, with the certificate of this server); each message is matched to the device in the inventory by its address. Switch on under *Monitoring → Messages → Receiving settings*.
+- **Windows events** through [NXLog](https://nxlog.co): event id, log, source and account are recognised and shown below the message. An ordinary NXLog configuration is enough, only the output points to WhatsOnMyNet (TCP 1514).
+- **Watch** turns a message into a monitor that alarms at once. **Event rules** send chosen messages - apart from the monitors and never to the default recipients - by mail, webhook or to the ticket system: ready-made rules for virus found (Defender), software restriction, AppLocker, locked account and more, one by one with a limit per hour or collected; nothing is lost when a recipient is briefly unreachable.
+- **Event console:** rules count ("from 5 failed logons in 10 minutes per computer"), use regular expressions (checked for speed before saving) and keep **open events** - the first match notifies, further ones only count up until someone acknowledges or the counter-message ("Port 7 link up") closes it. The page shows the messages **by sender**; per sender you set what is kept (everything, warning and worse … or muted).
+- **Time range and timeline** (as in Splunk or Wazuh): last 15 minutes to 30 days or a custom range; above the list a timeline counts the hits per step of time (errors, warnings, the rest). Search for an event, then click a bar or drag across several - list and timeline narrow to it. A click on the time of a message shows the 5 minutes before and after.
+- **Fast search in many GB too:** a search index finds whole words and beginnings of words, several terms at once (`PC-0001 4104 svc-pocketknife`), fixed sequences in quotes and `-word` to leave out in a fraction of a second, over 30 or 90 days as well; parts in the middle of a word on request. **Saved searches** (for yourself or for everyone) - one click instead of typing again.
+- The messages are in a **file of their own** (`data/events.sqlite`): 30 days in at most 2 GB, with a short disk at least 10 % stay free. The page shows how long the space lasts and who sends the most.
+- **What takes the space?** shows which Windows events and senders fill the storage - with hints on what to keep, leaving out with a click (also for one source only, e.g. `1@Ntfs`) and an anonymised question to paste into the AI chat of your choice.
+- **Storage pools watched:** ZFS and Ceph (Proxmox), ZFS and mdadm (Linux script), Storage Spaces (Windows script), **TrueNAS** and **Ceph** through their APIs - alarm when a pool degrades, a disk fails or the scrub is overdue.
+- **Windows script with a version number** (registry `HKLM\SOFTWARE\WhatsOnMyNet`, value `HostScript` or `HyperVScript`) to filter on in software distribution; the device page marks outdated scripts. A refused report lands in a status file instead of a warning 4100 in the event log.
+- **Timeline and overview at once**, with millions of messages too: counts per minute and hour replace reading every message - the figures stay exact, old messages go in pieces without holding up the receiving.
+- **Planning space:** reckon about 2 KB per message, search index included - *space ≈ messages per day × days × 2 KB*. Roughly for 30 days:
 
-  | Umgebung | Meldungen pro Tag | Platz für 30 Tage | Einstellung |
+  | Setup | Messages per day | Space for 30 days | Setting |
   |---|---:|---:|---|
-  | Klein: 5 - 20 PCs, 1 Server, NAS, Switches | 5.000 - 10.000 | 0,3 - 0,6 GB | Standard (2 GB) |
-  | Klein mit Domänencontroller | 20.000 - 40.000 | 1,2 - 2,4 GB | 4 GB oder DC *ab Warnung* |
-  | Mittel: 20 - 100 PCs, 3 - 5 Server, 2 DCs | 50.000 - 150.000 | 3 - 9 GB | 10 GB |
-  | Groß: 100 - 500 PCs, 10 - 20 Server, 2 - 4 DCs | 150.000 - 500.000 | 9 - 30 GB | 40 GB, Rauschen filtern |
+  | Small: 5 - 20 PCs, 1 server, NAS, switches | 5,000 - 10,000 | 0.3 - 0.6 GB | default (2 GB) |
+  | Small with domain controller | 20,000 - 40,000 | 1.2 - 2.4 GB | 4 GB or the DC *warning and worse* |
+  | Medium: 20 - 100 PCs, 3 - 5 servers, 2 DCs | 50,000 - 150,000 | 3 - 9 GB | 10 GB |
+  | Large: 100 - 500 PCs, 10 - 20 servers, 2 - 4 DCs | 150,000 - 500,000 | 9 - 30 GB | 40 GB, filter noise |
 
-  Für 90 Tage das Dreifache. Werte je Absender und das Vorgehen stehen im Handbuch (*Wie viel Platz brauchen die Meldungen?*).
-- **Für große Netze:** Meldungen werden gesammelt geschrieben (auf einem kleinen Server mit SSD gemessen über 10.000 pro Sekunde). Über TCP/TLS geht bei einer Flut nichts verloren - der Absender wartet kurz. *Nach Absender* kommt seitenweise, mit Schnellfiltern (Fehler, Warnungen, still seit 24 Stunden, eigener Filter), Gerätetyp und Reihenfolge; *Was belegt den Platz?* zählt „von wie vielen Rechnern“ genau und zeigt, was alle übrigen Absender zusammen belegen. Was dein Server schafft, misst `docker compose exec whatsonmynet womn-admin loadtest`.
+  For 90 days, three times as much. Values per sender and how to go about it are in the manual (*How much space do the messages need?*).
+- **For large networks:** messages are written in batches (measured on a small server with an SSD: more than 10,000 a second). Over TCP/TLS nothing is lost in a flood - the sender waits a moment. *By sender* comes a page at a time, with quick filters (errors, warnings, silent for 24 hours, a filter of its own), device type and order; *What takes the space?* counts "from how many computers" exactly and shows what all other senders take together. What your server can do: `docker compose exec whatsonmynet womn-admin loadtest`.
 
-![Ereignisregeln](public/help/img/eventrules-de.png)
+![Event rules](public/help/img/eventrules-en.png)
 
-## Cloud, Microsoft 365 und Veeam (ab Version 0.27)
+## Cloud, Microsoft 365 and Veeam (from version 0.27)
 
-- **AWS, Azure, Google Cloud** über ein Konto, das nur lesen darf: VMs mit den Prüfungen des Anbieters, Datenbanken, Load Balancer, Alarme und Kosten; Sensoren für alles davon.
-- **Microsoft 365** über Microsoft Graph: Zustand der Dienste, offene Störungen, Abonnements und freie Lizenzen.
-- **Veeam Backup & Replication** (ab 12, REST): Jobs mit letztem Ergebnis und nächstem Lauf, Repositories mit Platz.
+- **AWS, Azure, Google Cloud** through an account that may only read: VMs with the checks of the provider, databases, load balancers, alarms and costs; sensors for all of it.
+- **Microsoft 365** through Microsoft Graph: health of the services, open incidents, subscriptions and free licences.
+- **Veeam Backup & Replication** (12 and later, REST): jobs with last result and next run, repositories with space.
 
-## Prometheus, Grafana und eigene Prüfungen (ab Version 0.27)
+## Prometheus, Grafana and own checks (from version 0.27)
 
-- **/metrics** für Prometheus mit dem Zustand aller Monitore und Sensoren - nur mit Schlüssel, nur lesend; ein fertiges **Grafana-Dashboard** zum Importieren unter *Einstellungen → Prometheus & Grafana*.
-- **Eigene Prüfungen** (Local Checks im Checkmk-Format): Skripte im Ordner `checks` auf Windows- und Linux-Rechnern melden OK, Warnung, kritisch oder unbekannt - es laufen nur Dateien, die niemand sonst ändern kann, jede mit Zeitlimit.
-- **Plugins für das Rechner-Skript**: unter *Einstellungen → Plugins* schreiben (PowerShell oder sh), für alle Rechner, Schlagwörter, Standorte oder einzelne Geräte freigeben, herunterladen und in den Plugin-Ordner legen. Zeilen wie `Backup-Alter: 26 h` werden Werte mit eigener Alarmgrenze. Ein Rechner führt nur genau die Datei aus, die WhatsOnMyNet ihm über die gesicherte Verbindung freigibt (Version und SHA-256) - veränderte, veraltete oder fremde Plugins laufen nicht; die Liste zeigt, wo ein Plugin läuft, fehlt oder veraltet ist. Langsame Plugins laufen auf Wunsch seltener (bis einmal am Tag), ein Lauf aller Plugins hat höchstens 3 Minuten.
-- **Weitere Prüfarten**: Mailserver (SMTP, IMAP, POP3 mit STARTTLS/TLS und Ablauf des Zertifikats), DNS an einem bestimmten Server, LDAP/Active Directory, Zeitserver (NTP), Microsoft SQL Server; Auslastung jedes Switch-Ports.
+- **/metrics** for Prometheus with the state of all monitors and sensors - only with a key, read only; a ready-made **Grafana dashboard** to import under *Settings → Prometheus & Grafana*.
+- **Own checks** (local checks in the Checkmk format): scripts in the `checks` folder on Windows and Linux computers report OK, warning, critical or unknown - only files nobody else may change run, each with a time limit.
+- **Plugins for the host script**: write them under *Settings → Plugins* (PowerShell or sh), approve them for all machines, tags, locations or single devices, download them and put them into the plugins folder. Lines like `Backup age: 26 h` become values with an alarm limit of their own. A machine runs exactly the file WhatsOnMyNet approves for it over the secured connection (version and SHA-256) - changed, outdated or foreign plugins do not run; the list shows where a plugin runs, is missing or outdated. Slow plugins can run less often (up to once a day), one run of all plugins has at most 3 minutes.
+- **More kinds of checks**: mail servers (SMTP, IMAP, POP3 with STARTTLS/TLS and certificate expiry), DNS at a given server, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server; load of every switch port.
 
-Einzelheiten zu allem stehen im Handbuch.
+Details on all of it are in the manual.
 
-## HTTPS und Zertifikat
+## HTTPS and certificate
 
-- Beim ersten Start erzeugt WhatsOnMyNet ein selbstsigniertes Zertifikat für den Hostnamen, `localhost`, alle IPv4-Adressen des Hosts und die Adresse aus `WOMN_BASE_URL`. Es wird 30 Tage vor Ablauf automatisch erneuert.
-- Unter *Einstellungen → HTTPS-Zertifikat* lädst du ein eigenes Zertifikat hoch: PEM (Zertifikat mit Kette + Schlüssel) oder PFX/P12 mit Kennwort. Es wird vorher geprüft (Schlüssel passt, nicht abgelaufen) und ohne Neustart aktiv.
-- HTTP auf `WOMN_HTTP_PORT` leitet auf HTTPS um - außer für einen vertrauten Reverse Proxy (siehe unten).
-- Ersetzt WhatsOnMyNet ein hochgeladenes Zertifikat (neues hochgeladen, zurück auf selbstsigniert, Schlüssel fehlt oder passt nicht), bleiben die alten Dateien als `*.<Zeit>.bak` in `<Daten>/tls`. Ist `cert.pem` oder `key.pem` vorhanden, aber nicht lesbar (Rechte), startet WhatsOnMyNet nicht und ersetzt nichts.
-- HSTS sendet WhatsOnMyNet nur mit eigenem Zertifikat und nur für Hostnamen, die das Zertifikat enthält. Mit einem selbstsignierten Zertifikat würde HSTS dazu führen, dass der Browser die Warnung nicht mehr überspringen lässt - du kämst nicht mehr hinein.
-- Hinter dem vertrauten Reverse Proxy sendet WhatsOnMyNet HSTS nur, wenn der Proxy nicht selbst auf HTTPS umleitet und WhatsOnMyNet das übernehmen musste. `WOMN_HSTS=off` schaltet HSTS ganz ab, `WOMN_HSTS=preload` sendet es immer (mit eigenem Zertifikat oder hinter dem Proxy, nie mit dem selbstsignierten); Standard ist `on`.
+- On first start WhatsOnMyNet creates a self-signed certificate for the host name, `localhost`, all IPv4 addresses of the host and the address in `WOMN_BASE_URL`. It is renewed automatically 30 days before it expires.
+- Under *Settings → HTTPS certificate* you upload your own certificate: PEM (certificate with chain + key) or PFX/P12 with password. It is checked first (key matches, not expired) and becomes active without a restart.
+- HTTP on `WOMN_HTTP_PORT` redirects to HTTPS - except for a trusted reverse proxy (see below).
+- When WhatsOnMyNet replaces an uploaded certificate (a new upload, back to self-signed, key missing or not matching), the old files stay as `*.<time>.bak` in `<data>/tls`. If `cert.pem` or `key.pem` exists but cannot be read (permissions), WhatsOnMyNet does not start and replaces nothing.
+- WhatsOnMyNet only sends HSTS with an own certificate and only for host names that certificate contains. With a self-signed certificate HSTS would stop the browser from letting you past the warning - you would be locked out.
+- Behind the trusted reverse proxy WhatsOnMyNet sends HSTS only when the proxy does not redirect to HTTPS itself and WhatsOnMyNet had to do it. `WOMN_HSTS=off` switches HSTS off entirely, `WOMN_HSTS=preload` always sends it (with an own certificate or behind the proxy, never with the self-signed one); the default is `on`.
 
-### Hinter einem Reverse Proxy
+### Behind a reverse proxy
 
-In der `.env`:
+In `.env`:
 
 ```sh
-WOMN_BASE_URL=https://womn.firma.local
-WOMN_TRUST_PROXY=10.0.10.5          # Adresse des Proxys
+WOMN_BASE_URL=https://womn.company.local
+WOMN_TRUST_PROXY=10.0.10.5          # address of the proxy
 ```
 
-Der Proxy leitet dann entweder an `https://<server>:8743` (selbstsigniert, beim Proxy „Zertifikat nicht prüfen“) oder an `http://<server>:8780` weiter - vom vertrauten Proxy nimmt der HTTP-Port Anfragen an, alle anderen leitet er auf HTTPS um. Die Regeln für Weiterleitung und HSTS sind dieselben wie bei Catalytix, AssetLotse und Helfi.Space.
+The proxy then forwards either to `https://<server>:8743` (self-signed - "do not verify certificate" in the proxy) or to `http://<server>:8780`: the HTTP port accepts requests from the trusted proxy and redirects everyone else to HTTPS. The rules for redirects and HSTS are the same as in Catalytix, AssetLotse and Helfi.Space.
 
-## Sicherheit
+## Security
 
-- Scanne nur Netze, für die du zuständig bist.
-- Der normale Scan ist bewusst schonend. Trotzdem: Trage den Server mit WhatsOnMyNet in Firewall, IDS oder Virenschutz als vertrauenswürdig ein, dann gibt es auch bei der Tiefenprüfung keinen Alarm.
-- Das Programm läuft ohne Root, mit schreibgeschütztem Programmverzeichnis (`cap_drop: ALL`, `no-new-privileges`). Der Container bekommt nur die wenigen Rechte zurück, die der Start braucht: Rechte an `./data` setzen und per su-exec zu PUID/PGID wechseln (`CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `SETUID`, `SETGID`) sowie `KILL`, damit das Stopp-Signal ankommt.
-- Passwörter werden mit scrypt gespeichert, SMTP-Passwort und SNMP-Communities mit AES-256-GCM verschlüsselt. Den Schlüssel (`data/secret.key`) bitte mitsichern.
-- Sicherheitslücken bitte vertraulich melden, siehe [SECURITY.md](SECURITY.md).
+- Only scan networks you are responsible for.
+- The normal scan is deliberately gentle. Still: add the server running WhatsOnMyNet as trusted in your firewall, IDS or antivirus, then even the deep check raises no alarm.
+- The program runs without root, with read-only program files (`cap_drop: ALL`, `no-new-privileges`). The container only gets back the few rights the start needs: setting the permissions of `./data` and switching to PUID/PGID with su-exec (`CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `SETUID`, `SETGID`), plus `KILL` so the stop signal arrives.
+- Passwords are stored with scrypt, the SMTP password and SNMP communities encrypted with AES-256-GCM. Back up the key (`data/secret.key`).
+- Please report vulnerabilities confidentially, see [SECURITY.md](SECURITY.md).
 
-## Zwei-Faktor-Anmeldung (ab Version 0.4)
+## Two-factor sign-in (from version 0.4)
 
-Lokale Konten schalten unter *Mein Konto* die Zwei-Faktor-Anmeldung ein: QR-Code mit einer Authenticator-App scannen (Microsoft/Google Authenticator, Aegis, 2FAS, Bitwarden …), Code zusammen mit dem aktuellen Passwort bestätigen (andere Anmeldungen des Kontos werden dabei abgemeldet), die zehn **Wiederherstellungscodes** sicher aufbewahren. Danach fragt die Anmeldung nach dem sechsstelligen Code; jeder Code gilt nur einmal. Unter *Einstellungen → Benutzer* lässt sich die Zwei-Faktor-Anmeldung **für Administratoren verpflichtend** machen. Admins können sie bei verlorenem Handy für ein Konto zurücksetzen; Konten aus dem Active Directory schützt das AD selbst.
+Local accounts switch on two-factor sign-in under *My account*: scan the QR code with an authenticator app (Microsoft/Google Authenticator, Aegis, 2FAS, Bitwarden …), confirm a code together with the current password (other sign-ins of the account are signed out) and keep the ten **recovery codes** safe. Sign-in then asks for the six-digit code; each code works only once. Under *Settings → Users* two-factor sign-in can be made **mandatory for administrators**. Admins can reset it for an account with a lost phone; accounts from Active Directory are protected by AD itself.
 
-## Ausgesperrt?
+## Locked out?
 
 ```sh
 docker compose exec whatsonmynet womn-admin list
-docker compose exec whatsonmynet womn-admin reset <benutzer>    # neues Zufallspasswort, wieder Administrator, 2FA aus
-docker compose exec whatsonmynet womn-admin create <benutzer>   # neuer Administrator
-docker compose exec whatsonmynet womn-admin loadtest            # wie viele Meldungen pro Sekunde der Server schafft
+docker compose exec whatsonmynet womn-admin reset <user>    # new random password, administrator again, 2FA off
+docker compose exec whatsonmynet womn-admin create <user>   # new administrator
+docker compose exec whatsonmynet womn-admin loadtest        # how many messages a second the server takes
 ```
 
-## Updates und Sicherung
+## Updates and backup
 
-Was neu ist, steht in [CHANGELOG.md](CHANGELOG.md) (dieselben Texte wie im Programm unter *Über WhatsOnMyNet*) und bei jeder Version auf GitHub.
+What is new is in [CHANGELOG.en.md](CHANGELOG.en.md) (the same texts as in the program under *About WhatsOnMyNet*) and with every release on GitHub.
 
-- Updates holen Dockhand oder Watchtower automatisch, oder von Hand: `docker compose pull && docker compose up -d`. Ob es eine neue Version gibt, zeigt *Einstellungen → Über → Jetzt nach Updates sehen* (auf Wunsch einmal am Tag, mit Hinweis im Menü und Nachricht an einen Kanal) - WhatsOnMyNet fragt dafür nur GitHub nach der Versionsnummer, und erst, wenn du es einschaltest.
-- Sicherheitsupdates erscheinen am Patchday (zweiter Dienstag im Monat) als `<version>-s<n>`: dasselbe Programm mit neuem Basis-Image sowie aktualisierten Alpine- und npm-Paketen, gebaut, getestet und mit Trivy geprüft. Hat sich nichts geändert, wird nichts veröffentlicht. Hält Trivy eine Version auf, weil eine Lücke zwar behoben, die Behebung aber noch nicht im Basis-Image oder npm-Paket angekommen ist, gilt eine befristete Ausnahme: Lücken, die seit weniger als 14 Tagen bekannt sind, halten Release und Sicherheitsupdate nicht auf. Sie stehen als Warnung mit Datum im Lauf, und der tägliche Scan öffnet dafür ein Issue. Ältere Lücken halten weiter auf.
-- Jeden Tag prüft Trivy das veröffentlichte Image. Gibt es behebbare Lücken, öffnet sich ein Issue, und das Sicherheitsupdate am Patchday behebt sie.
-- In der Woche vor dem Patchday greift ein ZAP-Scan das Programm in einem Wegwerf-Container ohne Anmeldung an. Das Ergebnis wertet der monatliche Code-Audit aus.
-- WhatsOnMyNet legt jeden Tag eine komprimierte Sicherung der Datenbank in `data/backups/` an (`.sqlite.gz`, standardmäßig die 10 neuesten, Anzahl unter *Einstellungen → Sicherung*; dort lassen sich einzelne Sicherungen auch löschen). Sichere den ganzen Ordner `data/`, inklusive `secret.key` und `tls/`. Die Meldungen der Geräte (Syslog, Traps) liegen in `data/events.sqlite` - nicht in der Datenbank und nicht in den täglichen Sicherungen; höchstens 2 GB (einstellbar).
+- Dockhand or Watchtower fetch updates automatically, or by hand: `docker compose pull && docker compose up -d`. Whether there is a new version, *Settings → About → Check for updates now* tells you (once a day if you like, with a hint in the menu and a message to a channel) - WhatsOnMyNet only asks GitHub for the version number, and only once you switch it on.
+- Security updates are published on patch day (second Tuesday of the month) as `<version>-s<n>`: the same program with a new base image and updated Alpine and npm packages, built, tested and checked with Trivy. If nothing changed, nothing is published. When Trivy would hold a version back because a fix exists but has not yet reached the base image or the npm package, a time-limited exception applies: vulnerabilities known for less than 14 days do not stop a release or security update. They are listed as warnings with a date in the run, and the daily scan opens an issue for them. Older ones still stop it.
+- Trivy checks the published image every day. Fixable vulnerabilities open an issue; the security update on patch day fixes them.
+- In the week before patch day a ZAP scan attacks the program in a throwaway container without login. The monthly code audit evaluates the result.
+- WhatsOnMyNet writes a daily compressed database backup to `data/backups/` (`.sqlite.gz`, the 10 newest by default, number under *Settings → Backup*, where single backups can be deleted as well). Back up the whole `data/` folder, including `secret.key` and `tls/`. The messages of the devices (syslog, traps) are in `data/events.sqlite` - not in the database and not in the daily backups; at most 2 GB (adjustable).
 
-Unter *Einstellungen → Sicherung* (ab 0.4) lädst du jederzeit eine aktuelle Sicherung herunter, legst eine an oder spielst eine ein - hochgeladen (`.sqlite` oder `.sqlite.gz`) oder aus der Liste auf dem Server. Die Datei wird vorher geprüft (WhatsOnMyNet-Datenbank, nicht neuer als diese Version, gleicher Schlüssel), der aktuelle Stand wird als `whatsonmynet-before-restore-…` gesichert, dann startet das Programm neu. Schlüssel und Konten bleiben dabei auf dem heutigen Stand: Agent-, Rechner- und /metrics-Schlüssel, Kennwörter und Zwei-Faktor-Anmeldung kommen aus der aktuellen Datenbank, seither gelöschte Schlüssel kommen nicht zurück und seither gelöschte Konten nur deaktiviert (gilt für Sicherungen derselben Installation, nicht beim Umzug auf einen neuen Server). **Bewahre `data/secret.key` (bzw. deinen `WOMN_SECRET`) mit auf** - ohne ihn sind gespeicherte Passwörter in einer Sicherung unlesbar.
+Under *Settings → Backup* (from 0.4) you download a current backup at any time, create one or restore one - uploaded (`.sqlite` or `.sqlite.gz`) or from the list on the server. The file is checked first (WhatsOnMyNet database, not newer than this version, same key), the current state is kept as `whatsonmynet-before-restore-…`, then the program restarts. Keys and accounts stay as they are today: agent, machine-script and /metrics keys, passwords and two-factor sign-in come from the current database, keys deleted since do not come back and accounts deleted since only deactivated (for backups of the same installation, not when moving to a new server). **Keep `data/secret.key` (or your `WOMN_SECRET`) as well** - without it stored passwords in a backup are unreadable.
 
-**Diagnosepaket** (ab 0.22): *Einstellungen → Diagnose* erstellt ein ZIP für die Fehlersuche - Protokoll der letzten 1–30 Tage oder seit dem letzten Update, Warnungen und Fehler, Monitore, Sensoren, Geräte mit ihren Werten, Hypervisoren und Cloud, Meldungen und Ereignisregeln, Scans, Einstellungen. Standardmäßig anonymisiert (Platzhalter wie GERAET-001, die in jedem Paket gleich bleiben und sich nachschlagen lassen), nie mit Kennwörtern oder Schlüsseln, nichts wird automatisch verschickt.
+**Diagnostic package** (from 0.22): *Settings → Diagnostics* makes a ZIP for troubleshooting - log of the last 1–30 days or since the last update, warnings and errors, monitors, sensors, devices with their values, hypervisors and cloud, messages and event rules, scans, settings. Anonymised by default (placeholders such as GERAET-001 that stay the same in every package and can be looked up), never with passwords or keys, nothing is sent anywhere by itself.
 
-**Handbuch neu bauen** (nach Änderungen an `public/help/manual.*.md` oder den Bildern): `node tools/build-manual.mjs` - braucht Playwright mit Chromium, ImageMagick macht die PDFs kleiner.
+**Rebuild the manual** (after changes to `public/help/manual.*.md` or the images): `node tools/build-manual.mjs` - needs Playwright with Chromium, ImageMagick makes the PDFs smaller.
 
-## Unterstützen
+## Support
 
-WhatsOnMyNet entsteht in der Freizeit. Wenn es dir hilft, freue ich mich über einen [Kaffee](https://buymeacoffee.com/soleil0815). Mehr von mir: [helfi.space](https://helfi.space).
+WhatsOnMyNet is made in spare time. If it helps you, I am happy about a [coffee](https://buymeacoffee.com/soleil0815). More from me: [helfi.space](https://helfi.space).
 
-Was sich in welcher Version geändert hat, steht im Programm selbst: Klick unten links auf die Versionsnummer (*Über WhatsOnMyNet → Was ist neu*), oder unter [Releases](https://github.com/soleil0815/whatsonmynet/releases).
+What changed in which version is shown in the program itself: click the version number at the bottom left (*About WhatsOnMyNet → What's new*), or see [Releases](https://github.com/soleil0815/whatsonmynet/releases).
 
-## Lizenz
+## License
 
-WhatsOnMyNet ist Open Source unter der [GNU Affero General Public License 3.0](LICENSE) (AGPL-3.0-or-later). Wer eine veränderte Fassung im Netz anbietet, muss deren Quellcode zugänglich machen (`WOMN_SOURCE_URL`).
+WhatsOnMyNet is open source under the [GNU Affero General Public License 3.0](LICENSE) (AGPL-3.0-or-later). Whoever offers a modified version over a network has to make its source code available (`WOMN_SOURCE_URL`).
 
-Schriften: Inter und IBM Plex Mono (SIL Open Font License, `public/fonts/OFL.txt`). Herstellerliste: IEEE über das Paket `oui-data` (BSD-2-Clause).
+Fonts: Inter and IBM Plex Mono (SIL Open Font License, `public/fonts/OFL.txt`). Manufacturer list: IEEE via the package `oui-data` (BSD-2-Clause).

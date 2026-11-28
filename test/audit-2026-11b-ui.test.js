@@ -137,7 +137,7 @@ test('status page form: the monitor picker is a labelled group', () => {
 test('README: fonts, SNMPv3, HSTS behind the proxy and the host script are described as they are', () => {
   const fonts = fs.readdirSync(path.join(root, 'public/fonts'));
   assert.ok(fonts.some((f) => f.startsWith('inter')) && fonts.some((f) => f.startsWith('ibm-plex-mono')));
-  for (const [f, v3] of [['README.md', 'SNMPv3-Zugänge'], ['README.en.md', 'SNMPv3 accesses']]) {
+  for (const [f, v3] of [['README.de.md', 'SNMPv3-Zugänge'], ['README.md', 'SNMPv3 accesses']]) {
     const r = read(f);
     assert.match(r, /Inter (und|and) IBM Plex Mono/, f);
     assert.doesNotMatch(r, /Barlow/, f);
