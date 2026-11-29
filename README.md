@@ -12,11 +12,11 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 
 <p>
   <img src=".github/readme/dashboard-en.webp" alt="Overview: what needs doing" width="49%">
-  <img src=".github/readme/monitoring-en.webp" alt="Monitoring" width="49%">
-  <img src=".github/readme/virtualization-en.webp" alt="Proxmox and Hyper-V" width="49%">
+  <img src=".github/readme/monitoring-en.webp" alt="Monitoring by device" width="49%">
+  <img src=".github/readme/virtualization-en.webp" alt="Proxmox and Hyper-V on the device" width="49%">
   <img src=".github/readme/topology-en.webp" alt="Network map" width="49%">
   <img src=".github/readme/eventrules-en.webp" alt="Windows events with rules" width="49%">
-  <img src=".github/readme/sensors-en.webp" alt="Sensors with thresholds" width="49%">
+  <img src=".github/readme/sensors-en.webp" alt="Values with thresholds" width="49%">
 </p>
 
 📖 **Manual:** [as PDF](public/help/WhatsOnMyNet-Manual.pdf) · in the app under *Help* · [deutsches Handbuch](public/help/WhatsOnMyNet-Handbuch.pdf) · **What's new:** [CHANGELOG.en.md](CHANGELOG.en.md)
@@ -25,6 +25,7 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 
 | | |
 |---|---|
+| 🧭 **Everything from the device** | Each device shows on its page what belongs to it: reachability, values, hypervisor with VMs, management chip, controller, messages. Monitoring in one list by device; a lean menu with eight entries |
 | 🔍 **Scan and inventory** | Gentle scan with radar, manufacturer and device type by itself (Telematik too), inventory by ticking, MAC as identity, network map from the switches |
 | 📈 **Monitoring** | New devices are watched right away (monitor and first sensors by themselves); web, TCP, ping, network drives, Docker, MariaDB/PostgreSQL/Redis, certificates - with escalation, dependencies, groups (one alarm per group), maintenance windows, a year of history and status pages without login (as in Uptime Kuma) |
 | 🌡️ **Sensors like PRTG** | Toner, disks, ports, UPS, every temperature, CPU, RAM, VMs and backups - with limit, alarm and a chart that shows outages with start, end and length |
@@ -43,11 +44,11 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 | | | |
 |---|---|---|
 | ![Scan with radar](public/help/img/scan-en.png) | ![Network map](public/help/img/topology-en.png) | ![Monitoring](public/help/img/monitoring-en.png) |
-| Gentle scan with radar | Network map from the switches | Monitoring by group, with history |
-| ![Monitor with outages](public/help/img/monitor-en.png) | ![Sensor with limit](public/help/img/sensor-en.png) | ![Sensors](public/help/img/sensors-en.png) |
-| Outages with start, end and length | Sensor with limit and alarm periods | Sensors: temperature, RAM, storage, VMs |
-| ![Printer](public/help/img/printer-en.png) | ![Switch](public/help/img/switch-en.png) | ![Virtualization](public/help/img/proxmox-en.png) |
-| Toner, drum, counter | Ports and attached devices | Proxmox, Hyper-V and more |
+| Gentle scan with radar | Network map from the switches | Monitoring by device, with history |
+| ![Monitor with outages](public/help/img/monitor-en.png) | ![Sensor with limit](public/help/img/sensor-en.png) | ![Values](public/help/img/sensors-en.png) |
+| Outages with start, end and length | Sensor with limit and alarm periods | Values: temperature, RAM, storage, VMs |
+| ![Printer](public/help/img/printer-en.png) | ![Switch](public/help/img/switch-en.png) | ![Proxmox on the device](public/help/img/proxmox-en.png) |
+| Toner, drum, counter | Ports and attached devices | Proxmox, Hyper-V and more - right on the device |
 | ![Failover](public/help/img/failover-en.png) | ![Report](public/help/img/report-en.png) | ![Notifications](public/help/img/settings-en.png) |
 | Failover with standby | Scheduled reports by e-mail | Settings with a short explanation |
 | ![Messages](public/help/img/events-en.png) | ![Event rules](public/help/img/eventrules-en.png) | ![Cloud](public/help/img/cloud-en.png) |
