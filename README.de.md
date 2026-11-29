@@ -12,11 +12,11 @@ Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scan
 
 <p>
   <img src=".github/readme/dashboard-de.webp" alt="Übersicht: was zu tun ist" width="49%">
-  <img src=".github/readme/monitoring-de.webp" alt="Monitoring" width="49%">
-  <img src=".github/readme/virtualization-de.webp" alt="Proxmox und Hyper-V" width="49%">
+  <img src=".github/readme/monitoring-de.webp" alt="Überwachung nach Gerät" width="49%">
+  <img src=".github/readme/virtualization-de.webp" alt="Proxmox und Hyper-V am Gerät" width="49%">
   <img src=".github/readme/topology-de.webp" alt="Netzplan" width="49%">
   <img src=".github/readme/eventrules-de.webp" alt="Windows-Ereignisse mit Regeln" width="49%">
-  <img src=".github/readme/sensors-de.webp" alt="Sensoren mit Grenzwert" width="49%">
+  <img src=".github/readme/sensors-de.webp" alt="Messwerte mit Grenzwert" width="49%">
 </p>
 
 📖 **Handbuch:** [als PDF](public/help/WhatsOnMyNet-Handbuch.pdf) · in der App unter *Hilfe* · [English manual](public/help/WhatsOnMyNet-Manual.pdf) · **Neuigkeiten:** [CHANGELOG.md](CHANGELOG.md)
@@ -25,6 +25,7 @@ Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scan
 
 | | |
 |---|---|
+| 🧭 **Alles vom Gerät aus** | Jedes Gerät zeigt auf seiner Seite, was zu ihm gehört: Erreichbarkeit, Messwerte, Hypervisor mit VMs, Management-Chip, Controller, Meldungen. Überwachung in einer Liste nach Gerät; ein schlankes Menü mit acht Einträgen |
 | 🔍 **Scan und Inventar** | Schonender Scan mit Radar, Hersteller und Gerätetyp von selbst (auch Telematik), Inventar per Häkchen, MAC als Ausweis, Netzplan aus den Switches |
 | 📈 **Monitoring** | Neue Geräte sind gleich überwacht (Monitor und erste Sensoren von selbst); Web, TCP, Ping, Netzlaufwerke, Docker, MariaDB/PostgreSQL/Redis, Zertifikate - mit Eskalation, Abhängigkeiten, Gruppen (ein Alarm je Gruppe), Wartungsfenstern, Verlauf über ein Jahr und Statusseiten ohne Anmeldung (wie in Uptime Kuma) |
 | 🌡️ **Sensoren wie bei PRTG** | Toner, Festplatten, Ports, USV, jede Temperatur, CPU, RAM, VMs und Sicherungen - mit Grenzwert, Alarm und Diagramm, das Ausfälle mit Beginn, Ende und Dauer zeigt |
@@ -42,12 +43,12 @@ Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scan
 
 | | | |
 |---|---|---|
-| ![Scan mit Radar](public/help/img/scan-de.png) | ![Netzplan](public/help/img/topology-de.png) | ![Monitoring](public/help/img/monitoring-de.png) |
-| Schonender Scan mit Radar | Netzplan aus den Switches | Monitoring nach Gruppe, mit Verlauf |
-| ![Monitor mit Ausfällen](public/help/img/monitor-de.png) | ![Sensor mit Grenzwert](public/help/img/sensor-de.png) | ![Sensoren](public/help/img/sensors-de.png) |
-| Ausfälle mit Beginn, Ende und Dauer | Sensor mit Grenzwert und Alarmzeiten | Sensoren: Temperatur, RAM, Speicher, VMs |
-| ![Drucker](public/help/img/printer-de.png) | ![Switch](public/help/img/switch-de.png) | ![Virtualisierung](public/help/img/proxmox-de.png) |
-| Toner, Trommel, Zähler | Ports und angeschlossene Geräte | Proxmox, Hyper-V und mehr |
+| ![Scan mit Radar](public/help/img/scan-de.png) | ![Netzplan](public/help/img/topology-de.png) | ![Überwachung](public/help/img/monitoring-de.png) |
+| Schonender Scan mit Radar | Netzplan aus den Switches | Überwachung nach Gerät, mit Verlauf |
+| ![Monitor mit Ausfällen](public/help/img/monitor-de.png) | ![Sensor mit Grenzwert](public/help/img/sensor-de.png) | ![Messwerte](public/help/img/sensors-de.png) |
+| Ausfälle mit Beginn, Ende und Dauer | Sensor mit Grenzwert und Alarmzeiten | Messwerte: Temperatur, RAM, Speicher, VMs |
+| ![Drucker](public/help/img/printer-de.png) | ![Switch](public/help/img/switch-de.png) | ![Proxmox am Gerät](public/help/img/proxmox-de.png) |
+| Toner, Trommel, Zähler | Ports und angeschlossene Geräte | Proxmox, Hyper-V und mehr - direkt am Gerät |
 | ![Ausfallsicherung](public/help/img/failover-de.png) | ![Bericht](public/help/img/report-de.png) | ![Benachrichtigungen](public/help/img/settings-de.png) |
 | Ausfallsicherung mit Standby | Geplante Berichte per E-Mail | Einstellungen mit kurzer Erklärung |
 | ![Meldungen](public/help/img/events-de.png) | ![Ereignisregeln](public/help/img/eventrules-de.png) | ![Cloud](public/help/img/cloud-de.png) |
