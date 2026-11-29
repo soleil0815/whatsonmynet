@@ -6,6 +6,14 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Aufgeräumt: alles geht jetzt vom Gerät aus. Das Menü hat statt 13 nur noch 8 Einträge, weil zusammensteht, was zusammengehört. Keine Daten gehen verloren - Geräte, Monitore, Sensoren und Anbindungen bleiben, wie sie sind; nur ihr Platz hat sich geändert
+- Neue Seite „Überwachung“: Monitore und Sensoren in einer Liste, nach Gerät - was gestört ist, steht oben. Die Filter „Erreichbarkeit“ und „Messwerte“ zeigen das eine oder das andere („Messwerte“ ist die frühere Seite „Sensoren“). Was zu keinem Gerät gehört (eine Webseite draußen), steht unter „Ohne Gerät“; „Nach Zustand“ und „Nach Gruppe“ gibt es weiter
+- Inventar → Anbindungen: Virtualisierung, Netzwerk-Controller, Server-Hardware und Cloud sind jetzt eine Liste im Inventar. Jede Anbindung gehört zu dem Gerät, das sie liest - beim Update ordnet WhatsOnMyNet sie über ihre Adresse zu (der Management-Chip dem Server über MAC oder Seriennummer). Passt keins, bleibt sie ohne Gerät in der Liste; „Gerät zuordnen“ wählt es von Hand. Cloud-Konten und Microsoft 365 sind Dienste ohne Gerät
+- Geräteseite: neuer Reiter „Anbindungen“ mit dem Hypervisor (Knoten, VMs, Speicher), dem Management-Chip oder dem Controller des Geräts, und „Anbinden“ direkt am Gerät. Der Reiter „Überwachung“ zeigt jetzt auch die Werte, die über die Anbindung kommen (CPU und Speicher eines Proxmox-Knotens). Ein Access Point oder Switch zeigt „Verwaltet von …“ mit seinem Controller
+- Alte Adressen und Lesezeichen (/monitoring/sensors, /virtualization, /controllers, /hardware, /cloud) führen von selbst an die neue Stelle; die Suche (Strg K) führt eine Anbindung zur Seite ihres Geräts. Das Handbuch erklärt den neuen Aufbau im Kapitel „So ist WhatsOnMyNet aufgebaut“
+
+## 0.59.5 - 2026-11-28
+
 - Windows-Ereignisse: Das Feld „Konto“ ist jetzt auch bei Fluent Bit und bei NXLog in der lesbaren Form aus dem Handbuch gefüllt – bei Anmeldefehlern, Kontosperrungen und Änderungen an Konten (4625, 4740, 4767, 4771, 4776, 4720–4726, 4738) mit dem betroffenen Konto aus dem Meldungstext. Vorher stand es dort nur, wenn der Agent das Konto als eigenes Feld schickte (NXLog mit JSON). Gilt für neue Meldungen
 
 ## 0.59.4 - 2026-11-28

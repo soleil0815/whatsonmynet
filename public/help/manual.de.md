@@ -51,6 +51,19 @@ Die MAC-Adresse ist die Identität eines Geräts: Bekommt es eine neue IP, über
 
 **Nichts doppelt überwachen:** Einen Monitor oder Sensor für etwas, das schon überwacht wird, legt WhatsOnMyNet kein zweites Mal an - es nennt den vorhandenen. Rechnername und IP desselben Geräts gelten als dasselbe Ziel; mehrere Dienste eines Servers (Weboberfläche, SSH, Datenbank …) gehen natürlich. Windows- und Linux-Rechner ohne Skript zeigen auf der Geräteseite den Tipp „Per Skript überwachen“.
 
+## So ist WhatsOnMyNet aufgebaut: alles vom Gerät aus
+
+Seit Version 0.60 geht alles vom **Gerät** aus. Das Menü hat nur noch wenige Einträge, und was zu einem Gerät gehört, steht auf seiner Seite:
+
+- **Inventar** - was du hast. Reiter *Geräte*: alle Geräte. Reiter *Anbindungen*: was WhatsOnMyNet über eine Schnittstelle liest - Hypervisoren und Sicherung (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), Netzwerk-Controller (UniFi, Omada, MikroTik), Management-Chips von Servern (iDRAC, iLO …), Cloud-Konten und Microsoft 365.
+- **Geräteseite** - alles zu einem Gerät: Reiter *Zustand* (auf einen Blick), *Überwachung* (alle Monitore und Sensoren dieses Geräts, mit **Überwachen** und **Sensor anlegen**), *Anbindungen* (der Hypervisor mit seinen Knoten, VMs und Speichern, der Management-Chip mit Lüftern und Netzteilen, der Controller …), *Angaben*, *Netzwerk*, *Verlauf*. Ein Access Point oder Switch, den ein Controller verwaltet, zeigt „Verwaltet von …“.
+- **Überwachung** - alles, was überwacht wird, in **einer** Liste, nach Gerät: was gestört ist, steht oben. Der Filter *Erreichbarkeit* zeigt Ping, Ports, Webseiten und Dienste, *Messwerte* die Sensoren (Temperaturen, Füllstände, VMs, Festplatten …). Was zu keinem Gerät im Inventar gehört (eine Webseite draußen, ein Gruppen-Alarm), steht unter *Ohne Gerät*. Die Ansicht *Nach Zustand* oder *Nach Gruppe* gibt es weiter. Reiter *Wartungsfenster* und *Statusseiten*.
+- **Meldungen**, **Berichte**, **Netzwerk scannen**, **Netzplan** und **Standorte** sind geblieben, wie sie waren.
+
+**Wo ist was hin?** *Monitoring* und *Sensoren* sind jetzt die Seite *Überwachung* (Filter *Messwerte* = die frühere Seite *Sensoren*). *Virtualisierung*, *Netzwerk-Controller*, *Server-Hardware* und *Cloud* sind jetzt *Inventar → Anbindungen* - und jede Anbindung zusätzlich auf der Seite ihres Geräts. Alte Links und Lesezeichen führen von selbst an die neue Stelle.
+
+**Welche Anbindung gehört zu welchem Gerät?** Beim Update ordnet WhatsOnMyNet jede Anbindung über ihre Adresse dem passenden Gerät im Inventar zu (IP oder Rechnername; beim Management-Chip der Server über MAC-Adresse oder Seriennummer). Passt keins oder mehr als eins, bleibt sie ohne Gerät und steht weiter unter *Inventar → Anbindungen* - nichts geht verloren. Mit **Gerät zuordnen** wählst du das Gerät selbst (oder „Keinem Gerät“); was du wählst, ändert WhatsOnMyNet danach nicht mehr. Cloud-Konten und Microsoft 365 sind Dienste ohne eigenes Gerät. Bindest du auf der Seite eines Geräts etwas an, gehört es gleich zu diesem Gerät.
+
 ## Inventar
 
 ![Inventar](img/inventory-de.png)
@@ -65,7 +78,7 @@ Die MAC-Adresse ist die Identität eines Geräts: Bekommt es eine neue IP, über
 
 **Von sich aus scannt WhatsOnMyNet nichts:** Bei einer neuen Installation ist der nächtliche Scan aus. Die Seite *Netzwerk scannen* sagt das und bietet Administratoren **Nächtlichen Scan einschalten** an (das steht im Protokoll); Installationen von vor 0.42 behalten ihre Einstellung. Eingeschaltet sucht WhatsOnMyNet jede Nacht (Standard 02:30) in allen Subnetzen deiner Standorte nur nach Geräten: ARP, NetBIOS und - wenn erlaubt - Ping; in gerouteten Subnetzen zusätzlich wenige TCP-Verbindungsversuche (Ports 443, 80, 22, 445, 3389) und die ARP-Tabelle der Router per SNMP. Keine Port-Prüfung der Geräte, keine Webanfragen. Bekannte Geräte bekommen ihre neue IP; ein Gerät, das zum allerersten Mal auftaucht, wird einmal gemeldet. Einstellungen, Uhrzeit und „Jetzt ausführen“ findest du unter *Einstellungen → Scan*.
 
-## Monitoring
+## Überwachung
 
 ![Monitoring](img/monitoring-de.png)
 
@@ -107,7 +120,7 @@ Auf der Geräteseite legt „Überwachen“ einen passenden Monitor an. Ändert 
 
 Tokens, Schlüssel und Webhook-Adressen werden verschlüsselt gespeichert und nie wieder angezeigt. Störungen kommen bei Push-Diensten mit hoher Priorität.
 
-**Wartungsfenster** (*Überwachung → Monitoring → Wartungsfenster*): einmalig oder an bestimmten Wochentagen von-bis (auch über Mitternacht). Es gilt für die angehakten Monitore und Sensoren - die Auswahl ist nach Gerät bzw. Hypervisor gruppiert, mit Suche, ein Haken beim Gerät nimmt alles davon. Nichts angehakt = alles. Schneller für einen einzelnen: auf der Seite des Monitors oder Sensors unter *Zeiten ohne Alarm* → **Zeitfenster ohne Alarm** (vorbelegt: täglich 20-23 Uhr, z. B. für die Zeit des Backups, in der eine SSD warm wird). Geprüft und aufgezeichnet wird auch im Wartungsfenster, nur die Meldungen schweigen. Der Status „Wartung“ steht ab Beginn des Fensters da (nicht erst nach der nächsten Prüfung) und verschwindet mit seinem Ende.
+**Wartungsfenster** (*Überwachung → Wartungsfenster*): einmalig oder an bestimmten Wochentagen von-bis (auch über Mitternacht). Es gilt für die angehakten Monitore und Sensoren - die Auswahl ist nach Gerät bzw. Hypervisor gruppiert, mit Suche, ein Haken beim Gerät nimmt alles davon. Nichts angehakt = alles. Schneller für einen einzelnen: auf der Seite des Monitors oder Sensors unter *Zeiten ohne Alarm* → **Zeitfenster ohne Alarm** (vorbelegt: täglich 20-23 Uhr, z. B. für die Zeit des Backups, in der eine SSD warm wird). Geprüft und aufgezeichnet wird auch im Wartungsfenster, nur die Meldungen schweigen. Der Status „Wartung“ steht ab Beginn des Fensters da (nicht erst nach der nächsten Prüfung) und verschwindet mit seinem Ende.
 
 **Zu sehen, damit niemand erschrickt** – etwa bei einem Backup-System, das von 18 Uhr bis morgens um 10 aus ist: Der Monitor zeigt in der Liste *Wartung bis morgen 10:00 · Backup-Nacht* (mit Werkzeug-Symbol), auf seiner Seite einen Hinweis mit Fenster und Ende. Die Geräteseite sagt oben *Gerät im Wartungsfenster „Backup-Nacht“ bis morgen 10:00*, im Inventar steht in der Spalte Status dasselbe statt *Monitor gestört* oder *fehlt*. Ein Gerät im Wartungsfenster zählt nicht als Problem (Filter *Mit Problemen*) und auf der Übersicht nicht als fehlend; dort stehen die Monitore im Wartungsfenster still unter *Monitoring*. Unter *Wartungsfenster* ist das gerade laufende markiert. Bei mehreren Fenstern gilt das, das am längsten dauert.
 
@@ -117,7 +130,7 @@ Tokens, Schlüssel und Webhook-Adressen werden verschlüsselt gespeichert und ni
 
 ### Mehrere Monitore oder Sensoren auf einmal ändern
 
-In den Listen *Monitore* und *Sensoren* hat jede Zeile ein Kästchen, das Kästchen im Tabellenkopf nimmt alle gerade angezeigten (Suche und Filter gelten). Darüber erscheint eine Leiste mit der Anzahl und den Knöpfen **Pausieren**, **Fortsetzen**, **Löschen** (mit Rückfrage) und **Gemeinsam bearbeiten**. Im Dialog stehen die Felder aus *Erweitert*: Prüfen alle, Alarm nach … Fehlversuchen, Zeitlimit, Alarm wiederholen, Eskalation sowie - nach einem Haken bei *Kanäle ändern* - die Eskalations- und Benachrichtigungskanäle; bei Sensoren außerdem Bedingung und Grenzwert. Alle Felder stehen auf *unverändert*: Geändert wird nur, was du ausfüllst, alles andere bleibt bei jedem Monitor, wie es war. Ist ein Wert ungültig (z. B. weniger als 20 Sekunden), wird nichts geändert. Bedingung und Grenzwert gehen nur an Sensoren mit Zahlenwert; Zustands-Sensoren (online, in Ordnung …) werden dabei übersprungen, die Meldung nennt ihre Anzahl. Bearbeiter mit Standort-Beschränkung können nur Monitore ihrer Standorte auswählen. Ist schon etwas angekreuzt, wählt ein Klick irgendwo in eine Zeile sie aus oder ab – geöffnet wird dann nur mit Klick auf den Namen, ein Fehlklick wirft die Auswahl also nicht weg. Die Auswahl bleibt auch stehen, wenn du einen Eintrag öffnest und zurückgehst (im selben Browser-Tab). Das gilt ebenso im Inventar.
+In der Liste *Überwachung* hat jede Zeile ein Kästchen, das Kästchen im Tabellenkopf nimmt alle gerade angezeigten (Suche und Filter gelten). Darüber erscheint eine Leiste mit der Anzahl und den Knöpfen **Pausieren**, **Fortsetzen**, **Löschen** (mit Rückfrage) und **Gemeinsam bearbeiten**. Im Dialog stehen die Felder aus *Erweitert*: Prüfen alle, Alarm nach … Fehlversuchen, Zeitlimit, Alarm wiederholen, Eskalation sowie - nach einem Haken bei *Kanäle ändern* - die Eskalations- und Benachrichtigungskanäle; bei Sensoren außerdem Bedingung und Grenzwert. Alle Felder stehen auf *unverändert*: Geändert wird nur, was du ausfüllst, alles andere bleibt bei jedem Monitor, wie es war. Ist ein Wert ungültig (z. B. weniger als 20 Sekunden), wird nichts geändert. Bedingung und Grenzwert gehen nur an Sensoren mit Zahlenwert; Zustands-Sensoren (online, in Ordnung …) werden dabei übersprungen, die Meldung nennt ihre Anzahl. Bearbeiter mit Standort-Beschränkung können nur Monitore ihrer Standorte auswählen. Ist schon etwas angekreuzt, wählt ein Klick irgendwo in eine Zeile sie aus oder ab – geöffnet wird dann nur mit Klick auf den Namen, ein Fehlklick wirft die Auswahl also nicht weg. Die Auswahl bleibt auch stehen, wenn du einen Eintrag öffnest und zurückgehst (im selben Browser-Tab). Das gilt ebenso im Inventar.
 
 ### Eskalation
 
@@ -155,7 +168,7 @@ Monitore und Sensoren lassen sich in **Gruppen** ordnen, z. B. „Webseiten“, 
 
 ![Statusseite](img/statuspage-de.png)
 
-Wie in Uptime Kuma: eine Seite, die ohne Anmeldung zeigt, was läuft und was nicht – für Kollegen, den Empfang oder einen Bildschirm im Flur. Es gibt sie erst, wenn ein Administrator eine anlegt: *Monitoring → Statusseiten → Statusseite anlegen*.
+Wie in Uptime Kuma: eine Seite, die ohne Anmeldung zeigt, was läuft und was nicht – für Kollegen, den Empfang oder einen Bildschirm im Flur. Es gibt sie erst, wenn ein Administrator eine anlegt: *Überwachung → Statusseiten → Statusseite anlegen*.
 
 - **Was sie zeigt**, bestimmst du: Gruppen und einzelne Monitore, in deiner Reihenfolge, jeweils unter einem **angezeigten Namen** (leer = der Name in WhatsOnMyNet). Eine Gruppe ist eine Zeile („Teilweise gestört“, wenn ein Teil ausfällt) – oder mit *Jeden einzeln zeigen* ein Abschnitt mit ihren Monitoren.
 - Je Zeile: Zustand (*In Betrieb*, *Gestört*, *Teilweise gestört*, *Wartung*, *Nicht überwacht*), die **letzten 90 Tage** als Balken (auf dem Handy 30) und die Verfügbarkeit in Prozent (abschaltbar). Oben die Gesamtlage („Störung bei 2 von 6“ – gezählt werden die Zeilen mit eigenem Zustand, nicht ausgeschaltete oder noch nicht geprüfte), darunter auf Wunsch ein **Hinweis** (z. B. eine angekündigte Wartung) und eine Beschreibung.
@@ -179,7 +192,7 @@ Fällt ein Switch aus, sind auch alle Geräte dahinter nicht mehr erreichbar. Da
 
 Viele Geräte melden ein Problem von sich aus, sobald es passiert: Ein Switch meldet einen getrennten Port, eine USV den Wechsel auf Akku, ein NAS eine Plattenwarnung, eine Firewall einen Ausfall der Leitung. WhatsOnMyNet empfängt diese Meldungen - **SNMP-Traps** (v1, v2c, auch Informs) und **Syslog** (RFC 3164 und 5424, über UDP, TCP oder verschlüsselt über TLS) - und ordnet sie über die Adresse dem Gerät im Inventar zu.
 
-1. *Überwachung → Meldungen* → **Empfang einschalten**: SNMP-Traps und/oder Syslog anhaken. Traps werden nur mit einer bekannten Community angenommen (leer = die Communities des Scans).
+1. *Meldungen* → **Empfang einschalten**: SNMP-Traps und/oder Syslog anhaken. Traps werden nur mit einer bekannten Community angenommen (leer = die Communities des Scans).
 2. In den Geräten WhatsOnMyNet als Ziel eintragen - Trap-Empfänger bzw. Syslog-Server.
 
 ![Meldungen der Geräte](img/events-de.png)
@@ -399,7 +412,7 @@ Für 90 Tage gilt das Dreifache. Dazu kommt, was WhatsOnMyNet ohnehin frei hält
 **So gehst du vor:**
 
 1. Mit den Standardwerten anfangen (30 Tage, 2 GB).
-2. Nach einer Woche unter *Überwachung → Meldungen* ablesen: „… Meldungen am Tag“ und „reicht für etwa … Tage“.
+2. Nach einer Woche unter *Meldungen* ablesen: „… Meldungen am Tag“ und „reicht für etwa … Tage“.
 3. Reicht der Platz nicht: Unter *Nach Absender* steht, wer am meisten schickt. Erst dort ansetzen - gesprächige Absender auf *ab Warnung* (Domänencontroller, Firewalls), das übliche Rauschen unter *Empfang einstellen* ergänzen. Erst dann *Höchstens Platz (GB)* unter *Empfang einstellen* erhöhen.
 4. **Tage:** 30 Tage reichen für den Alltag (Was war letzte Woche los?). Wer Vorfälle auch später noch nachvollziehen will - ein Angriff fällt oft erst nach Wochen auf -, nimmt 90 Tage. Die Meldungen enthalten Benutzer- und Rechnernamen: die Dauer mit Datenschutz bzw. Personalrat abstimmen und nicht länger aufbewahren als nötig.
 5. Die Meldungsdatei ist nicht in den täglichen Sicherungen - ihre Größe zählt also nur einmal.
@@ -489,7 +502,7 @@ Der *Netzplan* zeigt aus den MAC-Tabellen und LLDP, welches Gerät an welchem Po
 
 ![Sensor mit Grenzwert](img/sensor-de.png)
 
-Jeder Wert, den ein Gerät liefert, kann ein eigener Monitor werden - mit Verlauf, Alarm und Wartungsfenstern. Alle Sensoren stehen unter *Überwachung → Sensoren*. „Sensor anlegen“ gibt es auf der Geräteseite, unter *Virtualisierung* am Host und unter *Überwachung → Sensoren*. Es ist immer derselbe Dialog: Gerät oder Host wählen, dann Wert und Bedingung. Werte, die schon ein anderer Sensor überwacht, bietet der Dialog nicht noch einmal an (auch nicht über den Hypervisor, wenn das Linux-Skript denselben Wert liefert). Beispiele:
+Jeder Wert, den ein Gerät liefert, kann ein eigener Monitor werden - mit Verlauf, Alarm und Wartungsfenstern. Alle Sensoren stehen unter *Überwachung* - der Filter *Messwerte* zeigt nur sie, nach Gerät. „Sensor anlegen“ gibt es auf der Geräteseite, bei einer Anbindung (*Inventar → Anbindungen* oder Reiter *Anbindungen* des Geräts) und unter *Überwachung*. Es ist immer derselbe Dialog: Gerät oder Host wählen, dann Wert und Bedingung. Werte, die schon ein anderer Sensor überwacht, bietet der Dialog nicht noch einmal an (auch nicht über den Hypervisor, wenn das Linux-Skript denselben Wert liefert). Beispiele:
 
 - „Toner Cyan kleiner oder gleich 10 %“
 - „Belegung /volume1 größer oder gleich 85 %“
@@ -520,7 +533,7 @@ Geprüft wird über SMB 2/3: anmelden, die Freigabe (oder den Ordner bzw. die Da
 
 ![Proxmox](img/proxmox-de.png)
 
-WhatsOnMyNet liest Proxmox VE und den Proxmox Backup Server über deren eingebaute Schnittstelle (API). Auf Proxmox wird nichts installiert. WhatsOnMyNet bekommt dort einen eigenen Benutzer, der **nur lesen** darf, und einen Schlüssel dafür (API-Token). Der Dialog *Überwachung → Virtualisierung → Host hinzufügen → Proxmox VE* zeigt dieselben Schritte, mit Knopf zum Kopieren.
+WhatsOnMyNet liest Proxmox VE und den Proxmox Backup Server über deren eingebaute Schnittstelle (API). Auf Proxmox wird nichts installiert. WhatsOnMyNet bekommt dort einen eigenen Benutzer, der **nur lesen** darf, und einen Schlüssel dafür (API-Token). Der Dialog *Anbinden → Proxmox VE* (Reiter *Anbindungen* des Knotens oder *Inventar → Anbindungen*) zeigt dieselben Schritte, mit Knopf zum Kopieren.
 
 **Cluster:** Einen Knoten einzutragen genügt. WhatsOnMyNet fragt den Cluster, welche Knoten es gibt, unter welcher Adresse sie erreichbar sind und welches Zertifikat sie haben (alle 6 Stunden neu). Antwortet der eingetragene Knoten nicht, wird der nächste Knoten gefragt - mit demselben Token (er gilt im ganzen Cluster) und erst nachdem dessen Zertifikat geprüft ist. Die Seite Virtualisierung zeigt dann „über Knoten pve2 gelesen“. Der Proxmox Backup Server kennt keinen Cluster: jeder wird einzeln eingetragen.
 
@@ -573,7 +586,7 @@ Beim Backup Server geht es genauso unter *Konfiguration → Zugriffskontrolle*: 
 
 ### Schritt 2: In WhatsOnMyNet eintragen
 
-1. *Überwachung → Virtualisierung* → **Host hinzufügen** → *Proxmox VE* bzw. *Proxmox Backup Server*.
+1. Auf der Seite des Proxmox-Knotens im Inventar Reiter *Anbindungen* → **Anbinden** (oder *Inventar → Anbindungen* → **Anbinden**) → *Proxmox VE* bzw. *Proxmox Backup Server*.
 2. Einen Namen vergeben.
 3. **Adresse** so eintragen, wie du Proxmox im Browser öffnest, z. B. `https://192.168.1.10:8006` (Backup Server: Port `8007`).
 4. **Zertifikat abrufen** klicken. WhatsOnMyNet zeigt den Fingerabdruck des Proxmox-Zertifikats. Vergleiche ihn - Proxmox VE: Knoten anklicken → *System → Zertifikate* → Zeile `pve-ssl.pem`; Backup Server: *Dashboard* → *Fingerabdruck anzeigen*. Stimmt er, **Fingerabdruck stimmt - vertrauen**.
@@ -597,13 +610,13 @@ Fehlgeschlagene Aufgaben (Sicherung, Prüfung, Aufräumen, Paketlisten …) steh
 
 ### Viele Hosts im Blick
 
-Ab zwei Hosts zeigt die Seite *Virtualisierung* (ebenso *Netzwerk-Controller* und *Server-Hardware*) oben die Lage in Zahlen: Hosts mit Problemen, Knoten online, laufende VMs, volle Speicher, Sicherungsprobleme. Darunter steht **eine Zeile je Host** mit den wichtigsten Werten und dem, was nicht stimmt. Hosts mit Problemen stehen oben. Ein Klick auf die Zeile klappt die Details auf (das merkt sich der Browser bis zum Schließen des Tabs).
+Ab zwei Anbindungen zeigt *Inventar → Anbindungen* oben die Lage in Zahlen: Hosts mit Problemen, Knoten online, laufende VMs, volle Speicher, Sicherungsprobleme. Darunter steht **eine Zeile je Host** mit den wichtigsten Werten und dem, was nicht stimmt. Hosts mit Problemen stehen oben. Ein Klick auf die Zeile klappt die Details auf (das merkt sich der Browser bis zum Schließen des Tabs).
 
 Die **Suche** findet Hosts, Knoten, VMs (Name oder ID), Datastores und Sicherungsgruppen. Die Knöpfe filtern nach *Probleme* oder nach Art (Proxmox VE, Backup Server …).
 
 ## Weitere Hypervisoren: VMware, XCP-ng, Hyper-V, Nutanix, oVirt, KVM
 
-Unter *Überwachung → Virtualisierung → Host hinzufügen* stehen neben Proxmox weitere Hypervisoren zur Wahl. Alle erscheinen gleich: Hosts mit CPU und RAM, Speicher, VMs - und aus allem lassen sich Sensoren anlegen („Host online“, „CPU esx01“, „Speicher vsan“, „VM dc01 läuft“). Gelesen wird nur.
+Unter *Inventar → Anbindungen → Anbinden* (oder auf der Seite des Hosts, Reiter *Anbindungen*) stehen neben Proxmox weitere Hypervisoren zur Wahl. Alle erscheinen gleich: Hosts mit CPU und RAM, Speicher, VMs - und aus allem lassen sich Sensoren anlegen („Host online“, „CPU esx01“, „Speicher vsan“, „VM dc01 läuft“). Gelesen wird nur.
 
 **Über die Schnittstelle abgefragt** - ein Konto, das nur lesen darf, genügt; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen:
 
@@ -629,7 +642,7 @@ Mit dem selbstsignierten Zertifikat von WhatsOnMyNet vertraut das Skript genau d
 
 ## Netzwerk-Controller: UniFi, Omada, MikroTik
 
-Unter *Überwachung → Netzwerk-Controller → Controller hinzufügen* liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
+Unter *Inventar → Anbindungen → Anbinden* (Gruppe *Netzwerk-Controller*) liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
 
 | System | Konto | Adresse |
 |---|---|---|
@@ -650,7 +663,7 @@ Auch der **Scan** erkennt diese Geräte jetzt besser an ihren Modellnamen: UniFi
 Lüfter, Netzteile, Temperaturen, RAID-Controller und die Laufwerke dahinter kennt das Betriebssystem meist nicht. Der Management-Chip des Servers kennt sie, und zwar auch, wenn der Server ausgeschaltet ist. Alle aktuellen Chips sprechen den Standard **Redfish**: Dell iDRAC, HPE iLO, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, Cisco CIMC.
 
 1. Im Management-Chip ein eigenes Konto anlegen, das **nur lesen** darf: iDRAC Rolle *Read Only*, iLO nur das Recht *Login*, XClarity Rolle *ReadOnly*, Supermicro Rolle *User*.
-2. *Überwachung → Server-Hardware* → **Management-Chip anbinden**: die Adresse des Chips (nicht die des Servers), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
+2. Auf der Seite des Servers Reiter *Anbindungen* → **Anbinden** → *Server-Hardware* (oder *Inventar → Anbindungen*): die Adresse des Chips (nicht die des Servers), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
 
 Angezeigt werden:
 - Gesamtzustand und Stromzustand, Verbrauch
@@ -664,7 +677,7 @@ Sensoren (*Sensor anlegen*): Gesamtzustand, Server eingeschaltet, jeder Lüfter,
 
 ## Cloud: AWS, Azure, Google Cloud
 
-Was in der Cloud läuft, überwacht WhatsOnMyNet über die Schnittstelle des Anbieters - mit einem Konto, das **nur lesen** darf, alle 5 Minuten. Nichts wird dort installiert oder verändert. *Überwachung → Cloud* → **Cloud-Konto anbinden**; der Dialog zeigt die Schritte für den jeweiligen Anbieter.
+Was in der Cloud läuft, überwacht WhatsOnMyNet über die Schnittstelle des Anbieters - mit einem Konto, das **nur lesen** darf, alle 5 Minuten. Nichts wird dort installiert oder verändert. *Inventar → Anbindungen* → **Anbinden** (Gruppe *Cloud und Dienste*); der Dialog zeigt die Schritte für den jeweiligen Anbieter.
 
 ![Cloud](img/cloud-de.png)
 
@@ -692,7 +705,7 @@ Fehlt dem Konto ein Recht, liest WhatsOnMyNet den Rest und sagt genau, welches R
 
 ## Veeam Backup & Replication
 
-Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter *Überwachung → Virtualisierung* → **Host hinzufügen** → *Veeam Backup & Replication*.
+Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter *Inventar → Anbindungen* → **Anbinden** → *Veeam Backup & Replication* (oder auf der Seite des Veeam-Servers, Reiter *Anbindungen*).
 
 1. In Veeam unter *Benutzer und Rollen* ein eigenes Konto mit der Rolle **Veeam Backup Viewer** anlegen - es darf nur lesen.
 2. Adresse mit Port eintragen (z. B. `https://vbr01.firma.local:9419`), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
@@ -706,14 +719,14 @@ Was mehr ist als eine Platte, zeigt WhatsOnMyNet überall gleich: **Zustand** (O
 - **Proxmox VE:** die ZFS-Pools jedes Knotens und - falls vorhanden - der Ceph-Cluster, über dieselbe Anbindung und dasselbe Token (Recht `Sys.Audit`). Neu angebundene Hosts bekommen gleich Sensoren für den Zustand.
 - **Linux-Rechner mit Skript:** ZFS-Pools (`zpool`, auch ohne root) und Software-RAID (`/proc/mdstat`: degraded, ausgefallene Platte, Resync).
 - **Windows-Rechner mit Skript:** Storage Spaces - Pools, ihre virtuellen Datenträger und Platten, die nicht gesund sind.
-- **TrueNAS** (ab 25.04): *Überwachung → Virtualisierung* → **Host hinzufügen** → *TrueNAS*. Einen eigenen Benutzer mit der Rolle **Read-Only Administrator** anlegen, für ihn einen **API-Schlüssel** erzeugen, Adresse eintragen und das Zertifikat bestätigen. WhatsOnMyNet liest Pools, die offenen **Warnungen** von TrueNAS und die **Replikationen** - über die WebSocket-API (die alte REST-API gibt es ab TrueNAS 26 nicht mehr).
+- **TrueNAS** (ab 25.04): *Inventar → Anbindungen* → **Anbinden** → *TrueNAS*. Einen eigenen Benutzer mit der Rolle **Read-Only Administrator** anlegen, für ihn einen **API-Schlüssel** erzeugen, Adresse eintragen und das Zertifikat bestätigen. WhatsOnMyNet liest Pools, die offenen **Warnungen** von TrueNAS und die **Replikationen** - über die WebSocket-API (die alte REST-API gibt es ab TrueNAS 26 nicht mehr).
 - **Ceph ohne Proxmox:** *Host hinzufügen* → *Ceph*, über das Ceph-Dashboard (meist Port 8443) mit einem Dashboard-Benutzer der Rolle **read-only**: Zustand mit den Meldungen von Ceph, OSDs, Belegung, PGs.
 
 Sensoren: *Zustand …* (Alarm, sobald ein Pool nicht in Ordnung ist - auch wenn der letzte Scrub Fehler fand), *Belegung …* (ZFS ab 80 %, weil ZFS darüber langsam wird; Ceph ab 75 %), *Tage seit dem letzten Scrub …* (ab 35 Tagen) und *Ausgefallene Platten/OSDs …*. Bei TrueNAS dazu *Offene/Kritische Warnungen* und *Replikation …* (Alarm bei Fehler).
 
 ## Microsoft 365
 
-Unter *Überwachung → Cloud* → **Cloud-Konto anbinden** → *Microsoft 365* liest WhatsOnMyNet über Microsoft Graph den **Zustand der Dienste** (Exchange Online, Teams, SharePoint …), die **offenen Störungen und Hinweise** und die **Abonnements** mit vergebenen und freien Lizenzen.
+Unter *Inventar → Anbindungen* → **Anbinden** → *Microsoft 365* liest WhatsOnMyNet über Microsoft Graph den **Zustand der Dienste** (Exchange Online, Teams, SharePoint …), die **offenen Störungen und Hinweise** und die **Abonnements** mit vergebenen und freien Lizenzen.
 
 1. Im Entra-Admin-Center eine **App-Registrierung** anlegen; Anwendungs-ID und Verzeichnis-ID abschreiben.
 2. Unter *API-Berechtigungen* die **Anwendungsberechtigungen** `ServiceHealth.Read.All` und `Organization.Read.All` hinzufügen und **Administratorzustimmung erteilen** - beide dürfen nur lesen.
@@ -725,7 +738,7 @@ Sensoren: *Microsoft 365: Dienst* (Alarm bei Einschränkung oder Unterbrechung),
 
 **Wofür das Skript?** Viele Werte eines Rechners kennt nur das Betriebssystem selbst: Temperaturen von CPU und NVMe, der Zustand der Festplatten (SMART), Dienste, ausstehende Updates. Große Server liefern einiges davon über ihren Management-Chip (iDRAC, iLO, XClarity - siehe *Server-Hardware*). Ein Mini-PC, ein Selbstbau-Server oder ein Proxmox-Knoten im Homelab hat so etwas nicht - hier holt das Skript diese Infos. Für Proxmox gilt: Die Schnittstelle liefert Knoten, VMs, Speicher und Sicherungen; Temperaturen, Festplatten, Dienste und Updates der Knoten kommen nur mit dem Skript dazu.
 
-**Der Tipp im Programm:** Rechner, Server, VMs und Hypervisoren mit Windows oder Linux, die noch keine Systemwerte haben, zeigen auf der Geräteseite den Tipp „Per Skript überwachen“; unter *Virtualisierung* steht er bei Proxmox-Knoten ohne Skript. Er verschwindet von selbst, sobald das Gerät Werte liefert - über das Skript oder über die Server-Hardware (iDRAC, iLO …). Brauchst du das Skript für ein Gerät bewusst nicht, blendet **Nicht mehr anzeigen** den Tipp dort dauerhaft aus; über *Mehr → Per Skript überwachen* geht es trotzdem jederzeit.
+**Der Tipp im Programm:** Rechner, Server, VMs und Hypervisoren mit Windows oder Linux, die noch keine Systemwerte haben, zeigen auf der Geräteseite den Tipp „Per Skript überwachen“; bei einer Proxmox-Anbindung steht er an Knoten ohne Skript. Er verschwindet von selbst, sobald das Gerät Werte liefert - über das Skript oder über die Server-Hardware (iDRAC, iLO …). Brauchst du das Skript für ein Gerät bewusst nicht, blendet **Nicht mehr anzeigen** den Tipp dort dauerhaft aus; über *Mehr → Per Skript überwachen* geht es trotzdem jederzeit.
 
 Server und PCs lassen sich ohne Agent überwachen: Ein kleines Skript auf dem Rechner meldet alle 5 Minuten **CPU, RAM, Laufwerke, Laufzeit und Dienste**, dazu eine angeschlossene **USV** (siehe oben).
 
@@ -871,7 +884,7 @@ Jeder Wert trägt `id`, `name`, `type`, `target` und - wenn vorhanden - `device`
 
 ![Bericht](img/report-de.png)
 
-Unter *Überwachung → Berichte* gehen Berichte zu festen Zeiten per E-Mail raus - z. B. jeden Montag um 8 Uhr die Tonerstände ans Büro.
+Unter *Berichte* gehen Berichte zu festen Zeiten per E-Mail raus - z. B. jeden Montag um 8 Uhr die Tonerstände ans Büro.
 
 - Inhalt: Drucker, NAS, Switches, Netzlaufwerke; auf Standorte beschränkbar; wahlweise nur Geräte mit Handlungsbedarf.
 - **Geräte**: alle Geräte der gewählten Inhalte - oder nur ausgewählte, z. B. ein eigener Bericht für den Drucker im Sekretariat.

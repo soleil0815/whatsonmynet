@@ -12,6 +12,7 @@ import { hardwarePanel } from './hardware.js';
 import { switchPanel, nasPanel, upsPanel, pluggedLine, portsPanel, portsPanelFor } from './snmpdev.js';
 import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn, confidenceBar, portList, TI, suggestionLists, wireModelAutofill, tagChips, notFoundPage } from './common.js';
 import { maintBadge, untilText } from '../maint.js';
+import { deviceConnections } from './settings.js';
 
 const FIELD_LABEL = (f) => t(`f.${f}`) !== `f.${f}` ? t(`f.${f}`) : f;
 
@@ -241,10 +242,27 @@ export async function renderDevice(main, id) {
     h('dl', { class: 'kv' }, pluggedLine(d.plugged), val('mac', d.mac),
       f.ports?.length ? [h('dt', {}, t('dev.ports')), h('dd', {}, portList(f.ports, services))] : null, webRow));
 
+  // Connections of this device (hypervisor, controller, management chip, Veeam …): in short on the state tab, whole
+  // (virtual machines, nodes, storage, devices of a controller) on their own tab. And the controller that manages it.
+  const own = d.links?.own || [];
+  const managedBy = d.links?.managedBy || [];
+  const linkable = state.user.serverPages && (own.length > 0 || (state.user.isAdmin && ['server', 'hypervisor', 'nas', 'router', 'firewall', 'switch', 'accesspoint', 'vm'].includes(d.type)));
+  const linksShort = !own.length && !managedBy.length ? null : h('section', { class: 'panel panel-pad' },
+    h('div', { class: 'panel-head', style: { padding: 0, marginBottom: '8px' } }, h('h2', { class: 'section-title', style: { margin: 0 } }, t('conn.onDevice')),
+      own.length && linkable ? btn(t('conn.details'), { class: 'btn btn-sm btn-ghost', onclick: () => show('links') }) : null),
+    own.length ? h('div', { class: 'history-list' }, own.map((x) => h('button', { type: 'button', onclick: () => (linkable ? show('links') : null) },
+      h('span', {}, h('span', { class: `dot ${!x.last_at ? '' : x.last_ok ? 'dot-ok' : 'dot-bad'}`, 'aria-hidden': 'true' }), ' ', h('strong', {}, x.name),
+        h('span', { class: 'muted small', style: { display: 'block' } }, t(`virt.k.${x.kind}`))),
+      h('span', { class: x.last_at && !x.last_ok ? 'tone-bad small' : 'muted small' }, !x.last_at ? t('conn.waiting') : x.last_ok ? fmtAgo(x.last_at, t) : t('conn.failed'))))) : null,
+    managedBy.length ? h('p', { class: 'small', style: { margin: own.length ? '10px 0 0' : 0 } }, t('conn.managedBy'), ' ',
+      managedBy.map((c, i) => [i ? ', ' : '', state.user.serverPages ? h('a', { href: `/inventory/connections?q=${encodeURIComponent(c.name)}`, 'data-link': true }, c.name) : c.name])) : null);
+  const linksTab = h('div', { class: 'stack' });
+
   // the window that holds this device longest (several monitors may sit in different ones)
   const maintNow = (d.monitors || []).map((m) => m.maint).filter(Boolean).sort((a, b) => (a.until < b.until ? 1 : -1))[0] || null;
-  const TABS = [['state', t('dev.tab.state')], ['details', t('dev.tab.details')], ['monitors', `${t('dev.tab.monitors')}${d.monitors?.length ? ` ${d.monitors.length}` : ''}`],
-    ['network', t('dev.tab.network')], ['history', t('dev.tab.history')]];
+  const TABS = [['state', t('dev.tab.state')], ['monitors', `${t('dev.tab.monitors')}${d.monitors?.length ? ` ${d.monitors.length}` : ''}`],
+    linkable ? ['links', `${t('dev.tab.links')}${own.length ? ` ${own.length}` : ''}`] : null,
+    ['details', t('dev.tab.details')], ['network', t('dev.tab.network')], ['history', t('dev.tab.history')]].filter(Boolean);
   const content = h('div');
   const tabBar = h('div', { class: 'tabs', role: 'tablist' });
   function show(tab, editing = false) {
@@ -255,9 +273,13 @@ export async function renderDevice(main, id) {
     switch (tab) {
       case 'details': view = detailsPanel(editing); break;
       case 'monitors': view = monPanel; break;
+      case 'links':
+        view = linksTab;
+        if (!linksTab.dataset.filled) { linksTab.dataset.filled = '1'; mount(linksTab, h('div', { class: 'empty' }, t('loading'))); deviceConnections(linksTab, d.id, () => renderDevice(main, id)).catch(fail); }
+        break;
       case 'network': view = h('div', { class: 'stack' }, detection, meta); break;
       case 'history': view = hist; break;
-      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, netShort));
+      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
     }
     mount(content, view);
   }
