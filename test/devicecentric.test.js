@@ -120,3 +120,17 @@ test('menu and old addresses: the pages that moved are gone from the menu and le
   for (const p of ['/virtualization', '/proxmox', '/controllers', '/hardware', '/cloud']) assert.equal(to(p), '/inventory/connections');
   assert.equal(to('/monitoring'), null);
 });
+
+// After 0.60 the monitoring list always started "by device" - a "by group" chosen before was gone (reported); and the
+// table was wider than the window, the certificate column cut off (reported with a screenshot at 1333 px)
+test('monitoring list: an earlier choice of view stays; the table has the classes that let it fit the window', () => {
+  const js = fs.readFileSync(new URL('../public/js/views/monitoring.js', import.meta.url), 'utf8');
+  assert.match(js, /store\.get\('mon\.view2', null\) \|\| store\.get\('mon\.view', null\)/);
+  assert.match(js, /all\.some\(\(m\) => m\.group_name\) \? 'group' : 'device'/);
+  const css = fs.readFileSync(new URL('../public/css/app.css', import.meta.url), 'utf8');
+  // the certificate column has a class of its own: "hide-md" is taken (hidden below 1500 px in the scan list)
+  assert.equal((js.match(/hide-cert/g) || []).length, 3);
+  assert.ok(!/hide-md/.test(js));
+  assert.match(css, /@media \(max-width: 1000px\) \{ \.hide-cert \{ display: none; \} \}/);
+  assert.match(css, /td\.mon-name \.name, td\.mon-name \.sub span, \.grp-name \.name \{ overflow-wrap: anywhere; \}/);
+});
