@@ -233,6 +233,12 @@ export function splitAddress(raw) {
   return { host: s.replace(/\/.*$/, ''), port: null, scheme: '' };
 }
 
+/** "2 checks, 1 value" - what is watched of a device (only what there is) */
+function devMembers(part) {
+  const r = part.filter((m) => !isSensor(m)).length; const v = part.length - r;
+  return [r ? t(r === 1 ? 'mon.devReach1' : 'mon.devReachN', { n: r }) : '', v ? t(v === 1 ? 'mon.devValue1' : 'mon.devValueN', { n: v }) : ''].filter(Boolean).join(', ');
+}
+
 const pct = (v) => (v === null || v === undefined ? '–' : `${v.toLocaleString(getLang() === 'en' ? 'en-GB' : 'de-DE', { maximumFractionDigits: 2 })} %`);
 
 export async function renderMonitoring(main, id, sub) {
@@ -240,16 +246,18 @@ export async function renderMonitoring(main, id, sub) {
   if (sub === 'maintenance') return renderMaintenance(main);
   if (sub === 'status') return renderStatusPages(main, tabBar);
   const edit = state.user.canEdit;
-  // Monitors (reachable, service running …) and sensors (values of devices and hypervisors) - one list each
-  const kind = sub === 'sensors' ? 'sensors' : 'monitors';
-  const mine = (m) => (kind === 'sensors' ? isSensor(m) : !isSensor(m));
-  const base = kind === 'sensors' ? '/monitoring/sensors' : '/monitoring';
-  const tabs = tabBar(kind);
+  // Everything watched in one list: reachable (ping, port, website, service …) and values (sensors of devices,
+  // hypervisors, controllers) - by device. Before 0.60 two pages, "Monitoring" and "Sensors".
+  const params = new URLSearchParams(location.search);
+  let what = ['values', 'reach'].includes(params.get('what')) ? params.get('what') : '';
+  const mine = () => true;
+  const base = '/monitoring';
+  const tabs = tabBar('monitors');
   const body = h('section', { class: 'panel' });
   let timer = null;
   let alive = true;
   // Filter by state and search; the list is grouped so that what is down comes first
-  let filter = new URLSearchParams(location.search).get('status') || '';
+  let filter = params.get('status') || '';
   let all = [];
   let byId = new Map();
   const q = h('input', { type: 'search', placeholder: t('mon.search'), 'aria-label': t('mon.search'), oninput: () => draw() });
@@ -257,16 +265,16 @@ export async function renderMonitoring(main, id, sub) {
   const ORDER = ['down', 'unreachable', 'pending', 'maintenance', 'up', 'paused'];
   // By state (what is down first) or by group (like Uptime Kuma); folded groups are remembered in the browser
   const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* not kept */ } } };
-  // not chosen yet: by group as soon as one monitor has a group of its own (as in Uptime Kuma), else by state
-  let view = store.get('mon.view', null);
+  // by device unless someone chose otherwise (a choice made before 0.60, when there was no "by device", is not kept)
+  let view = store.get('mon.view2', 'device');
   const folded = new Set(store.get('mon.folded', []));
-  const viewSel = h('select', { 'aria-label': t('mon.view'), style: { width: 'auto' }, onchange: (e) => { view = e.currentTarget.value; store.set('mon.view', view); draw(); } },
-    h('option', { value: 'state' }, t('mon.viewState')), h('option', { value: 'group' }, t('mon.viewGroup')));
+  const viewSel = h('select', { 'aria-label': t('mon.view'), style: { width: 'auto' }, onchange: (e) => { view = e.currentTarget.value; store.set('mon.view2', view); draw(); } },
+    h('option', { value: 'device' }, t('mon.viewDevice')), h('option', { value: 'state' }, t('mon.viewState')), h('option', { value: 'group' }, t('mon.viewGroup')));
   viewSel.value = view;
   // Several at once (editors): tick rows, then change interval/alarm settings, pause, resume or delete them together
-  const selected = pickedSet(`pick.${kind}`);
+  const selected = pickedSet('pick.monitors');
   let shown = [];
-  const cols = (kind === 'sensors' ? 4 : 5) + (edit ? 1 : 0);
+  const cols = 5 + (edit ? 1 : 0);
 
   const boxFor = (m) => (edit ? h('input', { type: 'checkbox', checked: selected.has(m.id), 'data-id': String(m.id), 'aria-label': `${t('inv.select')}: ${m.name}`,
     onchange: (e) => { if (e.target.checked) selected.add(m.id); else selected.delete(m.id); e.target.closest('tr').classList.toggle('sel', e.target.checked); renderBulk(); } }) : null);
@@ -285,14 +293,14 @@ export async function renderMonitoring(main, id, sub) {
       h('td', { class: 'hide-sm' }, beatsBar(m.beats, 40, isValueType(m))),
       h('td', {}, pct(m.uptime24)),
       h('td', { class: 'hide-sm' }, nowCell(m)),
-      kind === 'sensors' ? null : h('td', { class: 'hide-sm' }, certBadge(m)));
+      h('td', { class: 'hide-sm' }, isSensor(m) ? '' : certBadge(m)));
   }
 
   /**
    * The row of a group: caret, state, name, one bar for all members (a slot is red when one of them failed in it),
    * the mean uptime of the members, "2 of 6 down". With a group monitor its own checks, uptime and link.
    */
-  function groupRow(g, part, gm, open, key) {
+  function groupRow(g, part, gm, open, key, href = null, empty = 'mon.noGroup') {
     const bad = part.filter((m) => m.status === 'down' || m.status === 'unreachable').length;
     const checked = part.filter((m) => ['up', 'down', 'unreachable'].includes(m.status)).length;
     const toggle = h('button', { type: 'button', class: 'grp-toggle', 'aria-expanded': String(open), 'aria-label': `${open ? t('mon.grpFold') : t('mon.grpOpen')}: ${g || t('mon.noGroup')}`, onclick: () => {
@@ -305,31 +313,45 @@ export async function renderMonitoring(main, id, sub) {
       inMaint ? t('mon.grpMaint', { n: inMaint }) : ''].filter(Boolean).join(' · ');
     const ups = part.map((m) => m.uptime24).filter((v) => v !== null && v !== undefined);
     const mean = ups.length ? Math.round((ups.reduce((a, b) => a + b, 0) / ups.length) * 100) / 100 : null;
-    const name = gm ? h('a', { href: `/monitoring/${gm.id}`, 'data-link': true, class: 'name' }, g) : h('span', { class: 'name' }, g || t('mon.noGroup'));
+    const name = gm ? h('a', { href: `/monitoring/${gm.id}`, 'data-link': true, class: 'name' }, g) : href ? h('a', { href, 'data-link': true, class: 'name' }, g) : h('span', { class: 'name' }, g || t(empty));
     const gbox = gm ? boxFor(gm) : null;
     return h('tr', { class: `grp-row${gm ? ' click' : ''}${gm && selected.has(gm.id) ? ' sel' : ''}${bad ? ' grp-bad' : ''}`,
       onclick: gm ? (e) => { if (pickClick(e, gbox, selected.size > 0)) return; if (!e.target.closest('a,button,input,label')) navigate(`/monitoring/${gm.id}`); } : null },
       edit ? h('td', { class: 'min pick-cell' }, gbox) : null,
       h('td', {}, h('div', { class: 'grp-name' }, toggle, monitorDot(state),
         h('div', { style: { minWidth: 0 } }, name,
-          h('div', { class: 'sub' }, gm ? h('span', {}, t(gm.options?.mode === 'all' ? 'mon.grpAlarmAll' : 'mon.grpAlarmAny')) : h('span', {}, t('mon.grpMembers', { n: part.length })))))),
+          h('div', { class: 'sub' }, gm ? h('span', {}, t(gm.options?.mode === 'all' ? 'mon.grpAlarmAll' : 'mon.grpAlarmAny'))
+            // a device: how much of it is reachability and how much values
+            : key.startsWith('dev:') ? h('span', {}, devMembers(part))
+              : h('span', {}, t('mon.grpMembers', { n: part.length })))))),
       h('td', { class: 'hide-sm' }, gm ? beatsBar(gm.beats, 40) : groupBeats(part, 40)),
       h('td', { title: gm ? null : t('mon.grpUptimeMean') }, pct(gm ? gm.uptime24 : mean)),
       h('td', { class: 'hide-sm' }, h('span', { class: bad ? 'tone-bad' : 'muted' }, count)),
-      kind === 'sensors' ? null : h('td', { class: 'hide-sm' }));
+      h('td', { class: 'hide-sm' }));
   }
 
+  // the address keeps what is shown (status and reachable/values), so that a link or a reload shows the same
+  const remember = () => { const p = new URLSearchParams(); if (what) p.set('what', what); if (filter) p.set('status', filter); history.replaceState({}, '', `${base}${p.size ? `?${p}` : ''}`); };
+  const ofWhat = (m) => !what || (what === 'values' ? isSensor(m) : !isSensor(m));
   function draw() {
     const counts = {};
-    for (const m of all) counts[m.status] = (counts[m.status] || 0) + 1;
+    const pool = all.filter(ofWhat);
+    for (const m of pool) counts[m.status] = (counts[m.status] || 0) + 1;
     const chip = (key, label, n, tone) => h('button', { type: 'button', class: `fchip${filter === key ? ' on' : ''}`, 'aria-pressed': String(filter === key),
-      onclick: () => { filter = filter === key && key ? '' : key; history.replaceState({}, '', `${base}${filter ? `?status=${filter}` : ''}`); draw(); } },
+      onclick: () => { filter = filter === key && key ? '' : key; remember(); draw(); } },
       tone ? h('span', { class: `dot dot-${tone}` }) : null, label, h('span', { class: 'chip-n' }, n));
-    mount(chips, chip('', t('all'), all.length), counts.down ? chip('down', t('mon.status.down'), counts.down, 'bad') : null,
+    // reachable or values: a choice of its own beside the state
+    const whatChip = (key, label, n) => h('button', { type: 'button', class: `fchip${what === key ? ' on' : ''}`, 'aria-pressed': String(what === key),
+      onclick: () => { what = key; remember(); draw(); } }, label, h('span', { class: 'chip-n' }, n));
+    const nValues = all.filter(isSensor).length;
+    mount(chips, h('div', { class: 'inv-chips', role: 'group', 'aria-label': t('mon.what') },
+      whatChip('', t('all'), all.length), whatChip('reach', t('mon.whatReach'), all.length - nValues), whatChip('values', t('mon.whatValues'), nValues)),
+    h('span', { class: 'chip-sep', 'aria-hidden': 'true' }),
+    counts.down ? chip('down', t('mon.status.down'), counts.down, 'bad') : null,
       counts.unreachable ? chip('unreachable', t('mon.status.unreachable'), counts.unreachable) : null,
       counts.up ? chip('up', t('mon.status.up'), counts.up, 'ok') : null, counts.paused ? chip('paused', t('mon.status.paused'), counts.paused) : null, viewSel);
     const term = q.value.trim().toLowerCase();
-    const list = all.filter((m) => (!filter || m.status === filter) && (!term || `${m.name} ${m.target} ${t(`mon.type.${m.type}`)} ${groupOf(m)}`.toLowerCase().includes(term)));
+    const list = pool.filter((m) => (!filter || m.status === filter) && (!term || `${m.name} ${m.target} ${t(`mon.type.${m.type}`)} ${groupOf(m)} ${m.owner_name || ''}`.toLowerCase().includes(term)));
     // the selection follows what is shown: a filter that hides a row also takes it out of the selection
     shown = list;
     for (const id of [...selected]) if (!list.some((m) => m.id === id)) selected.delete(id);
@@ -337,7 +359,22 @@ export async function renderMonitoring(main, id, sub) {
     const focusId = document.activeElement?.closest?.('.panel') === body ? document.activeElement.dataset?.id : null;
     const rows = [];
     const rank = (m) => { const i = ORDER.indexOf(m.status); return i < 0 ? ORDER.indexOf('pending') : i; };
-    if (view === 'group') {
+    if (view === 'device') {
+      // one block per device - what is down first, then by name; what watches no device of the inventory (a website
+      // outside, a group alarm) under "Without device" at the end
+      const byDev = new Map();
+      for (const m of list) { const k = m.owner_id || 0; if (!byDev.has(k)) byDev.set(k, []); byDev.get(k).push(m); }
+      const badOf = (part) => part.filter((m) => m.status === 'down' || m.status === 'unreachable').length;
+      const nameOf = (k) => (k ? byDev.get(k)[0].owner_name || `#${k}` : '');
+      const order = [...byDev.keys()].sort((a, b) => (!a) - (!b) || (badOf(byDev.get(b)) > 0) - (badOf(byDev.get(a)) > 0) || nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: 'base' }));
+      for (const k of order) {
+        const part = byDev.get(k).sort((a, b) => rank(a) - rank(b) || (isSensor(a) - isSensor(b)) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+        const key = `dev:${k}`;
+        const open = badOf(part) > 0 || !!term || !!filter || !folded.has(key);
+        rows.push(groupRow(nameOf(k), part, null, open, key, k ? `/devices/${k}` : null, 'mon.noDevice'));
+        if (open) for (const m of part) rows.push(row(m, true));
+      }
+    } else if (view === 'group') {
       // one block per group, like Uptime Kuma: the group is a row of its own (state, bar, uptime), its members indented
       // below it. A group monitor (alarm for the group) is that row - it is not listed a second time.
       const groups = new Map();
@@ -371,14 +408,14 @@ export async function renderMonitoring(main, id, sub) {
       }
     }
     mount(body, bulk, h('div', { class: 'table-wrap' }, rows.length ? h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, edit ? h('th', { class: 'min' }, allBox) : null, h('th', {}, t(kind === 'sensors' ? 'sens.col.name' : 'mon.col.name')), h('th', { class: 'hide-sm' }, t('mon.col.beats')),
-        h('th', {}, t('mon.col.uptime')), h('th', { class: 'hide-sm' }, t('mon.col.now')), kind === 'sensors' ? null : h('th', { class: 'hide-sm' }, t('mon.col.cert')))),
+      h('thead', {}, h('tr', {}, edit ? h('th', { class: 'min' }, allBox) : null, h('th', {}, t('mon.col.name')), h('th', { class: 'hide-sm' }, t('mon.col.beats')),
+        h('th', {}, t('mon.col.uptime')), h('th', { class: 'hide-sm' }, t('mon.col.now')), h('th', { class: 'hide-sm' }, t('mon.col.cert')))),
       h('tbody', {}, rows)) : h('div', { class: 'empty' }, t('mon.noMatch'))));
     renderBulk();
     if (focusId) body.querySelector(`input[data-id="${focusId}"]`)?.focus();
   }
 
-  const allBox = h('input', { type: 'checkbox', 'aria-label': t(kind === 'sensors' ? 'mon.bulkAllSensors' : 'mon.bulkAll'), 'data-id': 'all', onchange: (e) => {
+  const allBox = h('input', { type: 'checkbox', 'aria-label': t('mon.bulkAll'), 'data-id': 'all', onchange: (e) => {
     for (const m of shown) { if (e.target.checked) selected.add(m.id); else selected.delete(m.id); }
     draw();
   } });
@@ -394,14 +431,14 @@ export async function renderMonitoring(main, id, sub) {
       chosen.some((m) => m.enabled) ? btn(t('mon.pause'), { class: 'btn btn-sm', onclick: (e) => bulkRun(e, 'pause') }) : null,
       chosen.some((m) => !m.enabled) ? btn(t('mon.resume'), { class: 'btn btn-sm', onclick: (e) => bulkRun(e, 'resume') }) : null,
       btn(t('inv.bulkDelete'), { class: 'btn btn-danger btn-sm', onclick: (e) => bulkRun(e, 'delete') }, 'trash'),
-      btn(t('mon.bulkEdit'), { class: 'btn btn-primary btn-sm', onclick: () => bulkMonitorEdit(chosen, kind, afterBulk) }, 'edit'));
+      btn(t('mon.bulkEdit'), { class: 'btn btn-primary btn-sm', onclick: () => bulkMonitorEdit(chosen, chosen.every(isSensor) ? 'sensors' : 'monitors', afterBulk) }, 'edit'));
   }
   function afterBulk() { selected.clear(); clearTimeout(timer); load(); }
   async function bulkRun(e, action) {
     // the button before waiting for the question: once the event is over, e.currentTarget is null
     const b = e.currentTarget;
     const n = selected.size;
-    if (action === 'delete' && !await confirmDialog(t('inv.bulkDelete'), t(kind === 'sensors' ? 'mon.bulkDeleteConfirmSensors' : 'mon.bulkDeleteConfirm', { n }), t('delete'), t('cancel'), { danger: true })) return;
+    if (action === 'delete' && !await confirmDialog(t('inv.bulkDelete'), t('mon.bulkDeleteConfirm', { n }), t('delete'), t('cancel'), { danger: true })) return;
     b.disabled = true;
     try {
       const r = await post('/monitors/bulk', { ids: [...selected], action });
@@ -410,8 +447,10 @@ export async function renderMonitoring(main, id, sub) {
     } catch (ex) { fail(ex); b.disabled = false; }
   }
 
-  // Sensors: the form starts with "value of a device"
-  const addBtn = () => btn(t(kind === 'sensors' ? 'sens.add' : 'mon.add'), { class: 'btn btn-primary', onclick: () => openMonitorForm(null, load, kind === 'sensors' ? { type: 'sensor' } : null) }, 'plus');
+  // a check (reachable) or a value (the form then starts with "value of a device")
+  const addBtn = () => h('div', { class: 'actions' },
+    btn(t('sens.add'), { class: 'btn', onclick: () => openMonitorForm(null, load, { type: 'sensor' }) }, 'gauge'),
+    btn(t('mon.add'), { class: 'btn btn-primary', onclick: () => openMonitorForm(null, load, null) }, 'plus'));
 
   async function load() {
     let list;
@@ -419,10 +458,10 @@ export async function renderMonitoring(main, id, sub) {
     if (!alive) return;
     all = list.filter(mine);
     byId = new Map(list.map((m) => [m.id, m]));
-    if (view !== 'group' && view !== 'state') { view = all.some((m) => m.group_name) ? 'group' : 'state'; viewSel.value = view; }
+    if (!['device', 'group', 'state'].includes(view)) { view = 'device'; viewSel.value = view; }
     if (!all.length) {
       selected.clear();
-      mount(body, h('div', { class: 'empty' }, h('h2', {}, t(kind === 'sensors' ? 'sens.emptyTitle' : 'mon.emptyTitle')), h('p', {}, t(!edit ? 'mon.emptyViewer' : kind === 'sensors' ? 'sens.emptyText' : 'mon.emptyText')),
+      mount(body, h('div', { class: 'empty' }, h('h2', {}, t('mon.emptyTitle')), h('p', {}, t(!edit ? 'mon.emptyViewer' : 'mon.emptyText')),
         edit ? addBtn() : null));
     } else {
       draw();
@@ -431,7 +470,7 @@ export async function renderMonitoring(main, id, sub) {
   }
 
   mount(main, h('div', { class: 'page' },
-    pageHead(t(kind === 'sensors' ? 'sens.title' : 'mon.title'), t(kind === 'sensors' ? 'sens.lead' : 'mon.lead'), edit ? addBtn() : null),
+    pageHead(t('mon.title'), t('mon.lead'), edit ? addBtn() : null),
     tabs, h('div', { class: 'inv-filter' }, h('div', { class: 'search' }, h('span', { html: icon('search') }), q), chips), body));
   mount(body, h('div', { class: 'empty' }, t('loading')));
   await load();
@@ -440,7 +479,7 @@ export async function renderMonitoring(main, id, sub) {
 
 function tabBar(active) {
   return h('div', { class: 'tabs page-tabs', role: 'tablist' },
-    [['monitors', '/monitoring'], ['sensors', '/monitoring/sensors'], ['maintenance', '/monitoring/maintenance'], state.user.isAdmin ? ['status', '/monitoring/status'] : null].filter(Boolean).map(([k, href]) => h('a', { href, 'data-link': true, role: 'tab',
+    [['monitors', '/monitoring'], ['maintenance', '/monitoring/maintenance'], state.user.isAdmin ? ['status', '/monitoring/status'] : null].filter(Boolean).map(([k, href]) => h('a', { href, 'data-link': true, role: 'tab',
       class: active === k ? 'on' : '', 'aria-selected': String(active === k) }, t(`mon.tab.${k}`))));
 }
 

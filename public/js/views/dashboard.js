@@ -65,8 +65,7 @@ export async function renderDashboard(main) {
   const d = await get('/dashboard');
   state.waiting = d.waiting;
   const mon = d.monitoring || { total: 0, up: 0, down: [], certs: [] };
-  state.sensorsDown = mon.down.filter((m) => ['sensor', 'snmp', 'proxmox'].includes(m.type)).length;
-  state.down = mon.down.length - state.sensorsDown;
+  state.down = mon.down.length;
   const canScan = state.user.canEdit;
   const lang = getLang();
 

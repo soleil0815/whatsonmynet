@@ -5,6 +5,7 @@ import { t, getLang } from '../i18n.js';
 import { icon } from '../icons.js';
 import { state, navigate, fail } from '../app.js';
 import { pageHead, field, input, select, formData, btn, channelPicker, onOffSwitch } from './common.js';
+import { inventoryTabs } from './inventory.js';
 import { openMonitorForm } from './monitoring.js';
 import { pluginsSettings } from './plugins.js';
 import { scriptDialog, hostScriptsSettings, helpLink, poolsBlock, scriptGlance, scriptDetails, glanceProblems } from './hostscripts.js';
@@ -39,39 +40,23 @@ export async function renderSettings(main, section = 'general') {
   if (!['failover', 'about', 'audit', 'diag'].includes(section)) lockForEditing(body);
 }
 
-/** Proxmox VE / Backup Server: own page under "Monitoring" (editors see it, admins change it) */
-export async function renderProxmox(main) {
-  if (!state.user.serverPages) { navigate('/', { replace: true }); return; }
+/**
+ * Inventory → Connections: everything WhatsOnMyNet reads through an interface - hypervisors and backup, network
+ * controllers, management chips of servers, cloud accounts and Microsoft 365 - in one list. Each belongs to the device
+ * it reads (its values, virtual machines and hardware are on that device's page); cloud accounts are services.
+ * (Before: four pages of their own in the menu - Virtualisation, Network controllers, Server hardware, Cloud.)
+ */
+export async function renderConnections(main) {
+  if (!state.user.serverPages) { navigate('/inventory', { replace: true }); return; }
   const body = h('div', { class: 'stack' });
-  mount(main, h('div', { class: 'page' }, body));
-  await proxmox(body, null, () => renderProxmox(main), 'virt');
+  mount(main, h('div', { class: 'page' }, pageHead(t('inv.title'), t('conn.lead')), inventoryTabs('connections'), body));
+  await proxmox(body, null, () => renderConnections(main), 'all', { noHead: true });
   lockForEditing(body);
 }
 
-/** UniFi, Omada, MikroTik: own page under "Monitoring" (same building blocks as the hypervisors) */
-export async function renderControllers(main) {
-  if (!state.user.serverPages) { navigate('/', { replace: true }); return; }
-  const body = h('div', { class: 'stack' });
-  mount(main, h('div', { class: 'page' }, body));
-  await proxmox(body, null, () => renderControllers(main), 'net');
-  lockForEditing(body);
-}
-
-/** Server hardware through the management chip (Redfish): own page under "Monitoring" */
-export async function renderHardware(main) {
-  if (!state.user.serverPages) { navigate('/', { replace: true }); return; }
-  const body = h('div', { class: 'stack' });
-  mount(main, h('div', { class: 'page' }, body));
-  await proxmox(body, null, () => renderHardware(main), 'hw');
-  lockForEditing(body);
-}
-
-/** AWS, Azure, Google Cloud: own page under "Monitoring" (same building blocks as the hypervisors) */
-export async function renderCloud(main) {
-  if (!state.user.serverPages) { navigate('/', { replace: true }); return; }
-  const body = h('div', { class: 'stack' });
-  mount(main, h('div', { class: 'page' }, body));
-  await proxmox(body, null, () => renderCloud(main), 'cloud');
+/** The connections of one device, as a section of its page (with "Connect" for admins) */
+export async function deviceConnections(body, deviceId, reload) {
+  await proxmox(body, null, reload, 'all', { deviceId });
   lockForEditing(body);
 }
 
@@ -706,16 +691,38 @@ const PUSH = ['hyperv', 'libvirt'];
 const NET = ['unifi', 'omada', 'mikrotik'];
 const HW = ['redfish'];
 const CLOUD = ['aws', 'azure', 'gcp', 'm365'];
+// everything that is connected, in the order of the list "Inventory → Connections"
+const ALL = [...VIRT, ...NET, ...HW, ...CLOUD];
+// connected from the page of a device: the new connection belongs to it (sent with the first save)
+let linkTo = null;
+const withDevice = (d) => (linkTo ? { ...d, device_id: linkTo } : d);
 const VIRT_URL = { veeam: 'https://vbr01.firma.local:9419', truenas: 'https://nas01.firma.local', ceph: 'https://ceph-mgr.firma.local:8443', redfish: 'https://idrac-srv01.firma.local', unifi: 'https://unifi.firma.local', omada: 'https://omada.firma.local:8043', mikrotik: 'https://router.firma.local', vmware: 'https://vcenter.firma.local', xcpng: 'https://xcp-master.firma.local', nutanix: 'https://prism.firma.local:9440', ovirt: 'https://engine.firma.local' };
 const VIRT_USER = { veeam: 'FIRMA\\womn-viewer', truenas: 'womn-readonly', ceph: 'womn-readonly', redfish: 'whatsonmynet', unifi: 'whatsonmynet', omada: 'whatsonmynet', mikrotik: 'whatsonmynet', vmware: 'whatsonmynet@vsphere.local', xcpng: 'root', nutanix: 'whatsonmynet', ovirt: 'whatsonmynet@internal' };
 
 /** Step 1: what kind of host */
 function pickVirt(then, kinds = VIRT) {
   if (kinds.length === 1) { then(kinds[0]); return; }
-  const dlg = modal(t(kinds === NET ? 'net.add' : kinds === CLOUD ? 'cloud.add' : 'virt.add'), h('div', { class: 'pick-grid' }, kinds.map((k) => h('button', { type: 'button', class: 'pick', onclick: () => { dlg.close(); then(k); } },
-    h('span', { class: 'pick-ico', html: icon(k === 'pbs' || k === 'veeam' ? 'download' : k === 'truenas' || k === 'ceph' ? 'nas' : NET.includes(k) ? 'accesspoint' : CLOUD.includes(k) ? 'cloud' : 'hypervisor') }),
+  const pick = (k) => h('button', { type: 'button', class: 'pick', onclick: () => { dlg.close(); then(k); } },
+    h('span', { class: 'pick-ico', html: icon(k === 'pbs' || k === 'veeam' ? 'download' : k === 'truenas' || k === 'ceph' ? 'nas' : NET.includes(k) ? 'accesspoint' : CLOUD.includes(k) ? 'cloud' : HW.includes(k) ? 'server' : 'hypervisor') }),
     h('span', { class: 'pick-title' }, t(`virt.k.${k}`)),
-    h('span', { class: 'pick-text' }, t(`virt.what.${k}`))))), { wide: true });
+    h('span', { class: 'pick-text' }, t(`virt.what.${k}`)));
+  // all kinds at once (Inventory → Connections, the page of a device): in the four groups the menu used to have
+  const groups = kinds === ALL ? [['conn.gVirt', VIRT], ['conn.gNet', NET], ['conn.gHw', HW], ['conn.gCloud', CLOUD]] : null;
+  const dlg = modal(t(kinds === ALL ? 'conn.add' : kinds === NET ? 'net.add' : kinds === CLOUD ? 'cloud.add' : 'virt.add'),
+    groups ? h('div', { class: 'stack' }, groups.map(([label, ks]) => h('div', {}, h('h3', { class: 'section-title' }, t(label)), h('div', { class: 'pick-grid' }, ks.map(pick)))))
+      : h('div', { class: 'pick-grid' }, kinds.map(pick)), { wide: true });
+}
+
+/** The device a connection belongs to: its values, virtual machines and hardware are shown on that device's page */
+async function assignDevice(x, reload) {
+  let devices = [];
+  try { devices = await get('/devices'); } catch (e) { fail(e); return; }
+  const list = (Array.isArray(devices) ? devices : devices.list || []).slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  const sel = select('device_id', [['', t('conn.noDevice')], ...list.map((d) => [String(d.id), `${d.name}${d.ip ? ` (${d.ip})` : ''}`])], x.device_id ? String(x.device_id) : '');
+  const form = h('form', { class: 'form' }, field(t('conn.device'), sel, t(CLOUD.includes(x.kind) ? 'conn.deviceHintCloud' : 'conn.deviceHint')));
+  const m = modal(t('conn.assignTitle', { name: x.name }), form, { onSubmit: async () => {
+    try { await put(`/proxmox/${x.id}/device`, { device_id: sel.value ? Number(sel.value) : null }); m.close(); toast(t('saved')); reload(); } catch (ex) { fail(ex); }
+  }, actions: [btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });
 }
 
 /** VMware, XCP-ng, Nutanix, oVirt: address, certificate, read-only account. Hyper-V, KVM: only a name, then the script. */
@@ -762,7 +769,7 @@ function editVirt(x, kind, reload) {
     const d = { ...formData(form), kind };
     if (!d.secret) delete d.secret;
     try {
-      const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', d);
+      const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', withDevice(d));
       m.close();
       if (push && !x) { showScript(r, reload); return; }
       toast(push || r.last_ok ? t('saved') : checkText(r.last_error, getLang()), push || r.last_ok ? undefined : 'error');
@@ -835,7 +842,7 @@ function editCloud(x, kind, reload) {
     const d = { ...formData(form), kind };
     if (!d.secret) delete d.secret;
     try {
-      const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', d);
+      const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', withDevice(d));
       m.close();
       toast(r.last_ok ? t('cl.connected') : checkText(r.last_error, getLang()), r.last_ok ? undefined : 'error');
       reload();
@@ -957,9 +964,11 @@ async function showScript(x, reload) {
   scriptDialog(`${t('virt.scriptTitle')}: ${x.name}`, { script: { file: r.file, text: r.text, registry: r.registry }, uninstall: r.uninstall }, { where: x.kind, onClose: reload });
 }
 
-async function proxmox(body, _s, reload, scope = 'virt') {
-  const kinds = scope === 'net' ? NET : scope === 'hw' ? HW : scope === 'cloud' ? CLOUD : VIRT;
-  const list = (await get('/proxmox')).filter((x) => kinds.includes(x.kind));
+async function proxmox(body, _s, reload, scope = 'virt', opts = {}) {
+  const kinds = scope === 'all' ? ALL : scope === 'net' ? NET : scope === 'hw' ? HW : scope === 'cloud' ? CLOUD : VIRT;
+  // on the page of a device: only its own connections
+  const onDevice = opts.deviceId || null;
+  const list = (await get('/proxmox')).filter((x) => kinds.includes(x.kind) && (!onDevice || x.device_id === onDevice));
   const edit = (x, preset = 'pve') => {
     // Backup Server: port 8007 and realm pbs - also when it was chosen in the step before (not only by the select)
     const start = x?.kind || preset;
@@ -1008,25 +1017,29 @@ async function proxmox(body, _s, reload, scope = 'virt') {
     const m = modal(x ? x.name : t('px.add'), form, { wide: true, onSubmit: async () => {
       const d = formData(form);
       if (!d.secret) delete d.secret;
-      try { const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', d); m.close(); toast(r.last_ok ? t('px.connected') : checkText(r.last_error, getLang()), r.last_ok ? undefined : 'error'); reload(); } catch (ex) { fail(ex); }
+      try { const r = x ? await put(`/proxmox/${x.id}`, d) : await post('/proxmox', withDevice(d)); m.close(); toast(r.last_ok ? t('px.connected') : checkText(r.last_error, getLang()), r.last_ok ? undefined : 'error'); reload(); } catch (ex) { fail(ex); }
     }, actions: [
       btn(t('cancel'), { onclick: () => m.close() }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, t('pxs.save'))] });
   };
   const admin = state.user.isAdmin;
-  const add = () => pickVirt((kind) => (kind === 'pve' || kind === 'pbs' ? edit(null, kind) : CLOUD.includes(kind) ? editCloud(null, kind, reload) : editVirt(null, kind, reload)), kinds);
-  const p = { net: 'net', hw: 'hw', cloud: 'cloud' }[scope] || 'virt';
+  const add = () => { linkTo = onDevice; pickVirt((kind) => (kind === 'pve' || kind === 'pbs' ? edit(null, kind) : CLOUD.includes(kind) ? editCloud(null, kind, reload) : editVirt(null, kind, reload)), kinds); };
+  const p = { net: 'net', hw: 'hw', cloud: 'cloud', all: 'conn' }[scope] || 'virt';
   const actions = (x) => (!admin ? null : h('div', { class: 'actions' },
     PUSH.includes(x.kind) ? null : btn(t('prn.refresh'), { class: 'btn btn-sm', onclick: async (e) => { e.currentTarget.disabled = true; try { await post(`/proxmox/${x.id}/poll`, {}); reload(); } catch (ex) { fail(ex); } } }, 'refresh'),
     PUSH.includes(x.kind) ? btn(t('virt.newScript'), { class: 'btn btn-sm btn-ghost', onclick: () => showScript(x, reload) }) : null,
     btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => (x.kind === 'pve' || x.kind === 'pbs' ? edit(x) : CLOUD.includes(x.kind) ? editCloud(x, x.kind, reload) : editVirt(x, x.kind, reload)) }),
+    btn(t('conn.assign'), { class: 'btn btn-sm btn-ghost', onclick: () => assignDevice(x, reload) }),
     h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${t('delete')}: ${x.name}`, html: icon('trash'), onclick: async () => {
       if (!await confirmDialog(t('delete'), t('px.deleteConfirm', { name: x.name }), t('delete'), t('cancel'), { danger: true })) return;
       try { await del(`/proxmox/${x.id}`); toast(t('deleted')); reload(); } catch (ex) { fail(ex); }
     } })));
-  const head = pageHead(t(`${p}.title`), t(`${p}.lead`), admin ? btn(t(`${p}.add`), { class: 'btn btn-primary', onclick: add }, 'plus') : null);
+  const addBtn = admin ? btn(t(onDevice ? 'conn.addHere' : `${p}.add`), { class: onDevice ? 'btn btn-sm' : 'btn btn-primary', onclick: add }, 'plus') : null;
+  // on a device: a section of its page (no page title); in the inventory: the page "Connections"
+  const head = onDevice ? h('div', { class: 'panel-head', style: { padding: 0 } }, h('h2', { class: 'section-title', style: { margin: 0 } }, t('conn.onDevice')), addBtn)
+    : opts.noHead ? (addBtn ? h('div', { class: 'actions', style: { justifyContent: 'flex-end' } }, addBtn) : null) : pageHead(t(`${p}.title`), t(`${p}.lead`), addBtn);
   if (!list.length) {
-    mount(body, head, h('section', { class: 'panel panel-pad' }, h('p', { class: 'muted', style: { margin: 0 } }, admin ? t(p === 'virt' ? 'px.none' : `${p}.none`) : t('px.noHosts'))));
+    mount(body, head, h('section', { class: 'panel panel-pad' }, h('p', { class: 'muted', style: { margin: 0 } }, onDevice ? t(admin ? 'conn.noneHere' : 'conn.noneHereViewer') : admin ? t(p === 'virt' ? 'px.none' : `${p}.none`) : t('px.noHosts'))));
     return;
   }
   // Few hosts: as before, everything open. Many: one line each, problems first, details on click
@@ -1069,7 +1082,10 @@ async function proxmox(body, _s, reload, scope = 'virt') {
     });
     det.append(h('summary', {},
       h('span', { class: `dot ${s.state === 'bad' ? 'dot-bad' : s.state === 'warn' ? 'dot-new' : s.state === 'wait' ? '' : 'dot-ok'}`, 'aria-hidden': 'true' }),
-      h('span', { class: 'host-name' }, h('strong', {}, x.name), h('span', { class: 'muted small mono' }, [t(CLOUD.includes(x.kind) ? `vo.k.${x.kind}` : `virt.k.${x.kind}`), whereOf(x)].filter(Boolean).join(' · '))),
+      h('span', { class: 'host-name' }, h('strong', {}, x.name), h('span', { class: 'muted small mono' }, [t(CLOUD.includes(x.kind) ? `vo.k.${x.kind}` : `virt.k.${x.kind}`), whereOf(x)].filter(Boolean).join(' · ')),
+        // which device it belongs to (in the inventory list; on the device's own page that is clear)
+        onDevice ? null : x.device_id ? h('a', { href: `/devices/${x.device_id}`, 'data-link': true, class: 'small', onclick: (e) => e.stopPropagation() }, t('conn.of', { name: x.device_name || `#${x.device_id}` }))
+          : h('span', { class: 'muted small' }, t(CLOUD.includes(x.kind) ? 'conn.service' : 'conn.withoutDevice'))),
       h('span', { class: 'host-figs' }, s.figures.map((f) => h('span', { class: 'fig' }, f))),
       h('span', { class: 'host-issues' }, s.issues.slice(0, 2).map((i) => h('span', { class: `badge ${i.tone === 'bad' ? 'badge-bad' : 'badge-new'}`, title: i.text }, i.text.length > 48 ? `${i.text.slice(0, 46)}…` : i.text)),
         s.issues.length > 2 ? h('span', { class: 'muted small' }, t('vo.more', { n: s.issues.length - 2 })) : null)));
@@ -1081,7 +1097,7 @@ async function proxmox(body, _s, reload, scope = 'virt') {
   const all = rows.map((r) => r.s);
   const sum = (k) => all.reduce((a, b) => a + (b.n[k] || 0), 0);
   const tiles = [
-    [t(cloud ? 'vo.accounts' : 'vo.hosts'), rows.length, problems ? t('vo.withProblems', { n: problems }) : t('vo.allFine'), problems ? 'bad' : 'ok'],
+    [t(scope === 'all' ? 'conn.title' : cloud ? 'vo.accounts' : 'vo.hosts'), rows.length, problems ? t('vo.withProblems', { n: problems }) : t('vo.allFine'), problems ? 'bad' : 'ok'],
     sum('nodes') ? [t('vo.nodes'), `${sum('nodesOn')}/${sum('nodes')}`, t('vo.online'), sum('nodesOn') < sum('nodes') ? 'bad' : 'ok'] : null,
     sum('guests') ? [t(cloud ? 'vo.vms' : 'vo.guests'), `${sum('guestsOn')}/${sum('guests')}`, t('vo.running'), ''] : null,
     sum('stores') ? [t('vo.storage'), sum('storesFull'), t('vo.over85'), sum('storesFull') ? 'warn' : 'ok'] : null,

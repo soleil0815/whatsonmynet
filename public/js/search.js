@@ -8,7 +8,6 @@ import { icon } from './icons.js';
 import { anchors } from './md.js';
 import { GROUPS as SETTING_GROUPS } from './views/settingsnav.js';
 
-const KIND_PAGE = { unifi: '/controllers', omada: '/controllers', mikrotik: '/controllers', redfish: '/hardware', aws: '/cloud', azure: '/cloud', gcp: '/cloud', m365: '/cloud' };
 export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 export const shortcutLabel = () => (isMac() ? '⌘K' : t('gs.ctrlK'));
 
@@ -30,9 +29,8 @@ function pages(user) {
   const server = !!user.serverPages;
   return [
     ['/', 'dashboard', 'dashboard'], ['/inventory', 'inventory', 'inventory'], ['/scan', 'scan', 'radar'], ['/topology', 'topology', 'switch'],
-    ['/locations', 'locations', 'location'], ['/monitoring', 'monitoring', 'pulse'], ['/monitoring/sensors', 'sensors', 'gauge'],
-    server && ['/events', 'events', 'bell'], server && ['/virtualization', 'proxmox', 'hypervisor'], server && ['/controllers', 'controllers', 'accesspoint'],
-    server && ['/hardware', 'hardware', 'server'], server && ['/cloud', 'cloud', 'cloud'], user.isAdmin && ['/reports', 'reports', 'mail'],
+    ['/locations', 'locations', 'location'], ['/monitoring', 'monitoring', 'pulse'], ['/monitoring?what=values', 'mon.whatValues', 'gauge'],
+    server && ['/events', 'events', 'bell'], server && ['/inventory/connections', 'inv.tab.connections', 'hypervisor'], user.isAdmin && ['/reports', 'reports', 'mail'],
     ['/monitoring/maintenance', 'mon.tab.maintenance', 'history'], user.isAdmin && ['/monitoring/status', 'mon.tab.status', 'dashboard'],
     ['/account', 'account', 'user'], ['/help', 'help', 'help'],
   ].filter(Boolean).map(([href, key, ico]) => ({ href, ico, label: t(key.includes('.') ? key : `nav.${key}`), words: '' }));
@@ -116,7 +114,9 @@ export function openSearch(user, go) {
     if (my !== seq || !open) return; // a newer search is running, or closed
     const groups = r ? [
       [t('gs.g.devices'), r.devices.map((d) => ({ href: `/devices/${d.id}`, ico: 'inventory', label: d.name, sub: [d.ip, d.location, t(`type.${d.type}`)].filter(Boolean).join(' · ') }))],
-      [t('gs.g.hosts'), r.hosts.map((x) => ({ href: `${KIND_PAGE[x.kind] || '/virtualization'}?q=${encodeURIComponent(x.name)}`, ico: 'hypervisor', label: x.name, sub: t(`gs.kind.${KIND_PAGE[x.kind] ? KIND_PAGE[x.kind].slice(1) : 'virtualization'}`) }))],
+      // a connection: on the page of its device, else in the list of connections
+      [t('gs.g.hosts'), r.hosts.map((x) => ({ href: x.device_id ? `/devices/${x.device_id}` : `/inventory/connections?q=${encodeURIComponent(x.name)}`, ico: 'hypervisor', label: x.name,
+        sub: [t(`virt.k.${x.kind}`), x.device_name].filter(Boolean).join(' · ') }))],
       [t('gs.g.monitors'), r.monitors.map((m) => ({ href: `/monitoring/${m.id}`, ico: 'pulse', label: m.name, sub: [t(`mon.type.${m.type}`), m.device, m.group].filter(Boolean).join(' · '), status: tone(m.status), statusText: t(`mon.status.${m.status}`) }))],
       [t('gs.g.sensors'), r.sensors.map((m) => ({ href: `/monitoring/${m.id}`, ico: 'gauge', label: m.name, sub: m.device, status: tone(m.status), statusText: t(`mon.status.${m.status}`) }))],
       [t('gs.g.locations'), r.locations.map((l) => ({ href: `/locations#loc-${l.id}`, ico: 'location', label: l.name }))],

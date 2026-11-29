@@ -149,9 +149,12 @@ test('the ZIP opens with the usual tools', () => {
 // The first log line of a start ("WhatsOnMyNet 0.59.3 starting") is written before the version is noted: it was listed
 // with the version before (found in a package from a real server)
 test('version history: a version counts from the start of the process, its first log line belongs to it', () => {
-  const before = new Date(Date.now() - process.uptime() * 1000 + 1).toISOString();
   db.prepare('DELETE FROM version_history').run();
   ctx.diagnostics.recordStart();
   const row = db.prepare('SELECT started_at FROM version_history').get();
-  assert.ok(row.started_at < before, `${row.started_at} is not before the first moment of the process (${before})`);
+  // the start of the process, not this moment (the two readings of the clock may differ by a few milliseconds - with
+  // a margin of 1 ms the test failed once on a busy machine)
+  const start = Date.now() - process.uptime() * 1000;
+  assert.ok(Math.abs(Date.parse(row.started_at) - start) < 250, `${row.started_at}, process started ${new Date(start).toISOString()}`);
+  assert.ok(Date.now() - Date.parse(row.started_at) >= process.uptime() * 1000 - 250, 'not the moment of the call');
 });

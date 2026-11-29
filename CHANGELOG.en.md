@@ -6,6 +6,14 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Tidied up: everything now starts from the device. The menu has 8 entries instead of 13, because what belongs together is together. No data is lost - devices, monitors, sensors and connections stay as they are; only their place has changed
+- New page "Monitoring": monitors and sensors in one list, by device - what is down comes first. The filters "Reachability" and "Values" show the one or the other ("Values" is the former page "Sensors"). What belongs to no device (a website outside) is under "Without device"; "By state" and "By group" are still there
+- Inventory → Connections: Virtualization, Network controllers, Server hardware and Cloud are now one list in the inventory. Each connection belongs to the device it reads - on the update WhatsOnMyNet matches it by its address (the management chip to the server by MAC or serial number). If none fits, it stays in the list without a device; "Assign device" chooses it by hand. Cloud accounts and Microsoft 365 are services without a device
+- Device page: new tab "Connections" with the hypervisor (nodes, VMs, storage), the management chip or the controller of the device, and "Connect" right on the device. The tab "Monitoring" now also shows the values that come through the connection (CPU and storage of a Proxmox node). An access point or switch shows "Managed by …" with its controller
+- Old addresses and bookmarks (/monitoring/sensors, /virtualization, /controllers, /hardware, /cloud) lead to the new place by themselves; the search (Ctrl K) takes a connection to the page of its device. The manual explains the new layout in the chapter "How WhatsOnMyNet is laid out"
+
+## 0.59.5 - 2026-11-28
+
 - Windows events: the "account" field is now also filled with Fluent Bit and with NXLog in the readable form of the manual – for failed sign-ins, lockouts and changes to accounts (4625, 4740, 4767, 4771, 4776, 4720–4726, 4738) with the account concerned, from the text of the message. Before, it was only there when the agent sent the account as a field of its own (NXLog with JSON). Applies to new messages
 
 ## 0.59.4 - 2026-11-28

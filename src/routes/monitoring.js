@@ -37,7 +37,9 @@ export function createMonitoringApi(ctx) {
   };
 
   // Monitors (reading for everyone signed in, changing for editors)
-  r.get('/monitors', (req, res) => res.json(monitoring.list().filter((m) => deviceOk(req, m.device_id))));
+  // (the device of a hypervisor's values only by name for someone who may see that device)
+  r.get('/monitors', (req, res) => res.json(monitoring.list().filter((m) => deviceOk(req, m.device_id))
+    .map((m) => (m.owner_id && m.owner_id !== m.device_id && !deviceOk(req, m.owner_id) ? { ...m, owner_id: null, owner_name: null } : m))));
   r.get('/monitors/summary', (req, res) => res.json(monitoring.summary(req.scope ? (m) => deviceOk(req, m.device_id) : null)));
   r.get('/monitors/suggest/:id', editor, async (req, res) => {
     if (!deviceOk(req, idParam(req))) throw new HttpError(404, 'err.notFound');
@@ -418,7 +420,13 @@ export function createMonitoringApi(ctx) {
   // Proxmox hosts: names and values for editors (monitor form), everything else for admins
   r.get('/proxmox', editor, (req, res) => {
     const list = ctx.proxmox.list();
-    res.json(req.user.role === 'admin' ? list : list.map((h) => ({ id: h.id, name: h.name, kind: h.kind })));
+    res.json(req.user.role === 'admin' ? list : list.map((h) => ({ id: h.id, name: h.name, kind: h.kind, device_id: h.device_id, device_name: h.device_name })));
+  });
+  // the device a connection belongs to (null: none) - chosen by someone, then no longer changed by its address
+  r.put('/proxmox/:id/device', admin, (req, res) => {
+    const h = ctx.proxmox.setDevice(idParam(req), req.body?.device_id ?? null);
+    audit(req, 'proxmox.device', `${h.name} → ${h.device_name || '-'}`);
+    res.json(h);
   });
   r.put('/proxmox/:id/script-tip', admin, (req, res) => {
     if (!db.prepare('UPDATE proxmox_hosts SET script_tip_hidden=? WHERE id=?').run(req.body.hidden ? 1 : 0, Number(req.params.id) || 0).changes) throw new HttpError(404, 'err.notFound');

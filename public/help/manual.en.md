@@ -51,6 +51,19 @@ The MAC address is the identity of a device: if it gets a new IP, the next scan 
 
 **Nothing watched twice:** WhatsOnMyNet does not create a second monitor or sensor for something watched already - it names the existing one. Host name and IP of the same device count as the same target; several services of one server (web interface, SSH, database …) are of course fine. Windows and Linux machines without script show the tip "Monitor with script" on the device page.
 
+## How WhatsOnMyNet is laid out: everything from the device
+
+Since version 0.60 everything starts from the **device**. The menu has only a few entries, and what belongs to a device is on its page:
+
+- **Inventory** - what you have. Tab *Devices*: all devices. Tab *Connections*: what WhatsOnMyNet reads through an interface - hypervisors and backup (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), network controllers (UniFi, Omada, MikroTik), management chips of servers (iDRAC, iLO …), cloud accounts and Microsoft 365.
+- **Device page** - everything about one device: tabs *State* (at a glance), *Monitoring* (all monitors and sensors of this device, with **Monitor** and **Add sensor**), *Connections* (the hypervisor with its nodes, VMs and storage, the management chip with fans and power supplies, the controller …), *Details*, *Network*, *History*. An access point or switch managed by a controller shows "Managed by …".
+- **Monitoring** - everything that is watched in **one** list, by device: what is down comes first. The filter *Reachability* shows ping, ports, websites and services, *Values* the sensors (temperatures, fill levels, VMs, disks …). Whatever belongs to no device in the inventory (a website outside, a group alarm) is under *Without device*. The views *By state* and *By group* are still there. Tabs *Maintenance windows* and *Status pages*.
+- **Messages**, **Reports**, **Scan network**, **Network map** and **Locations** stay as they were.
+
+**Where did things go?** *Monitoring* and *Sensors* are now the page *Monitoring* (filter *Values* = the former page *Sensors*). *Virtualization*, *Network controllers*, *Server hardware* and *Cloud* are now *Inventory → Connections* - and each connection also on the page of its device. Old links and bookmarks lead to the new place by themselves.
+
+**Which connection belongs to which device?** On the update WhatsOnMyNet matches each connection to the device in the inventory by its address (IP or host name; for the management chip the server by MAC address or serial number). If none or more than one fits, it stays without a device and is still listed under *Inventory → Connections* - nothing is lost. With **Assign device** you choose the device yourself (or "No device"); WhatsOnMyNet then never changes your choice. Cloud accounts and Microsoft 365 are services without a device of their own. Whatever you connect on the page of a device belongs to that device right away.
+
 ## Inventory
 
 ![Inventory](img/inventory-en.png)
@@ -107,7 +120,7 @@ On the device page "Monitor" creates a fitting monitor. If the IP of a device ch
 
 Tokens, keys and webhook addresses are stored encrypted and never shown again. Outages arrive with high priority on push services.
 
-**Maintenance windows** (*Monitoring → Monitoring → Maintenance windows*): once or on certain weekdays from-to (also over midnight). A window is for the ticked monitors and sensors - the choice is grouped by device or hypervisor, with search, a tick at the device takes all of it. Nothing ticked = everything. Quicker for a single one: on the page of the monitor or sensor under *Times without alarm* → **Time window without alarm** (preset: daily 20-23 h, e.g. for the time of the backup in which an SSD gets warm). Checks and history go on in a maintenance window, only the messages are silent. The status "maintenance" is shown from the start of the window (not only after the next check) and goes with its end.
+**Maintenance windows** (*Monitoring → Maintenance windows*): once or on certain weekdays from-to (also over midnight). A window is for the ticked monitors and sensors - the choice is grouped by device or hypervisor, with search, a tick at the device takes all of it. Nothing ticked = everything. Quicker for a single one: on the page of the monitor or sensor under *Times without alarm* → **Time window without alarm** (preset: daily 20-23 h, e.g. for the time of the backup in which an SSD gets warm). Checks and history go on in a maintenance window, only the messages are silent. The status "maintenance" is shown from the start of the window (not only after the next check) and goes with its end.
 
 **Visible, so nobody gets a fright** – e.g. for a backup system that is off from 6 pm to 10 am: the monitor shows *Maintenance until tomorrow 10:00 · Backup night* in the list (with a wrench), a note with window and end on its page. The device page says at the top *Device in maintenance window "Backup night" until tomorrow 10:00*, the inventory shows the same in the status column instead of *Monitor down* or *missing*. A device in a maintenance window does not count as a problem (filter *With problems*) nor as missing on the overview; there the monitors in a maintenance window are listed quietly under *Monitoring*. Under *Maintenance windows* the one running now is marked. With several windows the one that lasts longest counts.
 
@@ -117,7 +130,7 @@ Tokens, keys and webhook addresses are stored encrypted and never shown again. O
 
 ### Changing several monitors or sensors at once
 
-In the *Monitors* and *Sensors* lists every row has a box; the box in the table header takes all rows shown right now (search and filter apply). A bar above shows the number and the buttons **Pause**, **Resume**, **Delete** (asks first) and **Edit together**. The dialog holds the fields of *Advanced*: check every, alarm after … failed checks, time limit, repeat the alarm, escalation and - after ticking *Change channels* - the escalation and notification channels; for sensors also condition and limit. Every field starts as *unchanged*: only what you fill in changes, everything else stays as it was for each monitor. If a value is invalid (e.g. less than 20 seconds), nothing changes. Condition and limit only go to sensors with a numeric value; state sensors (online, healthy …) are skipped, the message says how many. Editors limited to locations can only select monitors of their locations. Once something is ticked, a click anywhere in a row ticks or unticks it – opening is then only by a click on the name, so a missed click does not throw the selection away. The selection also stays when you open an entry and go back (in the same browser tab). The same holds in the inventory.
+In the *Monitoring* list every row has a box; the box in the table header takes all rows shown right now (search and filter apply). A bar above shows the number and the buttons **Pause**, **Resume**, **Delete** (asks first) and **Edit together**. The dialog holds the fields of *Advanced*: check every, alarm after … failed checks, time limit, repeat the alarm, escalation and - after ticking *Change channels* - the escalation and notification channels; for sensors also condition and limit. Every field starts as *unchanged*: only what you fill in changes, everything else stays as it was for each monitor. If a value is invalid (e.g. less than 20 seconds), nothing changes. Condition and limit only go to sensors with a numeric value; state sensors (online, healthy …) are skipped, the message says how many. Editors limited to locations can only select monitors of their locations. Once something is ticked, a click anywhere in a row ticks or unticks it – opening is then only by a click on the name, so a missed click does not throw the selection away. The selection also stays when you open an entry and go back (in the same browser tab). The same holds in the inventory.
 
 ### Escalation
 
@@ -179,7 +192,7 @@ When a switch fails, every device behind it is unreachable too. So that twenty m
 
 Many devices report a problem by themselves the moment it happens: a switch reports a port down, a UPS the change to battery, a NAS a disk warning, a firewall a line failure. WhatsOnMyNet receives these messages - **SNMP traps** (v1, v2c, informs too) and **syslog** (RFC 3164 and 5424, over UDP, TCP or encrypted over TLS) - and matches them to the device in the inventory by its address.
 
-1. *Monitoring → Messages* → **Switch on receiving**: tick SNMP traps and/or syslog. Traps are only taken with a known community (empty = the communities of the scan).
+1. *Messages* → **Switch on receiving**: tick SNMP traps and/or syslog. Traps are only taken with a known community (empty = the communities of the scan).
 2. In the devices enter WhatsOnMyNet as the target - trap receiver or syslog server.
 
 ![Messages of the devices](img/events-en.png)
@@ -400,7 +413,7 @@ For 90 days, three times as much. On top comes what WhatsOnMyNet keeps free anyw
 **How to go about it:**
 
 1. Start with the defaults (30 days, 2 GB).
-2. After a week read under *Monitoring → Messages*: "… messages a day" and "lasts about … days".
+2. After a week read under *Messages*: "… messages a day" and "lasts about … days".
 3. Not enough space: *By sender* shows who sends the most. Start there - chatty senders to *warning and worse* (domain controllers, firewalls), add the usual noise under *Receiving settings*. Only then raise *At most space (GB)* under *Receiving settings*.
 4. **Days:** 30 days cover everyday work (what happened last week?). To trace incidents later as well - an attack is often noticed only after weeks - take 90 days. The messages contain user and computer names: agree the time with data protection or the works council and keep them no longer than needed.
 5. The messages file is not in the daily backups - its size counts only once.
@@ -490,7 +503,7 @@ The *Network map* shows from MAC tables and LLDP which device hangs at which por
 
 ![Sensor with limit](img/sensor-en.png)
 
-Every value a device delivers can become a monitor of its own - with history, alarm and maintenance windows. All sensors are listed under *Monitoring → Sensors*. "Add sensor" is on the device page, at the host under *Virtualization* and under *Monitoring → Sensors*. It is always the same dialog: choose device or host, then value and condition. Values another sensor already watches are not offered again (also not through the hypervisor when the Linux script delivers the same value). Examples:
+Every value a device delivers can become a monitor of its own - with history, alarm and maintenance windows. All sensors are listed under *Monitoring* - the filter *Values* shows only them, by device. "Add sensor" is on the device page, at a connection (*Inventory → Connections* or the tab *Connections* of the device) and under *Monitoring*. It is always the same dialog: choose device or host, then value and condition. Values another sensor already watches are not offered again (also not through the hypervisor when the Linux script delivers the same value). Examples:
 
 - "toner cyan less than or equal 10 %"
 - "usage /volume1 greater than or equal 85 %"
@@ -521,7 +534,7 @@ The check runs over SMB 2/3: sign in, read the share (or the folder or file), as
 
 ![Proxmox](img/proxmox-en.png)
 
-WhatsOnMyNet reads Proxmox VE and the Proxmox Backup Server through their built-in interface (API). Nothing is installed on Proxmox. WhatsOnMyNet gets a user of its own there that may **only read**, and a key for it (API token). The dialog *Monitoring → Virtualization → Add host → Proxmox VE* shows the same steps, with a button to copy.
+WhatsOnMyNet reads Proxmox VE and the Proxmox Backup Server through their built-in interface (API). Nothing is installed on Proxmox. WhatsOnMyNet gets a user of its own there that may **only read**, and a key for it (API token). The dialog *Connect → Proxmox VE* (tab *Connections* of the node or *Inventory → Connections*) shows the same steps, with a button to copy.
 
 **Cluster:** entering one node is enough. WhatsOnMyNet asks the cluster which nodes there are, at which address they are reachable and which certificate they have (again every 6 hours). If the entered node does not answer, the next node is asked - with the same token (it is valid in the whole cluster) and only after its certificate has been checked. The virtualisation page then shows "read through node pve2". The Proxmox Backup Server knows no cluster: each one is entered on its own.
 
@@ -574,7 +587,7 @@ On the Backup Server it works the same under *Configuration → Access Control*:
 
 ### Step 2: enter it in WhatsOnMyNet
 
-1. *Monitoring → Virtualization* → **Add host** → *Proxmox VE* or *Proxmox Backup Server*.
+1. On the page of the Proxmox node in the inventory, tab *Connections* → **Connect** (or *Inventory → Connections* → **Connect**) → *Proxmox VE* or *Proxmox Backup Server*.
 2. Give it a name.
 3. Enter the **address** the way you open Proxmox in the browser, e.g. `https://192.168.1.10:8006` (Backup Server: port `8007`).
 4. Click **Fetch certificate**. WhatsOnMyNet shows the fingerprint of the Proxmox certificate. Compare it - Proxmox VE: click the node → *System → Certificates* → row `pve-ssl.pem`; Backup Server: *Dashboard* → *Show Fingerprint*. If it matches, **Fingerprint matches - trust**.
@@ -598,13 +611,13 @@ Failed tasks (backup, verify, prune, package lists …) are shown with a plain n
 
 ### Many hosts at a glance
 
-From two hosts on, the page *Virtualization* (as well as *Network controllers* and *Server hardware*) shows the situation in numbers at the top: hosts with problems, nodes online, running VMs, full storage, backup problems. Below there is **one line per host** with the key values and what is wrong. Hosts with problems come first. A click on the line unfolds the details (the browser remembers that until the tab is closed).
+From two connections on, *Inventory → Connections* shows the situation in numbers at the top: hosts with problems, nodes online, running VMs, full storage, backup problems. Below there is **one line per host** with the key values and what is wrong. Hosts with problems come first. A click on the line unfolds the details (the browser remembers that until the tab is closed).
 
 The **search** finds hosts, nodes, VMs (name or ID), datastores and backup groups. The buttons filter by *Problems* or by kind (Proxmox VE, Backup Server …).
 
 ## More hypervisors: VMware, XCP-ng, Hyper-V, Nutanix, oVirt, KVM
 
-Under *Monitoring → Virtualization → Add host* further hypervisors are offered beside Proxmox. All appear the same way: hosts with CPU and RAM, storage, VMs - and sensors can be added from everything ("host online", "CPU esx01", "storage vsan", "VM dc01 running"). It only reads.
+Under *Inventory → Connections → Connect* (or on the page of the host, tab *Connections*) further hypervisors are offered beside Proxmox. All appear the same way: hosts with CPU and RAM, storage, VMs - and sensors can be added from everything ("host online", "CPU esx01", "storage vsan", "VM dc01 running"). It only reads.
 
 **Asked through their interface** - an account that may only read is enough; enter the address, **Fetch certificate**, compare the fingerprint, enter the account:
 
@@ -630,7 +643,7 @@ With the self-signed certificate of WhatsOnMyNet the script trusts exactly its k
 
 ## Network controllers: UniFi, Omada, MikroTik
 
-Under *Monitoring → Network controllers → Add controller* WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
+Under *Inventory → Connections → Connect* (group *Network controllers*) WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
 
 | System | Account | Address |
 |---|---|---|
@@ -651,7 +664,7 @@ The **scan** now also recognises these devices better by their model names: UniF
 Fans, power supplies, temperatures, RAID controllers and the drives behind them are usually unknown to the operating system. The management chip of the server knows them, even while the server is switched off. All current chips speak the standard **Redfish**: Dell iDRAC, HPE iLO, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, Cisco CIMC.
 
 1. Add an account of its own in the management chip that may **only read**: iDRAC role *Read Only*, iLO only the right *Login*, XClarity role *ReadOnly*, Supermicro role *User*.
-2. *Monitoring → Server hardware* → **Connect management chip**: the address of the chip (not of the server), **Fetch certificate** and confirm the fingerprint, user and password.
+2. On the page of the server, tab *Connections* → **Connect** → *Server hardware* (or *Inventory → Connections*): the address of the chip (not of the server), **Fetch certificate** and confirm the fingerprint, user and password.
 
 Shown are:
 - overall health and power state, consumption
@@ -665,7 +678,7 @@ Sensors (*Add sensor*): overall health, server switched on, every fan, temperatu
 
 ## Cloud: AWS, Azure, Google Cloud
 
-WhatsOnMyNet watches what runs in the cloud through the API of the provider - with an account that may **only read**, every 5 minutes. Nothing is installed or changed there. *Monitoring → Cloud* → **Connect cloud account**; the dialog shows the steps for each provider.
+WhatsOnMyNet watches what runs in the cloud through the API of the provider - with an account that may **only read**, every 5 minutes. Nothing is installed or changed there. *Inventory → Connections* → **Connect** (group *Cloud and services*); the dialog shows the steps for each provider.
 
 ![Cloud](img/cloud-en.png)
 
@@ -693,7 +706,7 @@ If the account lacks a right, WhatsOnMyNet reads the rest and names exactly whic
 
 ## Veeam Backup & Replication
 
-From version 12 on WhatsOnMyNet reads through the REST API (port 9419) the **jobs** with last result, last and next run, and the **repositories** with their space - under *Monitoring → Virtualization* → **Add host** → *Veeam Backup & Replication*.
+From version 12 on WhatsOnMyNet reads through the REST API (port 9419) the **jobs** with last result, last and next run, and the **repositories** with their space - under *Inventory → Connections* → **Connect** → *Veeam Backup & Replication* (or on the page of the Veeam server, tab *Connections*).
 
 1. In Veeam under *Users and roles* create an account of its own with the role **Veeam Backup Viewer** - it may only read.
 2. Enter the address with port (e.g. `https://vbr01.company.local:9419`), **Fetch certificate** and confirm the fingerprint, user and password.
@@ -707,14 +720,14 @@ What is more than a disk, WhatsOnMyNet shows the same way everywhere: **state** 
 - **Proxmox VE:** the ZFS pools of every node and - if there is one - the Ceph cluster, through the same connection and token (privilege `Sys.Audit`). Hosts added from now on get sensors for the state right away.
 - **Linux machines with the script:** ZFS pools (`zpool`, root not needed) and software RAID (`/proc/mdstat`: degraded, failed disk, resync).
 - **Windows machines with the script:** Storage Spaces - pools, their virtual disks and disks that are not healthy.
-- **TrueNAS** (25.04 or newer): *Monitoring → Virtualization* → **Add host** → *TrueNAS*. Create a user of its own with the role **Read-Only Administrator**, create an **API key** for it, enter the address and confirm the certificate. WhatsOnMyNet reads the pools, the open **alerts** of TrueNAS and the **replications** - through the WebSocket API (the old REST API is gone from TrueNAS 26).
+- **TrueNAS** (25.04 or newer): *Inventory → Connections* → **Connect** → *TrueNAS*. Create a user of its own with the role **Read-Only Administrator**, create an **API key** for it, enter the address and confirm the certificate. WhatsOnMyNet reads the pools, the open **alerts** of TrueNAS and the **replications** - through the WebSocket API (the old REST API is gone from TrueNAS 26).
 - **Ceph without Proxmox:** *Add host* → *Ceph*, through the Ceph dashboard (mostly port 8443) with a dashboard user of the role **read-only**: health with the messages of Ceph, OSDs, usage, PGs.
 
 Sensors: *State …* (alarm as soon as a pool is not fine - also when the last scrub found errors), *Usage …* (ZFS from 80 %, as ZFS gets slow above it; Ceph from 75 %), *Days since the last scrub …* (from 35 days) and *Failed disks/OSDs …*. For TrueNAS also *Open/Critical alerts* and *Replication …* (alarm on an error).
 
 ## Microsoft 365
 
-Under *Monitoring → Cloud* → **Connect cloud account** → *Microsoft 365* WhatsOnMyNet reads through Microsoft Graph the **health of the services** (Exchange Online, Teams, SharePoint …), the **open incidents and advisories** and the **subscriptions** with assigned and free licences.
+Under *Inventory → Connections* → **Connect** → *Microsoft 365* WhatsOnMyNet reads through Microsoft Graph the **health of the services** (Exchange Online, Teams, SharePoint …), the **open incidents and advisories** and the **subscriptions** with assigned and free licences.
 
 1. In the Entra admin center create an **app registration**; note application ID and directory ID.
 2. Under *API permissions* add the **application permissions** `ServiceHealth.Read.All` and `Organization.Read.All` and **grant admin consent** - both may only read.
@@ -726,7 +739,7 @@ Sensors: *Microsoft 365: service* (alarm on degradation or interruption), *open 
 
 **What is the script for?** Many values of a machine are known only to its operating system: temperatures of CPU and NVMe, the health of the disks (SMART), services, pending updates. Big servers deliver part of it through their management chip (iDRAC, iLO, XClarity - see *Server hardware*). A mini PC, a self-built server or a Proxmox node in a homelab has nothing like that - here the script fetches this information. For Proxmox: the API delivers nodes, VMs, storage and backups; temperatures, disks, services and updates of the nodes only come with the script.
 
-**The tip in the program:** machines, servers, VMs and hypervisors with Windows or Linux that have no system values yet show the tip "Monitor with script" on the device page; under *Virtualisation* it appears for Proxmox nodes without the script. It disappears by itself as soon as the device delivers values - through the script or through the server hardware (iDRAC, iLO …). If you deliberately do not want the script for a device, **Do not show again** hides the tip there for good; *More → Monitor with script* still works at any time.
+**The tip in the program:** machines, servers, VMs and hypervisors with Windows or Linux that have no system values yet show the tip "Monitor with script" on the device page; at a Proxmox connection it appears for nodes without the script. It disappears by itself as soon as the device delivers values - through the script or through the server hardware (iDRAC, iLO …). If you deliberately do not want the script for a device, **Do not show again** hides the tip there for good; *More → Monitor with script* still works at any time.
 
 Servers and PCs can be monitored without an agent: a small script on the machine reports **CPU, RAM, drives, uptime and services** every 5 minutes, plus a connected **UPS** (see above).
 
@@ -872,7 +885,7 @@ Every value carries `id`, `name`, `type`, `target` and - where there is one - `d
 
 ![Report](img/report-en.png)
 
-Under *Monitoring → Reports* reports go out by e-mail at set times - e.g. the toner levels to the office every Monday at 8:00.
+Under *Reports* reports go out by e-mail at set times - e.g. the toner levels to the office every Monday at 8:00.
 
 - Content: printers, NAS, switches, network drives; can be limited to locations; optionally only devices that need action.
 - **Devices**: all devices of the chosen content - or only chosen ones, e.g. a report of its own for the printer in the front office.

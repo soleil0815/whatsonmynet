@@ -680,14 +680,18 @@ export function createMonitoring({ db, channels, maintenance, settings = null, n
   function get(id) { return shape(db.prepare('SELECT * FROM monitors WHERE id=?').get(id)); }
 
   function list() {
-    const rows = db.prepare(`SELECT m.*, d.name device_name, l.name location_name FROM monitors m LEFT JOIN devices d ON d.id=m.device_id
-      LEFT JOIN locations l ON l.id=d.location_id ORDER BY m.name`).all();
+    // owner: the device a monitor watches - its own, or for values of a hypervisor or controller the device that connection
+    // belongs to (the page "Monitoring" lists everything by device)
+    const rows = db.prepare(`SELECT m.*, d.name device_name, l.name location_name, COALESCE(m.device_id, ph.device_id) owner_id, COALESCE(d.name, od.name) owner_name
+      FROM monitors m LEFT JOIN devices d ON d.id=m.device_id LEFT JOIN locations l ON l.id=d.location_id
+      LEFT JOIN proxmox_hosts ph ON m.type='proxmox' AND json_valid(m.options) AND ph.id=json_extract(m.options,'$.host') LEFT JOIN devices od ON od.id=ph.device_id
+      ORDER BY m.name`).all();
     // the last 40 checks of the day per monitor: one look into the index each (numbering every check of the day of all
     // monitors - some hundred thousand rows - took the list half a second)
     const since = iso(new Date(now().getTime() - 86400000));
     const last = db.prepare('SELECT ok, ms, at, message FROM checks WHERE monitor_id=? AND at>=? ORDER BY at DESC, id DESC LIMIT 40');
     const beatsOf = (id) => last.all(id, since).reverse().map((b) => ({ ok: !!b.ok, ms: b.ms, at: b.at, message: b.message }));
-    return rows.map((m) => ({ ...shape(m), uptime24: uptime(m.id, 24).pct, beats: beatsOf(m.id) }));
+    return rows.map((m) => ({ ...shape(m), owner_id: m.owner_id ?? null, owner_name: m.owner_name || null, uptime24: uptime(m.id, 24).pct, beats: beatsOf(m.id) }));
   }
 
   function detail(id, hours = 24) {

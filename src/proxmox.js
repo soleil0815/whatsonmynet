@@ -376,6 +376,7 @@ export function createProxmox({ db }) {
   const caInfo = (pem) => { try { return pem ? describe(new crypto.X509Certificate(pem)) : null; } catch { return null; } };
   const shape = (h) => (h ? { id: h.id, name: h.name, kind: h.kind, url: h.url, token_id: h.token_id, has_secret: !!h.secret, verify: !!h.verify, ca: h.ca, ca_info: caInfo(h.ca),
     created_at: h.created_at, last_at: h.last_at, last_ok: !!h.last_ok, last_error: h.last_error, script_tip_hidden: !!h.script_tip_hidden, options: parse(h.options, {}),
+    device_id: h.device_id ?? null, device_name: h.device_id ? db.prepare('SELECT name FROM devices WHERE id=?').get(h.device_id)?.name || null : null, device_manual: !!h.device_manual,
     data: nodeScriptsInto(db, nodeTempsInto(db, parse(h.data, {}))) } : null);
 
   const hostPort = (u) => { try { const x = new URL(u); return `${x.hostname.toLowerCase()}:${x.port || (x.protocol === 'http:' ? 80 : 443)}`; } catch { return String(u); } };
@@ -449,6 +450,8 @@ export function createProxmox({ db }) {
     } catch (e) {
       db.prepare('UPDATE proxmox_hosts SET last_at=?, last_ok=0, last_error=? WHERE id=?').run(at, String(e.message).slice(0, 300), id);
     }
+    // the server behind a management chip is only known after a read; a device scanned later is found then too
+    try { autoLink(id); } catch (e) { log.debug(`Connection ${id}: no device found: ${e.message}`); }
     return shape(rowOf(id));
   }
 
@@ -478,6 +481,54 @@ export function createProxmox({ db }) {
     data.deviceId = dev?.id || null;
     if (dev) fillDevice(db, dev.id, { serial, model: data.model, vendor: data.vendor, type: 'server' }, 'redfish');
   }
+
+  /**
+   * The device a connection reads, when nobody chose one: the server behind a management chip (found by MAC or serial
+   * number), else the device whose address or name is the address entered (one only - two candidates: none); a host
+   * that sends by script: the device named like its single node. Cloud accounts and Microsoft 365 have none.
+   */
+  function deviceFor(h) {
+    if (CLOUD_KINDS.includes(h.kind)) return null;
+    const data = parse(h.data, {});
+    if (h.kind === 'redfish') return data.deviceId && db.prepare('SELECT 1 FROM devices WHERE id=?').get(data.deviceId) ? data.deviceId : null;
+    let host = '';
+    if (h.url) { try { host = new URL(h.url).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch { host = ''; } }
+    else if (PUSH_KINDS.includes(h.kind) && (data.nodes || []).length === 1) host = String(data.nodes[0].name || '').toLowerCase();
+    if (!host) return null;
+    // the same name also short or long ("pve01" and "pve01.firma.local"), compared as text (no LIKE: "_" is a name character)
+    const found = db.prepare(`SELECT id FROM devices WHERE ip = :h OR lower(hostname) = :h OR lower(name) = :h
+      OR substr(lower(hostname), 1, length(:h) + 1) = :h || '.'
+      OR (hostname <> '' AND substr(:h, 1, length(hostname) + 1) = lower(hostname) || '.')
+      OR (name <> '' AND substr(:h, 1, length(name) + 1) = lower(name) || '.') LIMIT 2`).all({ h: host });
+    return found.length === 1 ? found[0].id : null;
+  }
+  /** Links a connection to its device unless someone chose (also "none"); returns whether it changed */
+  function autoLink(id) {
+    const h = rowOf(id);
+    if (!h || h.device_manual || h.device_id) return false;
+    const dev = deviceFor(h);
+    if (!dev) return false;
+    db.prepare('UPDATE proxmox_hosts SET device_id=? WHERE id=? AND device_manual=0 AND device_id IS NULL').run(dev, id);
+    return true;
+  }
+  /** Someone chooses the device of a connection (null: none - then it stays without, also when one would fit) */
+  function setDevice(id, deviceId) {
+    if (!rowOf(id)) throw new HttpError(404, 'err.notFound');
+    const dev = deviceId === null || deviceId === undefined || deviceId === '' ? null : Number(deviceId);
+    if (dev !== null && !(Number.isInteger(dev) && db.prepare('SELECT 1 FROM devices WHERE id=?').get(dev))) throw new HttpError(400, 'err.notFound');
+    db.prepare('UPDATE proxmox_hosts SET device_id=?, device_manual=1 WHERE id=?').run(dev, id);
+    return shape(rowOf(id));
+  }
+  /** The connections of a device, and the controllers that manage it (a switch or access point of a UniFi …) */
+  function ofDevice(deviceId) {
+    const own = db.prepare('SELECT * FROM proxmox_hosts WHERE device_id=? ORDER BY name').all(deviceId).map(shape);
+    const managedBy = db.prepare(`SELECT DISTINCT h.id, h.name, h.kind FROM proxmox_hosts h, json_each(CASE WHEN json_valid(h.data) THEN h.data ELSE '{}' END, '$.netdevices') x
+      WHERE json_extract(x.value, '$.deviceId') = ? ORDER BY h.name`).all(deviceId);
+    return { own, managedBy };
+  }
+
+  /** after the update that brought devices to connections (and at each start): each one to the device it reads */
+  function linkAll() { let n = 0; for (const { id } of db.prepare('SELECT id FROM proxmox_hosts WHERE device_id IS NULL AND device_manual=0').all()) if (autoLink(id)) n++; return n; }
 
   /** The hardware of the server of a device, when a management chip reports it */
   function hardwareOf(deviceId) {
@@ -553,13 +604,18 @@ export function createProxmox({ db }) {
   }
 
   return {
-    fetchCert, hardwareOf,
+    fetchCert, hardwareOf, ofDevice, setDevice, autoLink,
+    linkAll,
     list: () => db.prepare('SELECT * FROM proxmox_hosts ORDER BY name').all().map(shape),
     get: (id) => shape(rowOf(id)),
     create(input) {
       const v = clean(input);
-      const id = db.prepare('INSERT INTO proxmox_hosts(name,kind,url,token_id,secret,verify,ca,options,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-        .run(v.name, v.kind, v.url, v.token_id, v.secret, v.verify, v.ca, v.options, new Date().toISOString()).lastInsertRowid;
+      // connected from the page of a device: it belongs to that device (chosen - not changed by the address later)
+      const dev = input.device_id === undefined || input.device_id === null || input.device_id === '' ? null : Number(input.device_id);
+      if (dev !== null && !(Number.isInteger(dev) && db.prepare('SELECT 1 FROM devices WHERE id=?').get(dev))) throw new HttpError(400, 'err.notFound');
+      const id = db.prepare('INSERT INTO proxmox_hosts(name,kind,url,token_id,secret,verify,ca,options,created_at,device_id,device_manual) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+        .run(v.name, v.kind, v.url, v.token_id, v.secret, v.verify, v.ca, v.options, new Date().toISOString(), dev, dev === null ? 0 : 1).lastInsertRowid;
+      if (dev === null) autoLink(id);
       return shape(rowOf(id));
     },
     update(id, input) {
@@ -579,7 +635,7 @@ export function createProxmox({ db }) {
     poll,
     pollAll,
     metrics: (id) => proxmoxMetrics(shape(rowOf(id))?.data),
-    start() { if (!timer) { timer = setInterval(() => pollAll().catch(() => {}), 60 * 1000); timer.unref(); setTimeout(() => pollAll().catch(() => {}), 30 * 1000).unref(); } },
+    start() { try { const n = linkAll(); if (n) log.info(`Connections: ${n} linked to their device`); } catch (e) { log.warn(`Connections: ${e.message}`); } if (!timer) { timer = setInterval(() => pollAll().catch(() => {}), 60 * 1000); timer.unref(); setTimeout(() => pollAll().catch(() => {}), 30 * 1000).unref(); } },
     stop() { clearInterval(timer); timer = null; },
   };
 }

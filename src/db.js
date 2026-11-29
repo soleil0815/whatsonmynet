@@ -823,6 +823,13 @@ export const MIGRATIONS = [
      CREATE TRIGGER host_report_facts_del AFTER DELETE ON host_reports BEGIN
        DELETE FROM host_report_facts WHERE device_id = OLD.device_id;
      END;`, unless: "SELECT 1 FROM sqlite_master WHERE name = 'host_report_facts'" },
+  // 49: everything from the device: a connection (hypervisor, controller, management chip, Veeam …) belongs to the device
+  // it reads - its values, virtual machines and hardware are shown there. Found by its address when nothing is chosen
+  // (proxmox.js, autoLink); device_manual = someone chose it (also "no device") - then it is never changed by itself.
+  // Cloud accounts and Microsoft 365 stay without a device (a service, no machine in the network).
+  { sql: `ALTER TABLE proxmox_hosts ADD COLUMN device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL;
+     ALTER TABLE proxmox_hosts ADD COLUMN device_manual INTEGER NOT NULL DEFAULT 0;
+     CREATE INDEX proxmox_hosts_device ON proxmox_hosts(device_id);`, unless: "SELECT 1 FROM pragma_table_info('proxmox_hosts') WHERE name = 'device_id'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

@@ -11,7 +11,7 @@ import { renderScan } from './views/scan.js';
 import { renderLocations } from './views/locations.js';
 import { renderTopology } from './views/topology.js';
 import { renderHelp } from './views/help.js';
-import { renderSettings, renderProxmox, renderControllers, renderHardware, renderCloud, renderReports } from './views/settings.js';
+import { renderSettings, renderConnections, renderReports } from './views/settings.js';
 import { renderEvents } from './views/events.js';
 import { renderEventRules } from './views/eventrules.js';
 import { renderAccount } from './views/account.js';
@@ -52,6 +52,13 @@ export function wordmark() {
   return h('span', { class: 'wordmark' }, 'Whats', h('span', {}, 'OnMyNet'));
 }
 
+// Pages that moved when everything came to be seen from the device (0.60): the old addresses lead to the new place,
+// with what was asked (?q=… from a link in a mail or the search)
+const MOVED = [
+  [/^\/monitoring\/sensors$/, '/monitoring', 'what=values'],
+  [/^\/(virtualization|proxmox|controllers|hardware|cloud)$/, '/inventory/connections', ''],
+];
+
 const ROUTES = [
   [/^\/$/, renderDashboard, 'dashboard'],
   [/^\/inventory$/, renderInventory, 'inventory'],
@@ -59,12 +66,8 @@ const ROUTES = [
   [/^\/scan(?:\/(\d+))?$/, renderScan, 'scan'],
   [/^\/monitoring(?:\/(\d+))?$/, renderMonitoring, 'monitoring'],
   [/^\/monitoring\/(maintenance|status)$/, (main, sub) => renderMonitoring(main, null, sub), 'monitoring'],
-  [/^\/monitoring\/(sensors)$/, (main, sub) => renderMonitoring(main, null, sub), 'sensors'],
   [/^\/locations$/, renderLocations, 'locations'],
-  [/^\/(virtualization|proxmox)$/, renderProxmox, 'proxmox'],
-  [/^\/controllers$/, renderControllers, 'controllers'],
-  [/^\/hardware$/, renderHardware, 'hardware'],
-  [/^\/cloud$/, renderCloud, 'cloud'],
+  [/^\/inventory\/connections$/, renderConnections, 'inventory'],
   [/^\/events$/, renderEvents, 'events'],
   [/^\/events\/rules$/, renderEventRules, 'events'],
   [/^\/reports$/, renderReports, 'reports'],
@@ -92,13 +95,9 @@ function sidebar(active) {
       link('/topology', 'topology', 'switch'),
       link('/locations', 'locations', 'location'),
       h('div', { class: 'nav-group' }, t('nav.groupWatch')),
+      // reachable and values in one list, by device (hypervisors, controllers, server hardware and cloud: Inventory)
       link('/monitoring', 'monitoring', 'pulse', state.down ? h('span', { class: 'badge badge-bad', title: t('mon.status.down') }, state.down) : null),
-      link('/monitoring/sensors', 'sensors', 'gauge', state.sensorsDown ? h('span', { class: 'badge badge-bad', title: t('mon.status.down') }, state.sensorsDown) : null),
       u.serverPages ? link('/events', 'events', 'bell') : null,
-      u.serverPages ? link('/virtualization', 'proxmox', 'hypervisor') : null,
-      u.serverPages ? link('/controllers', 'controllers', 'accesspoint') : null,
-      u.serverPages ? link('/hardware', 'hardware', 'server') : null,
-      u.serverPages ? link('/cloud', 'cloud', 'cloud') : null,
       u.isAdmin ? link('/reports', 'reports', 'mail') : null,
     ),
     h('div', { class: 'side-foot' },
@@ -149,10 +148,8 @@ async function refreshBadge() {
   try {
     const d = await get('/dashboard');
     state.waiting = d.waiting;
-    // Sensors (values of devices, hypervisors) have their own entry in the menu
-    const down = d.monitoring?.down || [];
-    state.sensorsDown = down.filter((m) => ['sensor', 'snmp', 'proxmox'].includes(m.type)).length;
-    state.down = down.length - state.sensorsDown;
+    // monitors and sensors are one list now: one number for what is down
+    state.down = (d.monitoring?.down || []).length;
   } catch { /* shown elsewhere */ }
 }
 
@@ -168,6 +165,12 @@ export async function render() {
     return renderLogin(root);
   }
   if (path === '/login' || path === '/setup') { history.replaceState({}, '', '/'); return render(); }
+  const moved = MOVED.find(([re]) => re.test(path));
+  if (moved) {
+    const qs = [moved[2], location.search.slice(1)].filter(Boolean).join('&');
+    history.replaceState({}, '', `${moved[1]}${qs ? `?${qs}` : ''}`);
+    return render();
+  }
   const route = ROUTES.find(([re]) => re.test(path));
   if (!route) { history.replaceState({}, '', '/'); return render(); }
   const [re, view, key] = route;
@@ -205,7 +208,7 @@ export async function updateBadge() {
     a.querySelector('.badge')?.remove();
     if (state.waiting) a.append(h('span', { class: 'badge badge-new', title: t('dash.waiting') }, state.waiting));
   }
-  for (const [href, n] of [['/monitoring', state.down], ['/monitoring/sensors', state.sensorsDown]]) {
+  for (const [href, n] of [['/monitoring', state.down]]) {
     const m = document.querySelector(`.nav a[href="${href}"]`);
     if (!m) continue;
     m.querySelector('.badge')?.remove();

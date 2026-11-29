@@ -10,6 +10,14 @@ import { maintBadge } from '../maint.js';
 
 const VIEW_KEY = 'womn-inv-view';
 
+/** Devices and connections (hypervisors, controllers, management chips, cloud) - two lists of the inventory */
+export function inventoryTabs(active) {
+  if (!state.user.serverPages) return null;
+  return h('div', { class: 'tabs page-tabs', role: 'tablist' },
+    [['devices', '/inventory'], ['connections', '/inventory/connections']].map(([k, href]) => h('a', { href, 'data-link': true, role: 'tab',
+      class: active === k ? 'on' : '', 'aria-selected': String(active === k) }, t(`inv.tab.${k}`))));
+}
+
 export async function renderInventory(main) {
   const params = new URLSearchParams(location.search);
   const [locations, sugg] = await Promise.all([get('/locations'), get('/devices/suggestions').catch(() => null)]);
@@ -179,6 +187,7 @@ export async function renderInventory(main) {
   mount(main, h('div', { class: 'page' },
     pageHead(t('inv.title'), null, exportMenu,
       edit ? btn(t('inv.add'), { class: 'btn btn-primary', onclick: () => addDevice(locations, types, sugg) }, 'plus') : null),
+    inventoryTabs('devices'),
     dupBox,
     h('div', { class: 'inv-filter' }, h('div', { class: 'search' }, h('span', { html: icon('search') }), q), chips),
     h('section', { class: 'panel' },

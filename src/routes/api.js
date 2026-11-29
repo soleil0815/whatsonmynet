@@ -378,8 +378,14 @@ export function createApi(ctx) {
     const d = inventory.get(idParam(req));
     if (!d) throw new HttpError(404, 'err.notFound');
     const presence = inventory.presenceOf(d.id);
-    const monitors = db.prepare('SELECT id FROM monitors WHERE device_id=? ORDER BY name').all(d.id).map((m) => ctx.monitoring.get(m.id));
-    res.json({ ...d, presence, monitors, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
+    // its connections (hypervisor, controller, management chip …): all of it for admins, name and state for the others
+    // (as on the list of connections); values read through them (sensors of a hypervisor) are watched for this device too
+    const links = ctx.proxmox.ofDevice(d.id);
+    const own = req.user.role === 'admin' ? links.own : links.own.map((h) => ({ id: h.id, name: h.name, kind: h.kind, last_at: h.last_at, last_ok: h.last_ok, last_error: h.last_error, device_id: h.device_id }));
+    const hostIds = links.own.map((h) => h.id);
+    const monitors = db.prepare(`SELECT id FROM monitors WHERE device_id=? OR (type='proxmox' AND json_extract(options,'$.host') IN (SELECT value FROM json_each(?))) ORDER BY name`)
+      .all(d.id, JSON.stringify(hostIds)).map((m) => ctx.monitoring.get(m.id));
+    res.json({ ...d, presence, monitors, links: { own, managedBy: links.managedBy }, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
       hostScript: req.user.role === 'admin' ? ctx.hosts.list().find((t) => t.device_id === d.id) || null : undefined,
       snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), history: inventory.historyOf(d.id) });
   });

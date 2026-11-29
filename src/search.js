@@ -61,7 +61,7 @@ export function searchAll(db, q, { user, scope = null, shownStatus = null } = {}
 
   // hypervisors, backup servers, controllers, hardware, cloud: only for who may see these pages (no location limit)
   const hosts = user && user.role !== 'viewer' && !scope
-    ? rank(db.prepare(`SELECT id, name, kind FROM proxmox_hosts WHERE name LIKE @like ${esc} OR url LIKE @like ${esc} LIMIT 100`).all({ like }), text, ['name'])
+    ? rank(db.prepare(`SELECT h.id, h.name, h.kind, h.device_id, d.name device_name FROM proxmox_hosts h LEFT JOIN devices d ON d.id = h.device_id WHERE h.name LIKE @like ${esc} OR h.url LIKE @like ${esc} LIMIT 100`).all({ like }), text, ['name'])
       .slice(0, PER_GROUP)
     : [];
 
