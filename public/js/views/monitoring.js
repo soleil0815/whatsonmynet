@@ -265,8 +265,9 @@ export async function renderMonitoring(main, id, sub) {
   const ORDER = ['down', 'unreachable', 'pending', 'maintenance', 'up', 'paused'];
   // By state (what is down first) or by group (like Uptime Kuma); folded groups are remembered in the browser
   const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* not kept */ } } };
-  // by device unless someone chose otherwise (a choice made before 0.60, when there was no "by device", is not kept)
-  let view = store.get('mon.view2', 'device');
+  // What someone chose stays (also a choice from before 0.60 - "by group" was gone after the update otherwise). Nothing
+  // chosen: by group as soon as a monitor has a group of its own (as in Uptime Kuma), else by device.
+  let view = store.get('mon.view2', null) || store.get('mon.view', null);
   const folded = new Set(store.get('mon.folded', []));
   const viewSel = h('select', { 'aria-label': t('mon.view'), style: { width: 'auto' }, onchange: (e) => { view = e.currentTarget.value; store.set('mon.view2', view); draw(); } },
     h('option', { value: 'device' }, t('mon.viewDevice')), h('option', { value: 'state' }, t('mon.viewState')), h('option', { value: 'group' }, t('mon.viewGroup')));
@@ -290,10 +291,10 @@ export async function renderMonitoring(main, id, sub) {
             : m.status === 'down' && m.last_message ? h('span', { class: 'tone-bad' }, checkText(m.last_message, getLang()))
             : m.status === 'unreachable' ? h('span', {}, t('mon.behind', { name: byId.get(m.parent_id)?.name || '?' }))
               : h('span', { class: 'mono' }, `${t(`mon.type.${m.type}`)} · ${targetText(m)}`))))),
-      h('td', { class: 'hide-sm' }, beatsBar(m.beats, 40, isValueType(m))),
+      h('td', { class: 'hide-sm hide-bars' }, beatsBar(m.beats, 40, isValueType(m))),
       h('td', {}, pct(m.uptime24)),
       h('td', { class: 'hide-sm' }, nowCell(m)),
-      h('td', { class: 'hide-sm' }, isSensor(m) ? '' : certBadge(m)));
+      h('td', { class: 'hide-sm hide-cert' }, isSensor(m) ? '' : certBadge(m)));
   }
 
   /**
@@ -324,10 +325,10 @@ export async function renderMonitoring(main, id, sub) {
             // a device: how much of it is reachability and how much values
             : key.startsWith('dev:') ? h('span', {}, devMembers(part))
               : h('span', {}, t('mon.grpMembers', { n: part.length })))))),
-      h('td', { class: 'hide-sm' }, gm ? beatsBar(gm.beats, 40) : groupBeats(part, 40)),
+      h('td', { class: 'hide-sm hide-bars' }, gm ? beatsBar(gm.beats, 40) : groupBeats(part, 40)),
       h('td', { title: gm ? null : t('mon.grpUptimeMean') }, pct(gm ? gm.uptime24 : mean)),
       h('td', { class: 'hide-sm' }, h('span', { class: bad ? 'tone-bad' : 'muted' }, count)),
-      h('td', { class: 'hide-sm' }));
+      h('td', { class: 'hide-sm hide-cert' }));
   }
 
   // the address keeps what is shown (status and reachable/values), so that a link or a reload shows the same
@@ -408,8 +409,8 @@ export async function renderMonitoring(main, id, sub) {
       }
     }
     mount(body, bulk, h('div', { class: 'table-wrap' }, rows.length ? h('table', { class: 'data' },
-      h('thead', {}, h('tr', {}, edit ? h('th', { class: 'min' }, allBox) : null, h('th', {}, t('mon.col.name')), h('th', { class: 'hide-sm' }, t('mon.col.beats')),
-        h('th', {}, t('mon.col.uptime')), h('th', { class: 'hide-sm' }, t('mon.col.now')), h('th', { class: 'hide-sm' }, t('mon.col.cert')))),
+      h('thead', {}, h('tr', {}, edit ? h('th', { class: 'min' }, allBox) : null, h('th', {}, t('mon.col.name')), h('th', { class: 'hide-sm hide-bars' }, t('mon.col.beats')),
+        h('th', { class: 'th-wrap' }, t('mon.col.uptime').replace(/ (\S+\))$/, '\u00a0$1')), h('th', { class: 'hide-sm' }, t('mon.col.now')), h('th', { class: 'hide-sm hide-cert' }, t('mon.col.cert')))),
       h('tbody', {}, rows)) : h('div', { class: 'empty' }, t('mon.noMatch'))));
     renderBulk();
     if (focusId) body.querySelector(`input[data-id="${focusId}"]`)?.focus();
@@ -458,7 +459,7 @@ export async function renderMonitoring(main, id, sub) {
     if (!alive) return;
     all = list.filter(mine);
     byId = new Map(list.map((m) => [m.id, m]));
-    if (!['device', 'group', 'state'].includes(view)) { view = 'device'; viewSel.value = view; }
+    if (!['device', 'group', 'state'].includes(view)) { view = all.some((m) => m.group_name) ? 'group' : 'device'; viewSel.value = view; }
     if (!all.length) {
       selected.clear();
       mount(body, h('div', { class: 'empty' }, h('h2', {}, t('mon.emptyTitle')), h('p', {}, t(!edit ? 'mon.emptyViewer' : 'mon.emptyText')),

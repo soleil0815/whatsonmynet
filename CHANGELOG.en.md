@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Monitoring: the list fits the window again - long names and addresses wrap, in narrower windows the bar of the latest checks shows only the newest, below that the column "Certificate" steps back. Before, the right side was cut off behind a scroll bar
+- Monitoring: whoever had chosen "By group" keeps that view after the update to 0.60 too; without a choice of one's own the list starts by group as soon as there are groups, otherwise by device
+
+## 0.60.0 - 2026-11-29
+
 - Tidied up: everything now starts from the device. The menu has 8 entries instead of 13, because what belongs together is together. No data is lost - devices, monitors, sensors and connections stay as they are; only their place has changed
 - New page "Monitoring": monitors and sensors in one list, by device - what is down comes first. The filters "Reachability" and "Values" show the one or the other ("Values" is the former page "Sensors"). What belongs to no device (a website outside) is under "Without device"; "By state" and "By group" are still there
 - Inventory → Connections: Virtualization, Network controllers, Server hardware and Cloud are now one list in the inventory. Each connection belongs to the device it reads - on the update WhatsOnMyNet matches it by its address (the management chip to the server by MAC or serial number). If none fits, it stays in the list without a device; "Assign device" chooses it by hand. Cloud accounts and Microsoft 365 are services without a device

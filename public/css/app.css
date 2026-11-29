@@ -1065,3 +1065,17 @@ dialog.gs .gs-input:focus, dialog.gs .gs-input:focus-visible { border: 0; outlin
 
 /* Monitoring: reachable/values next to the state filters, a thin line between the two */
 .chip-sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 4px; align-self: center; }
+
+/* Monitoring list: fits the window (a long address and the bar of the last checks made the table wider than the page -
+   the certificate column was cut off behind a scroll bar). Names and addresses break where needed; on narrower windows
+   the bar shows only the newest checks (the oldest go first - the full history is on the monitor's own page). */
+td.mon-name .name, td.mon-name .sub span, .grp-name .name { overflow-wrap: anywhere; }
+table.data td .now { min-width: 120px; }
+.data th.th-wrap { white-space: normal; min-width: 9ch; }
+@media (max-width: 1500px) { table.data td .beats i:nth-child(-n+10) { display: none; } }
+@media (max-width: 1300px) { table.data td .beats i:nth-child(-n+20) { display: none; } }
+@media (max-width: 1100px) { table.data td .beats i:nth-child(-n+28) { display: none; } }
+@media (max-width: 920px) { table.data td .beats i:nth-child(-n+34) { display: none; } }
+@media (max-width: 860px) { .hide-bars { display: none; } }
+/* below that the certificate column goes (its days are on the monitor's page and in the alarm before it runs out) */
+@media (max-width: 1000px) { .hide-cert { display: none; } }

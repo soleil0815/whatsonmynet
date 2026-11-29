@@ -3,6 +3,13 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Überwachung: Die Liste passt wieder ins Fenster - lange Namen und Adressen brechen um, die Leiste der letzten Prüfungen zeigt in schmaleren Fenstern nur die neuesten, darunter tritt die Spalte „Zertifikat“ zurück. Vorher wurde rechts abgeschnitten und es gab einen Rollbalken',
+    'Überwachung: Wer „Nach Gruppe“ gewählt hatte, behält die Ansicht auch nach dem Update auf 0.60; ohne eigene Wahl startet die Liste nach Gruppe, sobald es Gruppen gibt, sonst nach Gerät',
+  ], en: [
+    'Monitoring: the list fits the window again - long names and addresses wrap, in narrower windows the bar of the latest checks shows only the newest, below that the column "Certificate" steps back. Before, the right side was cut off behind a scroll bar',
+    'Monitoring: whoever had chosen "By group" keeps that view after the update to 0.60 too; without a choice of one\'s own the list starts by group as soon as there are groups, otherwise by device',
+  ] },
+  { version: '0.60.0', date: '2026-11-29', de: [
     'Aufgeräumt: alles geht jetzt vom Gerät aus. Das Menü hat statt 13 nur noch 8 Einträge, weil zusammensteht, was zusammengehört. Keine Daten gehen verloren - Geräte, Monitore, Sensoren und Anbindungen bleiben, wie sie sind; nur ihr Platz hat sich geändert',
     'Neue Seite „Überwachung“: Monitore und Sensoren in einer Liste, nach Gerät - was gestört ist, steht oben. Die Filter „Erreichbarkeit“ und „Messwerte“ zeigen das eine oder das andere („Messwerte“ ist die frühere Seite „Sensoren“). Was zu keinem Gerät gehört (eine Webseite draußen), steht unter „Ohne Gerät“; „Nach Zustand“ und „Nach Gruppe“ gibt es weiter',
     'Inventar → Anbindungen: Virtualisierung, Netzwerk-Controller, Server-Hardware und Cloud sind jetzt eine Liste im Inventar. Jede Anbindung gehört zu dem Gerät, das sie liest - beim Update ordnet WhatsOnMyNet sie über ihre Adresse zu (der Management-Chip dem Server über MAC oder Seriennummer). Passt keins, bleibt sie ohne Gerät in der Liste; „Gerät zuordnen“ wählt es von Hand. Cloud-Konten und Microsoft 365 sind Dienste ohne Gerät',
