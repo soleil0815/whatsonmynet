@@ -55,14 +55,19 @@ Die MAC-Adresse ist die Identität eines Geräts: Bekommt es eine neue IP, über
 
 Seit Version 0.60 geht alles vom **Gerät** aus. Das Menü hat nur noch wenige Einträge, und was zu einem Gerät gehört, steht auf seiner Seite:
 
-- **Inventar** - was du hast. Reiter *Geräte*: alle Geräte. Reiter *Anbindungen*: was WhatsOnMyNet über eine Schnittstelle liest - Hypervisoren und Sicherung (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), Netzwerk-Controller (UniFi, Omada, MikroTik), Management-Chips von Servern (iDRAC, iLO …), Cloud-Konten und Microsoft 365.
+- **Hinzufügen** - der Knopf oben im Menü bietet alles, was man anlegen kann: Netzwerk scannen, Gerät von Hand, Webseite oder Dienst überwachen, Messwert, Hypervisor und Sicherung, Netzwerk-Controller, Management-Chip, Cloud, Rechner melden lassen, Meldungen empfangen. Ein Klick führt zur richtigen Seite und öffnet dort gleich den Dialog - du musst nicht wissen, wo das steht.
+- **Inventar** - was du hast. Oben zeigen Kacheln, was es gibt - *Geräte*, *Virtualisierung und Sicherung*, *Netzwerk-Controller*, *Server-Hardware*, *Cloud und Dienste* -, jeweils mit Anzahl und rot, wie viele davon Probleme haben (ein Gerät: ein Monitor gestört oder im letzten Scan nicht gesehen, wie der Filter *Mit Problemen*; eine Anbindung: wie der Filter *Probleme* ihrer Liste); ein Klick zeigt die Liste. Die vier Kacheln nach *Geräte* sind die *Anbindungen*: was WhatsOnMyNet über eine Schnittstelle liest - Hypervisoren und Sicherung (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), Netzwerk-Controller (UniFi, Omada, MikroTik), Management-Chips von Servern (iDRAC, iLO …), Cloud-Konten und Microsoft 365.
 - **Geräteseite** - alles zu einem Gerät: Reiter *Zustand* (auf einen Blick), *Überwachung* (alle Monitore und Sensoren dieses Geräts, mit **Überwachen** und **Sensor anlegen**), *Anbindungen* (der Hypervisor mit seinen Knoten, VMs und Speichern, der Management-Chip mit Lüftern und Netzteilen, der Controller …), *Angaben*, *Netzwerk*, *Verlauf*. Ein Access Point oder Switch, den ein Controller verwaltet, zeigt „Verwaltet von …“.
 - **Überwachung** - alles, was überwacht wird, in **einer** Liste, nach Gerät: was gestört ist, steht oben. Der Filter *Erreichbarkeit* zeigt Ping, Ports, Webseiten und Dienste, *Messwerte* die Sensoren (Temperaturen, Füllstände, VMs, Festplatten …). Was zu keinem Gerät im Inventar gehört (eine Webseite draußen, ein Gruppen-Alarm), steht unter *Ohne Gerät*. Die Ansicht *Nach Zustand* oder *Nach Gruppe* gibt es weiter. Reiter *Wartungsfenster* und *Statusseiten*.
 - **Meldungen**, **Berichte**, **Netzwerk scannen**, **Netzplan** und **Standorte** sind geblieben, wie sie waren.
 
-**Wo ist was hin?** *Monitoring* und *Sensoren* sind jetzt die Seite *Überwachung* (Filter *Messwerte* = die frühere Seite *Sensoren*). *Virtualisierung*, *Netzwerk-Controller*, *Server-Hardware* und *Cloud* sind jetzt *Inventar → Anbindungen* - und jede Anbindung zusätzlich auf der Seite ihres Geräts. Alte Links und Lesezeichen führen von selbst an die neue Stelle.
+![Hinzufügen](img/addmenu-de.png)
 
-**Welche Anbindung gehört zu welchem Gerät?** Beim Update ordnet WhatsOnMyNet jede Anbindung über ihre Adresse dem passenden Gerät im Inventar zu (IP oder Rechnername; beim Management-Chip der Server über MAC-Adresse oder Seriennummer). Passt keins oder mehr als eins, bleibt sie ohne Gerät und steht weiter unter *Inventar → Anbindungen* - nichts geht verloren. Mit **Gerät zuordnen** wählst du das Gerät selbst (oder „Keinem Gerät“); was du wählst, ändert WhatsOnMyNet danach nicht mehr. Cloud-Konten und Microsoft 365 sind Dienste ohne eigenes Gerät. Bindest du auf der Seite eines Geräts etwas an, gehört es gleich zu diesem Gerät.
+**Kurze Einführung:** Nach dem Update zeigt WhatsOnMyNet einmal in wenigen Schritten, wo was jetzt steht (Überwachung, Inventar, Hinzufügen - für alle, die anlegen dürfen -, Geräteseite). Mit *Überspringen* oder *Fertig* kommt sie für dein Konto nicht wieder - auch nicht in einem anderen Browser. Unter *Hilfe* → **Kurze Einführung** siehst du sie jederzeit noch einmal. Auf dem Handy (schmales Fenster, Menü eingeklappt) kommt sie erst im breiten Fenster.
+
+**Wo ist was hin?** *Monitoring* und *Sensoren* sind jetzt die Seite *Überwachung* (Filter *Messwerte* = die frühere Seite *Sensoren*). *Virtualisierung*, *Netzwerk-Controller*, *Server-Hardware* und *Cloud* sind jetzt Kacheln oben im *Inventar* (zusammen die *Anbindungen*) - und jede Anbindung zusätzlich auf der Seite ihres Geräts. Alte Links und Lesezeichen führen von selbst an die neue Stelle.
+
+**Welche Anbindung gehört zu welchem Gerät?** Beim Update ordnet WhatsOnMyNet jede Anbindung über ihre Adresse dem passenden Gerät im Inventar zu (IP oder Rechnername; beim Management-Chip der Server über MAC-Adresse oder Seriennummer). Passt keins oder mehr als eins, bleibt sie ohne Gerät und steht weiter im *Inventar* unter ihrer Kachel - nichts geht verloren. Mit **Gerät zuordnen** wählst du das Gerät selbst (oder „Keinem Gerät“); was du wählst, ändert WhatsOnMyNet danach nicht mehr. Cloud-Konten und Microsoft 365 sind Dienste ohne eigenes Gerät. Bindest du auf der Seite eines Geräts etwas an, gehört es gleich zu diesem Gerät.
 
 ## Inventar
 
@@ -502,7 +507,7 @@ Der *Netzplan* zeigt aus den MAC-Tabellen und LLDP, welches Gerät an welchem Po
 
 ![Sensor mit Grenzwert](img/sensor-de.png)
 
-Jeder Wert, den ein Gerät liefert, kann ein eigener Monitor werden - mit Verlauf, Alarm und Wartungsfenstern. Alle Sensoren stehen unter *Überwachung* - der Filter *Messwerte* zeigt nur sie, nach Gerät. „Sensor anlegen“ gibt es auf der Geräteseite, bei einer Anbindung (*Inventar → Anbindungen* oder Reiter *Anbindungen* des Geräts) und unter *Überwachung*. Es ist immer derselbe Dialog: Gerät oder Host wählen, dann Wert und Bedingung. Werte, die schon ein anderer Sensor überwacht, bietet der Dialog nicht noch einmal an (auch nicht über den Hypervisor, wenn das Linux-Skript denselben Wert liefert). Beispiele:
+Jeder Wert, den ein Gerät liefert, kann ein eigener Monitor werden - mit Verlauf, Alarm und Wartungsfenstern. Alle Sensoren stehen unter *Überwachung* - der Filter *Messwerte* zeigt nur sie, nach Gerät. „Sensor anlegen“ gibt es auf der Geräteseite, bei einer Anbindung (im *Inventar* unter ihrer Kachel oder Reiter *Anbindungen* des Geräts) und unter *Überwachung*. Es ist immer derselbe Dialog: Gerät oder Host wählen, dann Wert und Bedingung. Werte, die schon ein anderer Sensor überwacht, bietet der Dialog nicht noch einmal an (auch nicht über den Hypervisor, wenn das Linux-Skript denselben Wert liefert). Beispiele:
 
 - „Toner Cyan kleiner oder gleich 10 %“
 - „Belegung /volume1 größer oder gleich 85 %“
@@ -533,7 +538,7 @@ Geprüft wird über SMB 2/3: anmelden, die Freigabe (oder den Ordner bzw. die Da
 
 ![Proxmox](img/proxmox-de.png)
 
-WhatsOnMyNet liest Proxmox VE und den Proxmox Backup Server über deren eingebaute Schnittstelle (API). Auf Proxmox wird nichts installiert. WhatsOnMyNet bekommt dort einen eigenen Benutzer, der **nur lesen** darf, und einen Schlüssel dafür (API-Token). Der Dialog *Anbinden → Proxmox VE* (Reiter *Anbindungen* des Knotens oder *Inventar → Anbindungen*) zeigt dieselben Schritte, mit Knopf zum Kopieren.
+WhatsOnMyNet liest Proxmox VE und den Proxmox Backup Server über deren eingebaute Schnittstelle (API). Auf Proxmox wird nichts installiert. WhatsOnMyNet bekommt dort einen eigenen Benutzer, der **nur lesen** darf, und einen Schlüssel dafür (API-Token). Der Dialog *Anbinden → Proxmox VE* (Reiter *Anbindungen* des Knotens oder *Inventar → Virtualisierung und Sicherung*) zeigt dieselben Schritte, mit Knopf zum Kopieren.
 
 **Cluster:** Einen Knoten einzutragen genügt. WhatsOnMyNet fragt den Cluster, welche Knoten es gibt, unter welcher Adresse sie erreichbar sind und welches Zertifikat sie haben (alle 6 Stunden neu). Antwortet der eingetragene Knoten nicht, wird der nächste Knoten gefragt - mit demselben Token (er gilt im ganzen Cluster) und erst nachdem dessen Zertifikat geprüft ist. Die Seite Virtualisierung zeigt dann „über Knoten pve2 gelesen“. Der Proxmox Backup Server kennt keinen Cluster: jeder wird einzeln eingetragen.
 
@@ -586,7 +591,7 @@ Beim Backup Server geht es genauso unter *Konfiguration → Zugriffskontrolle*: 
 
 ### Schritt 2: In WhatsOnMyNet eintragen
 
-1. Auf der Seite des Proxmox-Knotens im Inventar Reiter *Anbindungen* → **Anbinden** (oder *Inventar → Anbindungen* → **Anbinden**) → *Proxmox VE* bzw. *Proxmox Backup Server*.
+1. Auf der Seite des Proxmox-Knotens im Inventar Reiter *Anbindungen* → **Anbinden** (oder **Hinzufügen** → *Virtualisierung und Sicherung*) → *Proxmox VE* bzw. *Proxmox Backup Server*.
 2. Einen Namen vergeben.
 3. **Adresse** so eintragen, wie du Proxmox im Browser öffnest, z. B. `https://192.168.1.10:8006` (Backup Server: Port `8007`).
 4. **Zertifikat abrufen** klicken. WhatsOnMyNet zeigt den Fingerabdruck des Proxmox-Zertifikats. Vergleiche ihn - Proxmox VE: Knoten anklicken → *System → Zertifikate* → Zeile `pve-ssl.pem`; Backup Server: *Dashboard* → *Fingerabdruck anzeigen*. Stimmt er, **Fingerabdruck stimmt - vertrauen**.
@@ -610,13 +615,13 @@ Fehlgeschlagene Aufgaben (Sicherung, Prüfung, Aufräumen, Paketlisten …) steh
 
 ### Viele Hosts im Blick
 
-Ab zwei Anbindungen zeigt *Inventar → Anbindungen* oben die Lage in Zahlen: Hosts mit Problemen, Knoten online, laufende VMs, volle Speicher, Sicherungsprobleme. Darunter steht **eine Zeile je Host** mit den wichtigsten Werten und dem, was nicht stimmt. Hosts mit Problemen stehen oben. Ein Klick auf die Zeile klappt die Details auf (das merkt sich der Browser bis zum Schließen des Tabs).
+Ab zwei Anbindungen zeigt die Liste einer Kachel im *Inventar* (etwa *Virtualisierung und Sicherung*) oben die Lage in Zahlen: Hosts mit Problemen, Knoten online, laufende VMs, volle Speicher, Sicherungsprobleme. Darunter steht **eine Zeile je Host** mit den wichtigsten Werten und dem, was nicht stimmt. Hosts mit Problemen stehen oben. Ein Klick auf die Zeile klappt die Details auf (das merkt sich der Browser bis zum Schließen des Tabs).
 
 Die **Suche** findet Hosts, Knoten, VMs (Name oder ID), Datastores und Sicherungsgruppen. Die Knöpfe filtern nach *Probleme* oder nach Art (Proxmox VE, Backup Server …).
 
 ## Weitere Hypervisoren: VMware, XCP-ng, Hyper-V, Nutanix, oVirt, KVM
 
-Unter *Inventar → Anbindungen → Anbinden* (oder auf der Seite des Hosts, Reiter *Anbindungen*) stehen neben Proxmox weitere Hypervisoren zur Wahl. Alle erscheinen gleich: Hosts mit CPU und RAM, Speicher, VMs - und aus allem lassen sich Sensoren anlegen („Host online“, „CPU esx01“, „Speicher vsan“, „VM dc01 läuft“). Gelesen wird nur.
+Unter **Hinzufügen** → *Virtualisierung und Sicherung* (oder auf der Seite des Hosts, Reiter *Anbindungen* → **Anbinden**) stehen neben Proxmox weitere Hypervisoren zur Wahl. Alle erscheinen gleich: Hosts mit CPU und RAM, Speicher, VMs - und aus allem lassen sich Sensoren anlegen („Host online“, „CPU esx01“, „Speicher vsan“, „VM dc01 läuft“). Gelesen wird nur.
 
 **Über die Schnittstelle abgefragt** - ein Konto, das nur lesen darf, genügt; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen:
 
@@ -642,7 +647,7 @@ Mit dem selbstsignierten Zertifikat von WhatsOnMyNet vertraut das Skript genau d
 
 ## Netzwerk-Controller: UniFi, Omada, MikroTik
 
-Unter *Inventar → Anbindungen → Anbinden* (Gruppe *Netzwerk-Controller*) liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
+Unter **Hinzufügen** → *Netzwerk-Controller* liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
 
 | System | Konto | Adresse |
 |---|---|---|
@@ -663,7 +668,7 @@ Auch der **Scan** erkennt diese Geräte jetzt besser an ihren Modellnamen: UniFi
 Lüfter, Netzteile, Temperaturen, RAID-Controller und die Laufwerke dahinter kennt das Betriebssystem meist nicht. Der Management-Chip des Servers kennt sie, und zwar auch, wenn der Server ausgeschaltet ist. Alle aktuellen Chips sprechen den Standard **Redfish**: Dell iDRAC, HPE iLO, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, Cisco CIMC.
 
 1. Im Management-Chip ein eigenes Konto anlegen, das **nur lesen** darf: iDRAC Rolle *Read Only*, iLO nur das Recht *Login*, XClarity Rolle *ReadOnly*, Supermicro Rolle *User*.
-2. Auf der Seite des Servers Reiter *Anbindungen* → **Anbinden** → *Server-Hardware* (oder *Inventar → Anbindungen*): die Adresse des Chips (nicht die des Servers), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
+2. Auf der Seite des Servers Reiter *Anbindungen* → **Anbinden** → *Server-Hardware* (oder **Hinzufügen** → *Server-Hardware*): die Adresse des Chips (nicht die des Servers), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
 
 Angezeigt werden:
 - Gesamtzustand und Stromzustand, Verbrauch
@@ -677,7 +682,7 @@ Sensoren (*Sensor anlegen*): Gesamtzustand, Server eingeschaltet, jeder Lüfter,
 
 ## Cloud: AWS, Azure, Google Cloud
 
-Was in der Cloud läuft, überwacht WhatsOnMyNet über die Schnittstelle des Anbieters - mit einem Konto, das **nur lesen** darf, alle 5 Minuten. Nichts wird dort installiert oder verändert. *Inventar → Anbindungen* → **Anbinden** (Gruppe *Cloud und Dienste*); der Dialog zeigt die Schritte für den jeweiligen Anbieter.
+Was in der Cloud läuft, überwacht WhatsOnMyNet über die Schnittstelle des Anbieters - mit einem Konto, das **nur lesen** darf, alle 5 Minuten. Nichts wird dort installiert oder verändert. **Hinzufügen** → *Cloud und Dienste*; der Dialog zeigt die Schritte für den jeweiligen Anbieter.
 
 ![Cloud](img/cloud-de.png)
 
@@ -705,7 +710,7 @@ Fehlt dem Konto ein Recht, liest WhatsOnMyNet den Rest und sagt genau, welches R
 
 ## Veeam Backup & Replication
 
-Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter *Inventar → Anbindungen* → **Anbinden** → *Veeam Backup & Replication* (oder auf der Seite des Veeam-Servers, Reiter *Anbindungen*).
+Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter **Hinzufügen** → *Virtualisierung und Sicherung* → *Veeam Backup & Replication* (oder auf der Seite des Veeam-Servers, Reiter *Anbindungen*).
 
 1. In Veeam unter *Benutzer und Rollen* ein eigenes Konto mit der Rolle **Veeam Backup Viewer** anlegen - es darf nur lesen.
 2. Adresse mit Port eintragen (z. B. `https://vbr01.firma.local:9419`), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
@@ -719,14 +724,14 @@ Was mehr ist als eine Platte, zeigt WhatsOnMyNet überall gleich: **Zustand** (O
 - **Proxmox VE:** die ZFS-Pools jedes Knotens und - falls vorhanden - der Ceph-Cluster, über dieselbe Anbindung und dasselbe Token (Recht `Sys.Audit`). Neu angebundene Hosts bekommen gleich Sensoren für den Zustand.
 - **Linux-Rechner mit Skript:** ZFS-Pools (`zpool`, auch ohne root) und Software-RAID (`/proc/mdstat`: degraded, ausgefallene Platte, Resync).
 - **Windows-Rechner mit Skript:** Storage Spaces - Pools, ihre virtuellen Datenträger und Platten, die nicht gesund sind.
-- **TrueNAS** (ab 25.04): *Inventar → Anbindungen* → **Anbinden** → *TrueNAS*. Einen eigenen Benutzer mit der Rolle **Read-Only Administrator** anlegen, für ihn einen **API-Schlüssel** erzeugen, Adresse eintragen und das Zertifikat bestätigen. WhatsOnMyNet liest Pools, die offenen **Warnungen** von TrueNAS und die **Replikationen** - über die WebSocket-API (die alte REST-API gibt es ab TrueNAS 26 nicht mehr).
+- **TrueNAS** (ab 25.04): **Hinzufügen** → *Virtualisierung und Sicherung* → *TrueNAS*. Einen eigenen Benutzer mit der Rolle **Read-Only Administrator** anlegen, für ihn einen **API-Schlüssel** erzeugen, Adresse eintragen und das Zertifikat bestätigen. WhatsOnMyNet liest Pools, die offenen **Warnungen** von TrueNAS und die **Replikationen** - über die WebSocket-API (die alte REST-API gibt es ab TrueNAS 26 nicht mehr).
 - **Ceph ohne Proxmox:** *Host hinzufügen* → *Ceph*, über das Ceph-Dashboard (meist Port 8443) mit einem Dashboard-Benutzer der Rolle **read-only**: Zustand mit den Meldungen von Ceph, OSDs, Belegung, PGs.
 
 Sensoren: *Zustand …* (Alarm, sobald ein Pool nicht in Ordnung ist - auch wenn der letzte Scrub Fehler fand), *Belegung …* (ZFS ab 80 %, weil ZFS darüber langsam wird; Ceph ab 75 %), *Tage seit dem letzten Scrub …* (ab 35 Tagen) und *Ausgefallene Platten/OSDs …*. Bei TrueNAS dazu *Offene/Kritische Warnungen* und *Replikation …* (Alarm bei Fehler).
 
 ## Microsoft 365
 
-Unter *Inventar → Anbindungen* → **Anbinden** → *Microsoft 365* liest WhatsOnMyNet über Microsoft Graph den **Zustand der Dienste** (Exchange Online, Teams, SharePoint …), die **offenen Störungen und Hinweise** und die **Abonnements** mit vergebenen und freien Lizenzen.
+Unter **Hinzufügen** → *Cloud und Dienste* → *Microsoft 365* liest WhatsOnMyNet über Microsoft Graph den **Zustand der Dienste** (Exchange Online, Teams, SharePoint …), die **offenen Störungen und Hinweise** und die **Abonnements** mit vergebenen und freien Lizenzen.
 
 1. Im Entra-Admin-Center eine **App-Registrierung** anlegen; Anwendungs-ID und Verzeichnis-ID abschreiben.
 2. Unter *API-Berechtigungen* die **Anwendungsberechtigungen** `ServiceHealth.Read.All` und `Organization.Read.All` hinzufügen und **Administratorzustimmung erteilen** - beide dürfen nur lesen.

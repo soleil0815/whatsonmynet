@@ -12,6 +12,7 @@ import { checkText } from '../checktext.js';
 import { historyChart, duration } from './monchart.js';
 import { renderStatusPages } from './statuspages.js';
 import { groupSlots } from '../groupslots.js';
+import { takeAdd } from '../guide.js';
 import { maintBadge, untilText } from '../maint.js';
 
 
@@ -468,6 +469,9 @@ export async function renderMonitoring(main, id, sub) {
       draw();
     }
     timer = setTimeout(load, 15000);
+    // from "Add → Watch a website or service / Value": the form, once (also over the empty page)
+    const adding = takeAdd();
+    if (edit && (adding === 'monitor' || adding === 'sensor')) openMonitorForm(null, load, adding === 'sensor' ? { type: 'sensor' } : null);
   }
 
   mount(main, h('div', { class: 'page' },

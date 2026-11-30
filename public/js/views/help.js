@@ -2,6 +2,7 @@
 import { h, mount } from '../dom.js';
 import { t, getLang } from '../i18n.js';
 import { icon } from '../icons.js';
+import { startGuide } from '../guide.js';
 import { mdToHtml, toc } from '../md.js';
 
 export async function renderHelp(main) {
@@ -14,7 +15,10 @@ export async function renderHelp(main) {
   mount(main, h('div', { class: 'page' },
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, t('help.title')), h('p', {}, t('help.lead'))),
-      h('div', { class: 'actions' }, h('a', { class: 'btn', href: `/help/${pdf}`, download: '' }, h('span', { html: icon('download') }), t('help.pdf')))),
+      h('div', { class: 'actions' },
+        // the short guide "where is what" once more (it comes by itself once after an update)
+        h('button', { type: 'button', class: 'btn', onclick: () => startGuide() }, h('span', { html: icon('help') }), t('guide.again')),
+        h('a', { class: 'btn', href: `/help/${pdf}`, download: '' }, h('span', { html: icon('download') }), t('help.pdf')))),
     h('div', { class: 'help-layout' },
       h('nav', { class: 'help-toc', 'aria-label': t('help.contents') }, h('strong', {}, t('help.contents')),
         h('ol', {}, toc(text).map((x) => h('li', {}, h('a', { href: `#${x.id}`, onclick: (e) => { e.preventDefault(); document.getElementById(x.id)?.scrollIntoView({ behavior: 'smooth' }); } }, x.text))))),

@@ -1079,3 +1079,50 @@ table.data td .now { min-width: 120px; }
 @media (max-width: 860px) { .hide-bars { display: none; } }
 /* below that the certificate column goes (its days are on the monitor's page and in the alarm before it runs out) */
 @media (max-width: 1000px) { .hide-cert { display: none; } }
+
+/* ---------- Finding one's way (0.61) ---------- */
+/* "Add" in the menu: everything that can be added, one card */
+.side-add { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 10px 10px; padding: 8px 10px; border-radius: var(--r-s);
+  border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.side-add:hover, .side-add:focus-visible { filter: brightness(1.08); }
+.side-add svg { width: 16px; height: 16px; display: block; }
+a.pick { text-decoration: none; }
+/* the card "Add": one column per group (four for an administrator, two otherwise), the choices of a group below each other */
+dialog.modal.wide:has(.add-menu.add-4) { width: min(1060px, calc(100vw - 24px)); }
+dialog.modal.wide:has(.add-menu.add-2) { width: min(600px, calc(100vw - 24px)); }
+.add-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
+.add-menu.add-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.add-group { min-width: 0; }
+.add-group .section-title { margin: 0 0 8px; }
+.add-menu .pick-grid { grid-template-columns: 1fr; }
+@media (max-width: 1000px) { .add-menu.add-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .add-menu.add-4, .add-menu.add-2 { grid-template-columns: 1fr; } }
+/* Tiles at the top of the inventory: devices and the four kinds of connections */
+.inv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.inv-tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--r-m); border: 1px solid var(--line-2); background: var(--panel);
+  color: var(--ink); text-decoration: none; min-height: 44px; }
+.inv-tile:hover, .inv-tile:focus-visible { border-color: var(--accent); }
+.inv-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.inv-tile-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: var(--r-s); background: var(--bg-2); color: var(--ink-2); }
+.inv-tile.on .inv-tile-ico { color: var(--accent); background: var(--panel); }
+.inv-tile-ico svg { width: 20px; height: 20px; }
+.inv-tile-text { display: flex; flex-direction: column; min-width: 0; }
+.inv-tile-label { font-size: 13px; color: var(--muted); line-height: 1.3; }
+.inv-tile-n { font-family: var(--display); font-size: 20px; font-weight: 600; line-height: 1.2; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.inv-tile-bad { font-family: var(--font); font-size: 12px; font-weight: 600; color: var(--bad); }
+/* The short guide after a change of the layout: a card beside what it points at, that thing lit */
+.guide-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .28); z-index: 900; }
+.guide { position: fixed; z-index: 902; width: min(360px, calc(100vw - 32px)); padding: 16px 18px; border-radius: var(--r-m); background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line-2); box-shadow: var(--shadow-2); }
+.guide::before { content: ''; position: absolute; left: -7px; top: 32px; width: 12px; height: 12px; background: var(--panel); border-left: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2); transform: rotate(45deg); }
+.guide.guide-center { left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+.guide.guide-center::before { display: none; }
+.guide h2 { margin: 2px 0 6px; font-size: 17px; }
+.guide p { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.guide-step { font-size: 12px; color: var(--muted); }
+.guide-actions { display: flex; align-items: center; gap: 8px; }
+.guide-actions .grow { flex: 1; }
+.guiding .side { z-index: 901; }
+.guide-lit { position: relative; outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-s); }
+@media (prefers-reduced-motion: no-preference) { .guide { transition: top .2s ease, left .2s ease; } }

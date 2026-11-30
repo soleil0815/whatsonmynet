@@ -7,19 +7,16 @@ import { icon } from '../icons.js';
 import { state, navigate, fail } from '../app.js';
 import { pageHead, select, input, field, typeOptions, formData, btn, suggestionLists, wireModelAutofill } from './common.js';
 import { maintBadge } from '../maint.js';
+import { inventoryTiles, takeAdd } from '../guide.js';
 
 const VIEW_KEY = 'womn-inv-view';
 
-/** Devices and connections (hypervisors, controllers, management chips, cloud) - two lists of the inventory */
-export function inventoryTabs(active) {
-  if (!state.user.serverPages) return null;
-  return h('div', { class: 'tabs page-tabs', role: 'tablist' },
-    [['devices', '/inventory'], ['connections', '/inventory/connections']].map(([k, href]) => h('a', { href, 'data-link': true, role: 'tab',
-      class: active === k ? 'on' : '', 'aria-selected': String(active === k) }, t(`inv.tab.${k}`))));
-}
+/** Devices and the four kinds of connections - tiles at the top of the inventory (guide.js) */
+export const inventoryTabs = (active) => inventoryTiles(active);
 
 export async function renderInventory(main) {
   const params = new URLSearchParams(location.search);
+  const adding = takeAdd();
   const [locations, sugg] = await Promise.all([get('/locations'), get('/devices/suggestions').catch(() => null)]);
   const types = state.meta?.types || [];
   const edit = state.user.canEdit;
@@ -198,6 +195,8 @@ export async function renderInventory(main) {
   loadDuplicates();
   await load();
   if (q.value) q.focus();
+  // from "Add → Device by hand" (read before the filters write the address anew)
+  if (adding === 'device' && edit) addDevice(locations, types, sugg);
 }
 
 function addDevice(locations, types, sugg) {
