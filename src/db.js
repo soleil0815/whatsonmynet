@@ -830,6 +830,9 @@ export const MIGRATIONS = [
   { sql: `ALTER TABLE proxmox_hosts ADD COLUMN device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL;
      ALTER TABLE proxmox_hosts ADD COLUMN device_manual INTEGER NOT NULL DEFAULT 0;
      CREATE INDEX proxmox_hosts_device ON proxmox_hosts(device_id);`, unless: "SELECT 1 FROM pragma_table_info('proxmox_hosts') WHERE name = 'device_id'" },
+  // 50: the short guide after a change of the layout ("Monitoring is here now …") - which one someone has seen (or
+  // skipped), so that it comes once per account and not on every device and browser again
+  { sql: "ALTER TABLE users ADD COLUMN guide TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('users') WHERE name = 'guide'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

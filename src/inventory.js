@@ -211,6 +211,12 @@ export function createInventory(db) {
     return d.last_seen && d.last_seen >= s.started_at ? 'online' : (d.created_at > s.started_at ? 'unknown' : 'missing');
   }
 
+  /** Ids of the devices that are missing (not seen in the newest scan of their subnet) - for the tile, without the list */
+  function missingIds() {
+    const scans = coverage();
+    return db.prepare('SELECT id, ip, created_at, last_seen FROM devices').all().filter((d) => presence(d, scans) === 'missing').map((d) => d.id);
+  }
+
   /** allowed: Set of location ids the user may see (null = all) */
   function list({ q = '', type = '', location = '', tag = '', allowed = null } = {}) {
     const rows = db.prepare('SELECT d.*, l.name location_name FROM devices d LEFT JOIN locations l ON l.id=d.location_id').all();
@@ -598,7 +604,7 @@ export function createInventory(db) {
     db.prepare('UPDATE devices SET auto_fields=? WHERE id=?').run(JSON.stringify({ ...parseAuto(d.auto_fields), hostname: null }), d.id);
     return get(d.id);
   };
-  return { likelyExisting, linkResults, duplicates, merge, applyResult, finishScan, create: createFromForm, update, remove, get, list, presenceOf, historyOf, adopt, ignore, unignore, outdatedResults, stats, history, suggestions, bulkUpdate, bulkRemove };
+  return { likelyExisting, linkResults, duplicates, merge, applyResult, finishScan, create: createFromForm, update, remove, get, list, presenceOf, missingIds, historyOf, adopt, ignore, unignore, outdatedResults, stats, history, suggestions, bulkUpdate, bulkRemove };
 }
 
 /** CSV export (semicolon, UTF-8 with BOM - opens correctly in Excel) */

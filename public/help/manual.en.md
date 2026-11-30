@@ -55,14 +55,19 @@ The MAC address is the identity of a device: if it gets a new IP, the next scan 
 
 Since version 0.60 everything starts from the **device**. The menu has only a few entries, and what belongs to a device is on its page:
 
-- **Inventory** - what you have. Tab *Devices*: all devices. Tab *Connections*: what WhatsOnMyNet reads through an interface - hypervisors and backup (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), network controllers (UniFi, Omada, MikroTik), management chips of servers (iDRAC, iLO …), cloud accounts and Microsoft 365.
+- **Add** - the button at the top of the menu offers everything that can be added: scan the network, device by hand, monitor a website or service, value, hypervisor and backup, network controller, management chip, cloud, computers report values, receive messages. One click leads to the right page and opens the dialog there - you do not need to know where it is.
+- **Inventory** - what you have. At the top, tiles show what there is - *Devices*, *Virtualisation and backup*, *Network controllers*, *Server hardware*, *Cloud and services* -, each with its number and, in red, how many of them have problems (a device: a monitor down or not seen in the latest scan, like the filter *With problems*; a connection: like the filter *Problems* of its list); one click shows the list. The four tiles after *Devices* are the *connections*: what WhatsOnMyNet reads through an interface - hypervisors and backup (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), network controllers (UniFi, Omada, MikroTik), management chips of servers (iDRAC, iLO …), cloud accounts and Microsoft 365.
 - **Device page** - everything about one device: tabs *State* (at a glance), *Monitoring* (all monitors and sensors of this device, with **Monitor** and **Add sensor**), *Connections* (the hypervisor with its nodes, VMs and storage, the management chip with fans and power supplies, the controller …), *Details*, *Network*, *History*. An access point or switch managed by a controller shows "Managed by …".
 - **Monitoring** - everything that is watched in **one** list, by device: what is down comes first. The filter *Reachability* shows ping, ports, websites and services, *Values* the sensors (temperatures, fill levels, VMs, disks …). Whatever belongs to no device in the inventory (a website outside, a group alarm) is under *Without device*. The views *By state* and *By group* are still there. Tabs *Maintenance windows* and *Status pages*.
 - **Messages**, **Reports**, **Scan network**, **Network map** and **Locations** stay as they were.
 
-**Where did things go?** *Monitoring* and *Sensors* are now the page *Monitoring* (filter *Values* = the former page *Sensors*). *Virtualization*, *Network controllers*, *Server hardware* and *Cloud* are now *Inventory → Connections* - and each connection also on the page of its device. Old links and bookmarks lead to the new place by themselves.
+![Add](img/addmenu-en.png)
 
-**Which connection belongs to which device?** On the update WhatsOnMyNet matches each connection to the device in the inventory by its address (IP or host name; for the management chip the server by MAC address or serial number). If none or more than one fits, it stays without a device and is still listed under *Inventory → Connections* - nothing is lost. With **Assign device** you choose the device yourself (or "No device"); WhatsOnMyNet then never changes your choice. Cloud accounts and Microsoft 365 are services without a device of their own. Whatever you connect on the page of a device belongs to that device right away.
+**Short guide:** After the update WhatsOnMyNet shows once, in a few steps, where things are now (Monitoring, Inventory, Add - for everyone who may add -, device page). With *Skip* or *Done* it does not come again for your account - not in another browser either. Under *Help* → **Short guide** you can see it again at any time. On a phone (narrow window, menu folded) it waits for a wide window.
+
+**Where did things go?** *Monitoring* and *Sensors* are now the page *Monitoring* (filter *Values* = the former page *Sensors*). *Virtualization*, *Network controllers*, *Server hardware* and *Cloud* are now tiles at the top of the *Inventory* (together the *connections*) - and each connection also on the page of its device. Old links and bookmarks lead to the new place by themselves.
+
+**Which connection belongs to which device?** On the update WhatsOnMyNet matches each connection to the device in the inventory by its address (IP or host name; for the management chip the server by MAC address or serial number). If none or more than one fits, it stays without a device and is still listed in the *Inventory* under its tile - nothing is lost. With **Assign device** you choose the device yourself (or "No device"); WhatsOnMyNet then never changes your choice. Cloud accounts and Microsoft 365 are services without a device of their own. Whatever you connect on the page of a device belongs to that device right away.
 
 ## Inventory
 
@@ -503,7 +508,7 @@ The *Network map* shows from MAC tables and LLDP which device hangs at which por
 
 ![Sensor with limit](img/sensor-en.png)
 
-Every value a device delivers can become a monitor of its own - with history, alarm and maintenance windows. All sensors are listed under *Monitoring* - the filter *Values* shows only them, by device. "Add sensor" is on the device page, at a connection (*Inventory → Connections* or the tab *Connections* of the device) and under *Monitoring*. It is always the same dialog: choose device or host, then value and condition. Values another sensor already watches are not offered again (also not through the hypervisor when the Linux script delivers the same value). Examples:
+Every value a device delivers can become a monitor of its own - with history, alarm and maintenance windows. All sensors are listed under *Monitoring* - the filter *Values* shows only them, by device. "Add sensor" is on the device page, at a connection (in the *Inventory* under its tile or the tab *Connections* of the device) and under *Monitoring*. It is always the same dialog: choose device or host, then value and condition. Values another sensor already watches are not offered again (also not through the hypervisor when the Linux script delivers the same value). Examples:
 
 - "toner cyan less than or equal 10 %"
 - "usage /volume1 greater than or equal 85 %"
@@ -534,7 +539,7 @@ The check runs over SMB 2/3: sign in, read the share (or the folder or file), as
 
 ![Proxmox](img/proxmox-en.png)
 
-WhatsOnMyNet reads Proxmox VE and the Proxmox Backup Server through their built-in interface (API). Nothing is installed on Proxmox. WhatsOnMyNet gets a user of its own there that may **only read**, and a key for it (API token). The dialog *Connect → Proxmox VE* (tab *Connections* of the node or *Inventory → Connections*) shows the same steps, with a button to copy.
+WhatsOnMyNet reads Proxmox VE and the Proxmox Backup Server through their built-in interface (API). Nothing is installed on Proxmox. WhatsOnMyNet gets a user of its own there that may **only read**, and a key for it (API token). The dialog *Connect → Proxmox VE* (tab *Connections* of the node or *Inventory → Virtualisation and backup*) shows the same steps, with a button to copy.
 
 **Cluster:** entering one node is enough. WhatsOnMyNet asks the cluster which nodes there are, at which address they are reachable and which certificate they have (again every 6 hours). If the entered node does not answer, the next node is asked - with the same token (it is valid in the whole cluster) and only after its certificate has been checked. The virtualisation page then shows "read through node pve2". The Proxmox Backup Server knows no cluster: each one is entered on its own.
 
@@ -587,7 +592,7 @@ On the Backup Server it works the same under *Configuration → Access Control*:
 
 ### Step 2: enter it in WhatsOnMyNet
 
-1. On the page of the Proxmox node in the inventory, tab *Connections* → **Connect** (or *Inventory → Connections* → **Connect**) → *Proxmox VE* or *Proxmox Backup Server*.
+1. On the page of the Proxmox node in the inventory, tab *Connections* → **Connect** (or **Add** → *Virtualisation and backup*) → *Proxmox VE* or *Proxmox Backup Server*.
 2. Give it a name.
 3. Enter the **address** the way you open Proxmox in the browser, e.g. `https://192.168.1.10:8006` (Backup Server: port `8007`).
 4. Click **Fetch certificate**. WhatsOnMyNet shows the fingerprint of the Proxmox certificate. Compare it - Proxmox VE: click the node → *System → Certificates* → row `pve-ssl.pem`; Backup Server: *Dashboard* → *Show Fingerprint*. If it matches, **Fingerprint matches - trust**.
@@ -611,13 +616,13 @@ Failed tasks (backup, verify, prune, package lists …) are shown with a plain n
 
 ### Many hosts at a glance
 
-From two connections on, *Inventory → Connections* shows the situation in numbers at the top: hosts with problems, nodes online, running VMs, full storage, backup problems. Below there is **one line per host** with the key values and what is wrong. Hosts with problems come first. A click on the line unfolds the details (the browser remembers that until the tab is closed).
+From two connections on, the list of a tile in the *Inventory* (say *Virtualisation and backup*) shows the situation in numbers at the top: hosts with problems, nodes online, running VMs, full storage, backup problems. Below there is **one line per host** with the key values and what is wrong. Hosts with problems come first. A click on the line unfolds the details (the browser remembers that until the tab is closed).
 
 The **search** finds hosts, nodes, VMs (name or ID), datastores and backup groups. The buttons filter by *Problems* or by kind (Proxmox VE, Backup Server …).
 
 ## More hypervisors: VMware, XCP-ng, Hyper-V, Nutanix, oVirt, KVM
 
-Under *Inventory → Connections → Connect* (or on the page of the host, tab *Connections*) further hypervisors are offered beside Proxmox. All appear the same way: hosts with CPU and RAM, storage, VMs - and sensors can be added from everything ("host online", "CPU esx01", "storage vsan", "VM dc01 running"). It only reads.
+Under **Add** → *Virtualisation and backup* (or on the page of the host, tab *Connections* → **Connect**) further hypervisors are offered beside Proxmox. All appear the same way: hosts with CPU and RAM, storage, VMs - and sensors can be added from everything ("host online", "CPU esx01", "storage vsan", "VM dc01 running"). It only reads.
 
 **Asked through their interface** - an account that may only read is enough; enter the address, **Fetch certificate**, compare the fingerprint, enter the account:
 
@@ -643,7 +648,7 @@ With the self-signed certificate of WhatsOnMyNet the script trusts exactly its k
 
 ## Network controllers: UniFi, Omada, MikroTik
 
-Under *Inventory → Connections → Connect* (group *Network controllers*) WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
+Under **Add** → *Network controllers* WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
 
 | System | Account | Address |
 |---|---|---|
@@ -664,7 +669,7 @@ The **scan** now also recognises these devices better by their model names: UniF
 Fans, power supplies, temperatures, RAID controllers and the drives behind them are usually unknown to the operating system. The management chip of the server knows them, even while the server is switched off. All current chips speak the standard **Redfish**: Dell iDRAC, HPE iLO, Lenovo XClarity Controller, Supermicro, Fujitsu iRMC, Cisco CIMC.
 
 1. Add an account of its own in the management chip that may **only read**: iDRAC role *Read Only*, iLO only the right *Login*, XClarity role *ReadOnly*, Supermicro role *User*.
-2. On the page of the server, tab *Connections* → **Connect** → *Server hardware* (or *Inventory → Connections*): the address of the chip (not of the server), **Fetch certificate** and confirm the fingerprint, user and password.
+2. On the page of the server, tab *Connections* → **Connect** → *Server hardware* (or **Add** → *Server hardware*): the address of the chip (not of the server), **Fetch certificate** and confirm the fingerprint, user and password.
 
 Shown are:
 - overall health and power state, consumption
@@ -678,7 +683,7 @@ Sensors (*Add sensor*): overall health, server switched on, every fan, temperatu
 
 ## Cloud: AWS, Azure, Google Cloud
 
-WhatsOnMyNet watches what runs in the cloud through the API of the provider - with an account that may **only read**, every 5 minutes. Nothing is installed or changed there. *Inventory → Connections* → **Connect** (group *Cloud and services*); the dialog shows the steps for each provider.
+WhatsOnMyNet watches what runs in the cloud through the API of the provider - with an account that may **only read**, every 5 minutes. Nothing is installed or changed there. **Add** → *Cloud and services*; the dialog shows the steps for each provider.
 
 ![Cloud](img/cloud-en.png)
 
@@ -706,7 +711,7 @@ If the account lacks a right, WhatsOnMyNet reads the rest and names exactly whic
 
 ## Veeam Backup & Replication
 
-From version 12 on WhatsOnMyNet reads through the REST API (port 9419) the **jobs** with last result, last and next run, and the **repositories** with their space - under *Inventory → Connections* → **Connect** → *Veeam Backup & Replication* (or on the page of the Veeam server, tab *Connections*).
+From version 12 on WhatsOnMyNet reads through the REST API (port 9419) the **jobs** with last result, last and next run, and the **repositories** with their space - under **Add** → *Virtualisation and backup* → *Veeam Backup & Replication* (or on the page of the Veeam server, tab *Connections*).
 
 1. In Veeam under *Users and roles* create an account of its own with the role **Veeam Backup Viewer** - it may only read.
 2. Enter the address with port (e.g. `https://vbr01.company.local:9419`), **Fetch certificate** and confirm the fingerprint, user and password.
@@ -720,14 +725,14 @@ What is more than a disk, WhatsOnMyNet shows the same way everywhere: **state** 
 - **Proxmox VE:** the ZFS pools of every node and - if there is one - the Ceph cluster, through the same connection and token (privilege `Sys.Audit`). Hosts added from now on get sensors for the state right away.
 - **Linux machines with the script:** ZFS pools (`zpool`, root not needed) and software RAID (`/proc/mdstat`: degraded, failed disk, resync).
 - **Windows machines with the script:** Storage Spaces - pools, their virtual disks and disks that are not healthy.
-- **TrueNAS** (25.04 or newer): *Inventory → Connections* → **Connect** → *TrueNAS*. Create a user of its own with the role **Read-Only Administrator**, create an **API key** for it, enter the address and confirm the certificate. WhatsOnMyNet reads the pools, the open **alerts** of TrueNAS and the **replications** - through the WebSocket API (the old REST API is gone from TrueNAS 26).
+- **TrueNAS** (25.04 or newer): **Add** → *Virtualisation and backup* → *TrueNAS*. Create a user of its own with the role **Read-Only Administrator**, create an **API key** for it, enter the address and confirm the certificate. WhatsOnMyNet reads the pools, the open **alerts** of TrueNAS and the **replications** - through the WebSocket API (the old REST API is gone from TrueNAS 26).
 - **Ceph without Proxmox:** *Add host* → *Ceph*, through the Ceph dashboard (mostly port 8443) with a dashboard user of the role **read-only**: health with the messages of Ceph, OSDs, usage, PGs.
 
 Sensors: *State …* (alarm as soon as a pool is not fine - also when the last scrub found errors), *Usage …* (ZFS from 80 %, as ZFS gets slow above it; Ceph from 75 %), *Days since the last scrub …* (from 35 days) and *Failed disks/OSDs …*. For TrueNAS also *Open/Critical alerts* and *Replication …* (alarm on an error).
 
 ## Microsoft 365
 
-Under *Inventory → Connections* → **Connect** → *Microsoft 365* WhatsOnMyNet reads through Microsoft Graph the **health of the services** (Exchange Online, Teams, SharePoint …), the **open incidents and advisories** and the **subscriptions** with assigned and free licences.
+Under **Add** → *Cloud and services* → *Microsoft 365* WhatsOnMyNet reads through Microsoft Graph the **health of the services** (Exchange Online, Teams, SharePoint …), the **open incidents and advisories** and the **subscriptions** with assigned and free licences.
 
 1. In the Entra admin center create an **app registration**; note application ID and directory ID.
 2. Under *API permissions* add the **application permissions** `ServiceHealth.Read.All` and `Organization.Read.All` and **grant admin consent** - both may only read.

@@ -6,6 +6,12 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- New: button "Add" at the top of the menu - it asks "What would you like to add?" and offers everything on one card: scan the network, device by hand, check, value, the four kinds of connections, let computers report and receive events. Each choice opens the right dialog in its place; only what one's own account may do is offered
+- Inventory: large tiles at the top for devices, virtualisation and backup, network controllers, server hardware and cloud and services - each with its number and, in red, how many of them have problems (like the filters "With problems" and "Problems" of the lists). One click shows its list
+- Short guide: after the update WhatsOnMyNet shows once, in four steps, where things are after the rebuild (Next, Back, Skip). Whoever has seen or skipped it does not get it again; under Help it can be shown again
+
+## 0.60.1 - 2026-11-29
+
 - Monitoring: the list fits the window again - long names and addresses wrap, in narrower windows the bar of the latest checks shows only the newest, below that the column "Certificate" steps back. Before, the right side was cut off behind a scroll bar
 - Monitoring: whoever had chosen "By group" keeps that view after the update to 0.60 too; without a choice of one's own the list starts by group as soon as there are groups, otherwise by device
 

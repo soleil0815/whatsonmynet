@@ -223,7 +223,7 @@ export function createApi(ctx) {
   });
   r.patch('/me', (req, res) => {
     // On a standby only the look of one's own account (name, mail … come from the master and would be overwritten)
-    const body = ctx.failover?.readOnly() ? Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => k === 'theme' || k === 'language')) : req.body;
+    const body = ctx.failover?.readOnly() ? Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => k === 'theme' || k === 'language' || k === 'guide')) : req.body;
     const u = users.update(req.user.id, body, { self: true });
     res.json(userOut(u));
   });
@@ -291,6 +291,18 @@ export function createApi(ctx) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-SHA256', f.sha);
     res.send(f.bytes);
+  });
+  // The tiles at the top of the inventory: how many devices (and how many with problems), and the kind and state of
+  // each connection (an administrator's page counts the problems of connections from their data, like their list) - for those who see the connections at all (editors without a limit to locations)
+  r.get('/inventory/overview', (req, res) => {
+    if (!userOut(req.user).serverPages) throw new HttpError(403, 'err.forbidden');
+    // "with problems" as the chip of the inventory list counts it: a monitor down or not seen in the newest scan -
+    // not while in a maintenance window
+    const mon = ctx.monitoring.deviceStatus();
+    const maint = ctx.monitoring.deviceMaintenance();
+    const bad = new Set([...Object.keys(mon).filter((id) => mon[id] === 'down'), ...inventory.missingIds().map(String)].filter((id) => !maint[id]));
+    res.json({ devices: db.prepare('SELECT COUNT(*) FROM devices').pluck().get(), devicesBad: bad.size,
+      connections: ctx.proxmox.list().map((x) => ({ kind: x.kind, last_at: x.last_at, last_ok: x.last_ok })) });
   });
   // Search over everything (Ctrl+K): only what this user may see
   r.get('/search', (req, res) => res.json(searchAll(db, str(req.query.q, 100), { user: req.user, scope: req.scope, shownStatus: ctx.monitoring.shownStatus })));
@@ -947,5 +959,5 @@ export function createApi(ctx) {
 
 export function publicUser(u) {
   return { id: u.id, username: u.username, display_name: u.display_name, email: u.email, role: u.role, language: u.language,
-    theme: u.theme, source: u.source || 'local', totp: !!u.totp_enabled, canEdit: can(u, 'editor'), isAdmin: can(u, 'admin') };
+    theme: u.theme, source: u.source || 'local', totp: !!u.totp_enabled, guide: u.guide || '', canEdit: can(u, 'editor'), isAdmin: can(u, 'admin') };
 }

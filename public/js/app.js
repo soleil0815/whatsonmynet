@@ -11,6 +11,7 @@ import { renderScan } from './views/scan.js';
 import { renderLocations } from './views/locations.js';
 import { renderTopology } from './views/topology.js';
 import { renderHelp } from './views/help.js';
+import { openAddMenu, maybeGuide } from './guide.js';
 import { renderSettings, renderConnections, renderReports } from './views/settings.js';
 import { renderEvents } from './views/events.js';
 import { renderEventRules } from './views/eventrules.js';
@@ -86,6 +87,8 @@ function sidebar(active) {
     // search over everything: devices, monitors, pages, settings, manual (also Ctrl+K / ⌘K and "/")
     h('button', { type: 'button', class: 'side-search', onclick: () => openSearch(state.user, navigate), 'aria-keyshortcuts': 'Control+K Meta+K /' },
       h('span', { html: icon('search') }), h('span', { class: 'grow' }, t('gs.button')), h('kbd', {}, shortcutLabel())),
+    // everything that can be added, in one place (device, website, sensor, hypervisor, cloud …) - for those who may
+    u.canEdit ? h('button', { type: 'button', class: 'side-add', onclick: () => { setMenu(false); openAddMenu(); } }, h('span', { html: icon('plus') }), t('add.button')) : null,
     // Grouped: what you look at (network) and what watches for you (monitoring); settings and help at the bottom
     h('nav', { class: 'nav', 'aria-label': t('nav.menu') },
       link('/', 'dashboard', 'dashboard'),
@@ -198,6 +201,8 @@ export async function render() {
     mount(main, h('div', { class: 'empty' }, h('p', {}, t(e instanceof ApiError ? 'err.pageLoad' : 'err.pageBroken')),
       h('button', { class: 'btn', type: 'button', onclick: () => render() }, t('retry'))));
   }
+  // after a change of the layout: once a short guide to where things are now
+  maybeGuide();
 }
 
 /** Updates the "new devices" badge in the sidebar without redrawing the page */

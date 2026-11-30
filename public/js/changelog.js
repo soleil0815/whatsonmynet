@@ -3,6 +3,15 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Neu: Knopf „Hinzufügen“ oben im Menü - er fragt „Was möchtest du hinzufügen?“ und bietet alles auf einer Karte an: Netzwerk scannen, Gerät von Hand, Prüfung, Messwert, die vier Arten von Anbindungen, Rechner melden lassen und Meldungen empfangen. Jede Wahl öffnet den passenden Dialog an seiner Stelle; angeboten wird nur, was das eigene Konto darf',
+    'Inventar: oben große Kacheln für Geräte, Virtualisierung und Sicherung, Netzwerk-Controller, Server-Hardware sowie Cloud und Dienste - jede mit ihrer Anzahl und rot, wie viele davon Probleme haben (wie die Filter „Mit Problemen“ und „Probleme“ der Listen). Ein Klick zeigt die Liste dazu',
+    'Kurze Einführung: Nach dem Update zeigt WhatsOnMyNet einmal in vier Schritten, wo nach dem Umbau was steht (Weiter, Zurück, Überspringen). Wer sie gesehen oder übersprungen hat, bekommt sie nicht wieder; unter Hilfe lässt sie sich erneut zeigen',
+  ], en: [
+    'New: button "Add" at the top of the menu - it asks "What would you like to add?" and offers everything on one card: scan the network, device by hand, check, value, the four kinds of connections, let computers report and receive events. Each choice opens the right dialog in its place; only what one\'s own account may do is offered',
+    'Inventory: large tiles at the top for devices, virtualisation and backup, network controllers, server hardware and cloud and services - each with its number and, in red, how many of them have problems (like the filters "With problems" and "Problems" of the lists). One click shows its list',
+    'Short guide: after the update WhatsOnMyNet shows once, in four steps, where things are after the rebuild (Next, Back, Skip). Whoever has seen or skipped it does not get it again; under Help it can be shown again',
+  ] },
+  { version: '0.60.1', date: '2026-11-29', de: [
     'Überwachung: Die Liste passt wieder ins Fenster - lange Namen und Adressen brechen um, die Leiste der letzten Prüfungen zeigt in schmaleren Fenstern nur die neuesten, darunter tritt die Spalte „Zertifikat“ zurück. Vorher wurde rechts abgeschnitten und es gab einen Rollbalken',
     'Überwachung: Wer „Nach Gruppe“ gewählt hatte, behält die Ansicht auch nach dem Update auf 0.60; ohne eigene Wahl startet die Liste nach Gruppe, sobald es Gruppen gibt, sonst nach Gerät',
   ], en: [

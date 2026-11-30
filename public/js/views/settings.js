@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { state, navigate, fail } from '../app.js';
 import { pageHead, field, input, select, formData, btn, channelPicker, onOffSwitch } from './common.js';
 import { inventoryTabs } from './inventory.js';
+import { CONN_GROUPS, takeAdd } from '../guide.js';
 import { openMonitorForm } from './monitoring.js';
 import { pluginsSettings } from './plugins.js';
 import { scriptDialog, hostScriptsSettings, helpLink, poolsBlock, scriptGlance, scriptDetails, glanceProblems } from './hostscripts.js';
@@ -49,8 +50,15 @@ export async function renderSettings(main, section = 'general') {
 export async function renderConnections(main) {
   if (!state.user.serverPages) { navigate('/inventory', { replace: true }); return; }
   const body = h('div', { class: 'stack' });
-  mount(main, h('div', { class: 'page' }, pageHead(t('inv.title'), t('conn.lead')), inventoryTabs('connections'), body));
-  await proxmox(body, null, () => renderConnections(main), 'all', { noHead: true });
+  const group = new URLSearchParams(location.search).get('group');
+  const g = CONN_GROUPS[group] ? group : null;
+  const addGroup = takeAdd();
+  // the same head as the list of devices (title, the button on the right): the tiles do not move when switching
+  const slot = h('div', { class: 'actions' });
+  const head = pageHead(t('inv.title'), null);
+  head.append(slot);
+  mount(main, h('div', { class: 'page' }, head, inventoryTabs(g || 'connections'), body));
+  await proxmox(body, null, () => renderConnections(main), 'all', { headSlot: slot, group: g, addGroup });
   lockForEditing(body);
 }
 
@@ -686,11 +694,11 @@ function confirmServerCert(r, kind) {
 }
 
 // Hypervisors beside Proxmox: asked through their API (account with read rights) or sending on their own (script)
-const VIRT = ['pve', 'pbs', 'veeam', 'truenas', 'ceph', 'vmware', 'xcpng', 'hyperv', 'nutanix', 'ovirt', 'libvirt'];
+const VIRT = CONN_GROUPS.virt;
 const PUSH = ['hyperv', 'libvirt'];
-const NET = ['unifi', 'omada', 'mikrotik'];
-const HW = ['redfish'];
-const CLOUD = ['aws', 'azure', 'gcp', 'm365'];
+const NET = CONN_GROUPS.net;
+const HW = CONN_GROUPS.hw;
+const CLOUD = CONN_GROUPS.cloud;
 // everything that is connected, in the order of the list "Inventory → Connections"
 const ALL = [...VIRT, ...NET, ...HW, ...CLOUD];
 // connected from the page of a device: the new connection belongs to it (sent with the first save)
@@ -965,7 +973,8 @@ async function showScript(x, reload) {
 }
 
 async function proxmox(body, _s, reload, scope = 'virt', opts = {}) {
-  const kinds = scope === 'all' ? ALL : scope === 'net' ? NET : scope === 'hw' ? HW : scope === 'cloud' ? CLOUD : VIRT;
+  // the list of connections can show one group of them (a tile at the top of the inventory)
+  const kinds = scope === 'all' ? (opts.group ? CONN_GROUPS[opts.group] : ALL) : scope === 'net' ? NET : scope === 'hw' ? HW : scope === 'cloud' ? CLOUD : VIRT;
   // on the page of a device: only its own connections
   const onDevice = opts.deviceId || null;
   const list = (await get('/proxmox')).filter((x) => kinds.includes(x.kind) && (!onDevice || x.device_id === onDevice));
@@ -1023,7 +1032,9 @@ async function proxmox(body, _s, reload, scope = 'virt', opts = {}) {
       h('button', { class: 'btn btn-primary', type: 'submit' }, t('pxs.save'))] });
   };
   const admin = state.user.isAdmin;
-  const add = () => { linkTo = onDevice; pickVirt((kind) => (kind === 'pve' || kind === 'pbs' ? edit(null, kind) : CLOUD.includes(kind) ? editCloud(null, kind, reload) : editVirt(null, kind, reload)), kinds); };
+  const add = (only = null) => { linkTo = onDevice; pickVirt((kind) => (kind === 'pve' || kind === 'pbs' ? edit(null, kind) : CLOUD.includes(kind) ? editCloud(null, kind, reload) : editVirt(null, kind, reload)), only || kinds); };
+  // from "Add → Hypervisor / Controller / Management chip / Cloud": the choice of that group opens right away
+  if (opts.addGroup && admin && CONN_GROUPS[opts.addGroup]) setTimeout(() => add(CONN_GROUPS[opts.addGroup]), 0);
   const p = { net: 'net', hw: 'hw', cloud: 'cloud', all: 'conn' }[scope] || 'virt';
   const actions = (x) => (!admin ? null : h('div', { class: 'actions' },
     PUSH.includes(x.kind) ? null : btn(t('prn.refresh'), { class: 'btn btn-sm', onclick: async (e) => { e.currentTarget.disabled = true; try { await post(`/proxmox/${x.id}/poll`, {}); reload(); } catch (ex) { fail(ex); } } }, 'refresh'),
@@ -1034,10 +1045,11 @@ async function proxmox(body, _s, reload, scope = 'virt', opts = {}) {
       if (!await confirmDialog(t('delete'), t('px.deleteConfirm', { name: x.name }), t('delete'), t('cancel'), { danger: true })) return;
       try { await del(`/proxmox/${x.id}`); toast(t('deleted')); reload(); } catch (ex) { fail(ex); }
     } })));
-  const addBtn = admin ? btn(t(onDevice ? 'conn.addHere' : `${p}.add`), { class: onDevice ? 'btn btn-sm' : 'btn btn-primary', onclick: add }, 'plus') : null;
+  // (in the list of one tile, kinds are the kinds of that tile: only those to choose from)
+  const addBtn = admin ? btn(t(onDevice ? 'conn.addHere' : `${p}.add`), { class: onDevice ? 'btn btn-sm' : 'btn btn-primary', onclick: () => add() }, 'plus') : null;
   // on a device: a section of its page (no page title); in the inventory: the page "Connections"
   const head = onDevice ? h('div', { class: 'panel-head', style: { padding: 0 } }, h('h2', { class: 'section-title', style: { margin: 0 } }, t('conn.onDevice')), addBtn)
-    : opts.noHead ? (addBtn ? h('div', { class: 'actions', style: { justifyContent: 'flex-end' } }, addBtn) : null) : pageHead(t(`${p}.title`), t(`${p}.lead`), addBtn);
+    : opts.headSlot ? (addBtn && opts.headSlot.append(addBtn), null) : pageHead(t(`${p}.title`), t(`${p}.lead`), addBtn);
   if (!list.length) {
     mount(body, head, h('section', { class: 'panel panel-pad' }, h('p', { class: 'muted', style: { margin: 0 } }, onDevice ? t(admin ? 'conn.noneHere' : 'conn.noneHereViewer') : admin ? t(p === 'virt' ? 'px.none' : `${p}.none`) : t('px.noHosts'))));
     return;
@@ -1060,7 +1072,7 @@ async function proxmox(body, _s, reload, scope = 'virt', opts = {}) {
   q.value = fromSearch;
   const qBox = h('label', { class: 'search' }, h('span', { class: 'ico', html: icon('search') }), q);
   const kindsHere = [...new Set(list.map((x) => x.kind))];
-  const problems = rows.filter((r) => r.s.state === 'bad' || r.s.state === 'warn').length;
+  const problems = rows.filter((r) => ['bad', 'warn'].includes(r.s.state)).length;
   const chip = (key, label, n) => h('button', { type: 'button', class: `fchip${filter === key ? ' on' : ''}`, 'aria-pressed': String(filter === key), onclick: () => { filter = key; draw(); } }, label, h('span', { class: 'chip-n' }, n));
   const chips = h('div', { class: 'inv-chips', role: 'group' });
   const listBox = h('div', { class: 'host-list' });
@@ -1116,6 +1128,9 @@ function whereOf(x) {
   const o = x.options || {};
   return [x.data?.account, x.kind === 'aws' ? (o.regions || []).join(', ') : x.kind === 'gcp' && o.project !== x.data?.account ? o.project : ''].filter(Boolean).join(' · ');
 }
+
+/** Has a connection a problem - the same as the chip "Problems" of the list (also for the tiles of the inventory) */
+export const connProblem = (x) => ['bad', 'warn'].includes(hostSummary(x).state);
 
 /** One line per host: state (bad / warn / ok / wait), the key figures and what is wrong - also the text to search in */
 function hostSummary(x) {

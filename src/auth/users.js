@@ -18,7 +18,7 @@ export function checkPassword(pw, username = '') {
   return p;
 }
 
-const PUBLIC = 'id, username, display_name, email, role, language, theme, active, created_at, last_login, source, totp_enabled';
+const PUBLIC = 'id, username, display_name, email, role, language, theme, active, created_at, last_login, source, totp_enabled, guide';
 
 export function createUsers(db) {
   const byName = db.prepare('SELECT * FROM users WHERE username=?');
@@ -54,6 +54,8 @@ export function createUsers(db) {
     if (!partial || 'role' in input) out.role = oneOf(input.role, ROLES, partial ? undefined : 'viewer');
     if (!partial || 'language' in input) out.language = oneOf(input.language, LANGS, 'de');
     if ('theme' in input) out.theme = oneOf(input.theme, THEMES, 'system');
+    // the guide someone has seen: a version number, nothing else
+    if ('guide' in input) out.guide = /^\d{1,3}(\.\d{1,3}){0,2}$/.test(String(input.guide)) ? String(input.guide) : '';
     if ('active' in input) out.active = input.active ? 1 : 0;
     for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
     return out;
@@ -154,7 +156,7 @@ export function createUsers(db) {
       const cur = db.prepare('SELECT * FROM users WHERE id=?').get(id);
       if (!cur) throw new HttpError(404, 'err.notFound');
       // On the own account only personal settings can be changed (never role or active)
-      let allowed = self ? ['display_name', 'email', 'language', 'theme'] : ['display_name', 'email', 'language', 'theme', 'role', 'active'];
+      let allowed = self ? ['display_name', 'email', 'language', 'theme', 'guide'] : ['display_name', 'email', 'language', 'theme', 'role', 'active'];
       // Directory accounts: name, e-mail and role come from AD at every sign-in
       if (cur.source === 'ldap') allowed = allowed.filter((k) => !['display_name', 'email', 'role'].includes(k));
       const subset = Object.fromEntries(Object.entries(input || {}).filter(([k]) => allowed.includes(k)));
