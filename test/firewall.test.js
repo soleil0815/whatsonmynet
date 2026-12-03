@@ -150,8 +150,10 @@ test('pfSense: REST API v2 - lines with their substate, tunnels; the preshared k
   const d = h.data;
   assert.deepEqual([d.version, d.updates], ['2.8.1-RELEASE', null]);
   assert.deepEqual(d.gateways.map((g) => [g.name, g.state, g.delay, g.loss, g.address]), [['WAN_DHCP', 'online', 11.2, 0, '203.0.113.1'], ['WAN2_PPPOE', 'delay', 220.5, 4, '198.51.100.1']]);
-  assert.deepEqual(d.tunnels.map((x) => [x.type, x.name, x.up, x.text]), [
-    ['ipsec', 'con1 (192.0.2.10)', true, 'connected'], ['wireguard', 'Außenstelle', true, 'last handshake 30 s ago'],
+  // (the handshake 30 s before the answer - a second may pass until it is read: 30 or 31)
+  assert.match(d.tunnels[1].text, /^last handshake 3[01] s ago$/);
+  assert.deepEqual(d.tunnels.map((x) => [x.type, x.name, x.up, x.type === 'wireguard' ? '' : x.text]), [
+    ['ipsec', 'con1 (192.0.2.10)', true, 'connected'], ['wireguard', 'Außenstelle', true, ''],
     ['openvpn', 'Einwahl', true, 'running · 1 connected'], ['openvpn', 'Zentrale', false, 'reconnecting']]);
   const stored = db.prepare('SELECT data FROM proxmox_hosts WHERE id=?').pluck().get(h.id);
   assert.ok(!stored.includes('GEHEIMER-PSK'), 'the preshared key of the peer never stored');

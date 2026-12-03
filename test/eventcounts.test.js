@@ -185,3 +185,38 @@ test('a file from before the update gets its counts in the background', () => {
   assert.equal(ev.histogram({ from: h.from, to: h.to }).total, 1440, 'and after');
   db.close();
 });
+
+// Reported with a diagnostic package: messages older than the days kept leave every few minutes, and while the free pages
+// went back to the disk, every round found a few new ones - a log line every second for two minutes, 144 a day besides
+test('removed messages: one line an hour in the log, not one per round', async () => {
+  const { setLogSink } = await import('../src/lib/log.js');
+  const lines = [];
+  setLogSink((e) => { if (/old message\(s\) removed/.test(e.message)) lines.push(e.message); });
+  // (lines written before - by the tests above - come along when the sink is set: not these)
+  lines.length = 0;
+  try {
+    const db = openDatabase(path.join(dirOf('cnt-log'), 'whatsonmynet.sqlite'));
+    const settings = createSettings(db);
+    const ev = createEvents({ db, settings, pruneBudgetMs: Infinity });
+    const ins = insert(db);
+    settings.set('events.keepDays', 1);
+    const old = () => new Date(Date.now() - 2 * 86400000).toISOString();
+    // the first cleanup is told (nothing told before)
+    for (let i = 0; i < 30; i++) ins.run(old(), 'syslog', '10.0.10.9', 6, 'PC-0009', null);
+    assert.equal(ev.prune(), 30);
+    assert.equal(lines.length, 1, JSON.stringify(lines));
+    assert.match(lines[0], /^Messages: 30 old message\(s\) removed since \d{4}-\d\d-\d\dT/);
+    // forty rounds, each with a couple of messages just grown old: no further line within the hour
+    for (let r = 0; r < 40; r++) { ins.run(old(), 'syslog', '10.0.10.9', 6, 'PC-0009', null); ins.run(old(), 'syslog', '10.0.10.9', 6, 'PC-0009', null); ev.prune(); }
+    assert.equal(lines.length, 1, 'one line, not forty');
+    // a large cleanup is told at once
+    db.transaction(() => { for (let i = 0; i < 100000; i++) ins.run(old(), 'syslog', '10.0.10.9', 6, 'PC-0009', null); })();
+    ev.prune();
+    // (told when the series is over: the free pages go back to the disk in the rounds that follow by themselves)
+    for (let i = 0; i < 200 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(lines.length, 2);
+    assert.match(lines[1], /^Messages: 100080 old message\(s\) removed since /, 'with what came together since the last line');
+    ev.stop();
+    db.close();
+  } finally { setLogSink(null); }
+});

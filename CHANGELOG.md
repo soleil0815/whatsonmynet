@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Protokoll: Das Entfernen alter Meldungen steht höchstens einmal pro Stunde im Protokoll, mit der Zahl seit dem letzten Eintrag - bisher alle 10 Minuten, und während der Speicherplatz an die Festplatte zurückging sogar jede Sekunde. Ein großes Aufräumen (kürzere Aufbewahrung, kleinere Grenze) steht weiter sofort drin
+
+## 0.62.0 - 2026-12-03
+
 - Neue Prüfung „Telefonanlage (SIP)“: fragt Anlage, Trunk oder Telefon mit SIP OPTIONS über UDP, TCP oder TLS - ohne Anmeldung, es klingelt nichts. Zeigt, dass der SIP-Dienst wirklich antwortet, nicht nur dass Port 5060 offen ist; über UDP wird bei Verlust wiederholt, mit TLS auch das Zertifikat überwacht
 - Neue Prüfung „Bildgebung (DICOM)“: Verbindung und C-ECHO („DICOM-Ping“) zu PACS, Röntgen- und Ultraschallgeräten, mit AE-Titel des Geräts und eigenem AE-Titel. Lehnt das Gerät ab, steht der Grund in der Meldung (z. B. eigener AE-Titel dort unbekannt); es werden keine Bilder oder Patientendaten abgefragt
 - Neu: Firewalls OPNsense und pfSense anbinden (Hinzufügen → Netzwerk und Firewall). Gelesen wird nur mit GET: Internetleitungen mit Zustand, Latenz und Verlust, VPN-Tunnel (IPsec, WireGuard, OpenVPN) und bei OPNsense anstehende Firmware-Updates - je als Sensor mit Alarm. pfSense braucht das Paket pfSense-pkg-RESTAPI v2; Pre-Shared Keys werden nie gelesen oder gespeichert
