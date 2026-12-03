@@ -1,11 +1,16 @@
 // Veeam Backup & Replication 12 or newer, through its REST API (port 9419) with an account of the role
 // "Veeam Backup Viewer" - read only. Jobs with their last result and next run, repositories with their space.
-//   { kind: 'veeam', name, version, jobs: [{ id, name, type, status, result, lastRun, nextRun, objects, repo }],
+//   { kind: 'veeam', name, version, apiVersion, platform, jobs: [{ id, name, type, status, result, lastRun, nextRun, objects, repo }],
 //     repos: [{ id, name, type, host, total, used, free, pct, online }] }
 // The certificate of the server is checked like with the hypervisors (fetched and confirmed, or a public CA).
 import { tlsRequest } from './proxmox.js';
 
-const API_VERSION = '1.1-rev0';  // VBR 12.0; newer servers keep answering it
+// The newest revision first (VBR 13 - 1.1 is deprecated there), then the one every VBR 12 answers. The revision that
+// worked is kept with the data and asked first next time. The fields read here are the same in both (checked against
+// the changelogs 1.2-rev0 to 1.3-rev0: only isOnline (1.2) and isOutOfDate (1.3) were added to the repository states).
+export const API_VERSIONS = ['1.3-rev0', '1.1-rev0'];
+/** The server does not know this revision: "Unsupported RESTAPI version. The following versions are supported: …" */
+const versionRefused = (status, j) => /unsupported\s+rest\s*api\s+version/i.test(j?.message || '') || ([400, 501].includes(status) && j?.errorCode === 'NotImplemented' && /version/i.test(j?.message || ''));
 const clip = (s, n = 120) => String(s ?? '').replace(/[\x00-\x1f]/g, ' ').trim().slice(0, n);
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -13,11 +18,23 @@ const GB = 1024 ** 3;
 const iso = (s) => { const t = Date.parse(s); return Number.isFinite(t) && t > 0 ? new Date(t).toISOString() : null; };
 
 export async function readVeeam(host) {
-  const base = { 'x-api-version': API_VERSION, Accept: 'application/json' };
   const body = new URLSearchParams({ grant_type: 'password', username: host.token_id, password: host.secretPlain }).toString();
-  const tok = await tlsRequest(host, 'POST', '/api/oauth2/token', { body, headers: { ...base, 'Content-Type': 'application/x-www-form-urlencoded' } });
-  if (tok.status === 404) throw new Error('no Veeam REST API at this address - port 9419, Veeam Backup & Replication 12 or newer?');
-  const t = parse(tok.text);
+  // An older revision that worked is asked first - but the newest is tried again once a day (the server may have been
+  // updated to VBR 13 since, where the older one is deprecated)
+  const prev = parse(typeof host.data === 'string' ? host.data : '{}') || {};
+  const recent = Date.now() - (Date.parse(prev.apiTried || '') || 0) < 24 * 3600 * 1000;
+  const order = [...new Set([...(prev.apiVersion && recent ? [prev.apiVersion] : []), ...API_VERSIONS])].filter((v) => API_VERSIONS.includes(v));
+  let base; let tok; let t; let apiVersion; let refused = null; let apiTried = recent ? prev.apiTried : null;
+  for (const v of order) {
+    base = { 'x-api-version': v, Accept: 'application/json' };
+    tok = await tlsRequest(host, 'POST', '/api/oauth2/token', { body, headers: { ...base, 'Content-Type': 'application/x-www-form-urlencoded' } });
+    if (tok.status === 404) throw new Error('no Veeam REST API at this address - port 9419, Veeam Backup & Replication 12 or newer?');
+    t = parse(tok.text);
+    if (versionRefused(tok.status, t)) { refused = t; if (v === API_VERSIONS[0]) apiTried = new Date().toISOString(); continue; }
+    apiVersion = v;
+    break;
+  }
+  if (!apiVersion) throw new Error(`API version refused: ${clip(refused?.message, 160)}`);
   if (tok.status === 400 || tok.status === 401) throw new Error(/version/i.test(t?.message || '') ? `API version refused: ${clip(t.message, 160)}` : 'sign-in refused - user or password wrong');
   if (tok.status !== 200 || !t?.access_token) throw new Error(`sign-in failed (HTTP ${tok.status})`);
   const auth = { ...base, Authorization: `Bearer ${t.access_token}` };
@@ -47,6 +64,8 @@ export async function readVeeam(host) {
       kind: 'veeam',
       name: clip(info.name, 120),
       version: clip(info.buildVersion, 40),
+      // the revision of the REST API that answered; Windows or Linux (the appliance of VBR 13 - only told by 1.3)
+      apiVersion, apiTried: apiVersion === API_VERSIONS[0] ? null : apiTried, platform: clip(info.platform, 20),
       jobs: jobs.map((j) => ({ id: clip(j.id, 64), name: clip(j.name), type: clip(j.type, 40), status: clip(j.status, 20).toLowerCase(), result: clip(j.lastResult || 'None', 20),
         lastRun: iso(j.lastRun), nextRun: iso(j.nextRun), objects: num(j.objectsCount), repo: clip(j.repositoryName, 80) }))
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),

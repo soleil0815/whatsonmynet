@@ -10,6 +10,7 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 - New check "Imaging (DICOM)": association and C-ECHO ("DICOM ping") to PACS, X-ray and ultrasound devices, with the AE title of the device and an own AE title. If the device refuses, the message says why (e.g. own AE title not known there); no images or patient data are asked for
 - New: connect OPNsense and pfSense firewalls (Add → Network and firewall). Read with GET only: internet lines with state, latency and loss, VPN tunnels (IPsec, WireGuard, OpenVPN) and, on OPNsense, pending firmware updates - each as a sensor with alarm. pfSense needs the package pfSense-pkg-RESTAPI v2; pre-shared keys are never read or stored
 - Inventory: the tile "Network controllers" is now called "Network and firewall"
+- Veeam Backup & Replication 13: WhatsOnMyNet now asks the REST API in its current revision 1.3 (the 1.1 used so far is deprecated in Veeam 13); Veeam 12 is still read in revision 1.1 - WhatsOnMyNet notices this by itself and tries the new revision once a day after an update of Veeam. The page of the Veeam server shows the revision and, with Veeam 13, whether Windows or Linux
 
 ## 0.61.1 - 2026-12-03
 

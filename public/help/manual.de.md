@@ -731,7 +731,7 @@ Fehlt dem Konto ein Recht, liest WhatsOnMyNet den Rest und sagt genau, welches R
 
 ## Veeam Backup & Replication
 
-Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter **Hinzufügen** → *Virtualisierung und Sicherung* → *Veeam Backup & Replication* (oder auf der Seite des Veeam-Servers, Reiter *Anbindungen*).
+Ab Version 12 liest WhatsOnMyNet über die REST-API (Port 9419) - bei Veeam 13 in deren aktueller Fassung 1.3, bei Veeam 12 in Fassung 1.1, ganz von selbst - die **Jobs** mit letztem Ergebnis, letztem und nächstem Lauf sowie die **Repositories** mit ihrem Platz - unter **Hinzufügen** → *Virtualisierung und Sicherung* → *Veeam Backup & Replication* (oder auf der Seite des Veeam-Servers, Reiter *Anbindungen*).
 
 1. In Veeam unter *Benutzer und Rollen* ein eigenes Konto mit der Rolle **Veeam Backup Viewer** anlegen - es darf nur lesen.
 2. Adresse mit Port eintragen (z. B. `https://vbr01.firma.local:9419`), **Zertifikat abrufen** und den Fingerabdruck bestätigen, Benutzer und Passwort.
