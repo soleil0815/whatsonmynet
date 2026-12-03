@@ -68,8 +68,10 @@ differently – and whether the code below is affected. Old and new versions mus
 ## 6. Checks and services (`src/monitor/*`)
 
 Docker Engine API (min/max version, socket proxy), MySQL/MariaDB, PostgreSQL, Redis/Valkey, SMB (smbclient), mail
-(SMTP/IMAP/POP3 with STARTTLS/TLS), DNS, LDAP/AD, NTP, Microsoft SQL Server (TDS prelogin) – `src/monitor/protocols.js`,
-`services.js`, `docker.js`, `smb.js`. Watch: protocol/TLS defaults (e.g. TLS 1.0/1.1 removal), Docker API version window.
+(SMTP/IMAP/POP3 with STARTTLS/TLS), DNS, LDAP/AD, NTP, Microsoft SQL Server (TDS prelogin), SIP OPTIONS (RFC 3261, UDP/TCP/TLS),
+DICOM C-ECHO (PS3.7/PS3.8, Verification SOP class, implicit VR little endian) – `src/monitor/protocols.js`,
+`services.js`, `docker.js`, `smb.js`. Watch: protocol/TLS defaults (e.g. TLS 1.0/1.1 removal), Docker API version window,
+phone systems that stop answering OPTIONS without an account, DICOM devices that require TLS (not checked yet).
 
 ## 7. Notifications, sign-in, export
 

@@ -15,7 +15,7 @@ import { onIpMovedPaused } from '../devicechange.js';
 import { findSame } from './dedupe.js';
 import { explain } from './explain.js';
 import { isIP } from 'node:net';
-import { DNS_TYPES, MAIL_PORTS } from './protocols.js';
+import { DNS_TYPES, MAIL_PORTS, SIP_PORTS, AE_TITLE } from './protocols.js';
 import { snmpCredentials } from '../snmpcreds.js';
 
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
@@ -43,7 +43,7 @@ export function certStep(days, thresholds) {
   return fit.length ? Math.min(...fit) : null;
 }
 
-export const MONITOR_TYPES = ['http', 'tcp', 'ping', 'docker', 'mysql', 'postgres', 'redis', 'sensor', 'snmp', 'proxmox', 'smb', 'event', 'dns', 'mail', 'ldap', 'ntp', 'mssql', 'group'];
+export const MONITOR_TYPES = ['http', 'tcp', 'ping', 'docker', 'mysql', 'postgres', 'redis', 'sensor', 'snmp', 'proxmox', 'smb', 'event', 'dns', 'mail', 'ldap', 'ntp', 'mssql', 'sip', 'dicom', 'group'];
 export const PROXMOX_METRICS = ['nodeOnline', 'nodeCpu', 'nodeMem', 'nodeTemp', 'storage', 'guestRunning', 'backupAge', 'backupFailed', 'datastore', 'groupAge', 'tasksFailed', 'netOnline', 'netClients', 'netCpu', 'netMem', 'clientsTotal', 'netUpdates',
   'rfHealth', 'rfPower', 'rfFan', 'rfTemp', 'rfPsu', 'rfDrive', 'rfDriveLife', 'rfVolume', 'rfWatts',
   'cloudCheck', 'cloudCpu', 'dbState', 'dbCpu', 'dbStorage', 'lbUnhealthy', 'cloudAlarms', 'cloudResources', 'costMonth',
@@ -322,7 +322,7 @@ export function createMonitoring({ db, channels, maintenance, settings = null, n
       v.port = null;
       // the first matching message is the alarm - there is nothing to try again
       if (!old) v.fail_threshold = 1;
-    } else if (['dns', 'mail', 'ldap', 'ntp', 'mssql'].includes(type)) {
+    } else if (['dns', 'mail', 'ldap', 'ntp', 'mssql', 'sip', 'dicom'].includes(type)) {
       // Protocol checks (protocols.js): the host, its port (default per protocol) and what to ask
       if (!(isIPv4(target) || HOST.test(target))) throw new HttpError(400, 'err.host', undefined, 'target');
       v.target = target.toLowerCase();
@@ -352,6 +352,19 @@ export function createMonitoring({ db, channels, maintenance, settings = null, n
         if (!Number.isInteger(max) || max < 1 || max > 600000) throw new HttpError(400, 'err.ntpOffset', undefined, 'maxOffsetMs');
         v.options = JSON.stringify({ maxOffsetMs: max });
         v.port = rawPort || 123;
+      } else if (type === 'sip') {
+        const transport = pick('transport', ['udp', 'tcp', 'tls'], 'udp');
+        v.options = JSON.stringify({ transport });
+        v.port = rawPort || SIP_PORTS[transport];
+      } else if (type === 'dicom') {
+        // AE titles: up to 16 characters, no backslash, no control characters; spaces at the ends do not count
+        const title = (k, def) => {
+          const x = String(o[k] ?? prev[k] ?? def).trim();
+          if (!AE_TITLE.test(x)) throw new HttpError(400, 'err.aeTitle', undefined, k);
+          return x;
+        };
+        v.options = JSON.stringify({ calledAe: title('calledAe', 'ANY-SCP'), callingAe: title('callingAe', 'WHATSONMYNET') });
+        v.port = rawPort || 104;
       } else {
         const instance = line(o.instance ?? prev.instance ?? '', 16);
         if (instance && !/^[A-Za-z0-9_$-]{1,16}$/.test(instance)) throw new HttpError(400, 'err.sqlInstance', undefined, 'instance');

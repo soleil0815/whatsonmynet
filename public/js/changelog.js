@@ -3,6 +3,13 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Neue Prüfung „Telefonanlage (SIP)“: fragt Anlage, Trunk oder Telefon mit SIP OPTIONS über UDP, TCP oder TLS - ohne Anmeldung, es klingelt nichts. Zeigt, dass der SIP-Dienst wirklich antwortet, nicht nur dass Port 5060 offen ist; über UDP wird bei Verlust wiederholt, mit TLS auch das Zertifikat überwacht',
+    'Neue Prüfung „Bildgebung (DICOM)“: Verbindung und C-ECHO („DICOM-Ping“) zu PACS, Röntgen- und Ultraschallgeräten, mit AE-Titel des Geräts und eigenem AE-Titel. Lehnt das Gerät ab, steht der Grund in der Meldung (z. B. eigener AE-Titel dort unbekannt); es werden keine Bilder oder Patientendaten abgefragt',
+  ], en: [
+    'New check "Phone system (SIP)": asks the phone system, trunk or phone with SIP OPTIONS over UDP, TCP or TLS - without signing in, nothing rings. Shows that the SIP service really answers, not only that port 5060 is open; over UDP lost requests are repeated, with TLS the certificate is watched too',
+    'New check "Imaging (DICOM)": association and C-ECHO ("DICOM ping") to PACS, X-ray and ultrasound devices, with the AE title of the device and an own AE title. If the device refuses, the message says why (e.g. own AE title not known there); no images or patient data are asked for',
+  ] },
+  { version: '0.61.1', date: '2026-12-03', de: [
     'Server-Hardware: HPE iLO 7 (ab Firmware 1.18) zeigt wieder Netzteile, Lüfter und Verbrauch - iLO 7 meldet die Netzteile nur noch unter „PowerSubsystem“, WhatsOnMyNet las dort bisher nur, wenn der ältere Teil „Power“ ganz fehlte. Jetzt wird je Angabe auf den neueren Teil zurückgegriffen, auch für die Leistung des Netzteils und den Verbrauch des ganzen Servers. Ältere Firmware wird gelesen wie bisher',
     'Microsoft Teams: Workflow-Adressen auf logic.azure.com hat Microsoft am 30.11.2025 abgeschaltet. Eine solche Adresse wird beim Einrichten mit einem klaren Hinweis abgelehnt, und schlägt das Senden über einen bestehenden Kanal mit alter Adresse fehl, sagt die Meldung, was zu tun ist (neue Adresse des Workflows kopieren, sie enthält powerplatform.com)',
     'Neue fertige Ereignisregel: App Control for Business (Nachfolger von AppLocker) hat ein Programm blockiert (3077, CodeIntegrity)',

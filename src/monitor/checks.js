@@ -10,7 +10,7 @@ import { dockerCheck, mysqlCheck, postgresCheck, redisCheck, DEFAULT_PORTS } fro
 import { sensorCheck, snmpCheck, proxmoxCheck } from './sensors.js';
 import { smbCheck } from './smb.js';
 import { eventCheck } from '../events.js';
-import { dnsCheck, mailCheck, ldapCheck, ntpCheck, mssqlCheck } from './protocols.js';
+import { dnsCheck, mailCheck, ldapCheck, ntpCheck, mssqlCheck, sipCheck, dicomCheck } from './protocols.js';
 import { resolveAllowed } from '../lib/targetguard.js';
 
 const UA = `WhatsOnMyNet/${config.version} (monitoring)`;
@@ -160,7 +160,7 @@ export async function runCheck(m, ctx = {}) {
 
 /** pin: { name, address, family } - the check contacts address (TLS still checks name); null = as typed */
 function checkOf(m0, ctx, pin) {
-  const m = pin && !['http', 'mysql', 'postgres', 'redis', 'mail', 'ldap'].includes(m0.type)
+  const m = pin && !['http', 'mysql', 'postgres', 'redis', 'mail', 'ldap', 'sip', 'dicom'].includes(m0.type)
     ? (m0.type === 'dns' ? { ...m0, options: JSON.stringify({ ...JSON.parse(m0.options || '{}'), server: pin.address }) } : { ...m0, target: pin.address })
     : m0;
   const lookup = pin ? pinnedLookup(pin.address, pin.family) : undefined;
@@ -183,13 +183,16 @@ function checkOf(m0, ctx, pin) {
       return snmpCheck(ip, m.port, ctx.communities?.(ip) || ['public'], o, m.timeout_s);
     })().catch((e) => ({ ok: false, ms: null, message: e.message }));
   }
-  if (['dns', 'mail', 'ldap', 'ntp', 'mssql'].includes(m.type)) {
+  if (['dns', 'mail', 'ldap', 'ntp', 'mssql', 'sip', 'dicom'].includes(m.type)) {
     let o = {};
     try { o = JSON.parse(m.options || '{}'); } catch { o = {}; }
     const verify = !!m.tls_verify;
     if (m.type === 'dns') return dnsCheck(m.target, { server: o.server || '', port: m.port || 53, type: o.rtype || 'A', expect: o.expect || '' }, Math.min(m.timeout_s, 30));
     if (m.type === 'mail') return mailCheck(m.target, m.port, { proto: o.proto, tls: o.tls, verify, lookup }, m.timeout_s);
     if (m.type === 'ldap') return ldapCheck(pin ? pin.address : m.target, m.port, { tls: o.tls, verify, name: pin?.name }, m.timeout_s);
+    // SIP over TLS checks the certificate for the name typed: the name stays, the pinned address comes from lookup
+    if (m.type === 'sip') return sipCheck(m.target, m.port, { transport: o.transport || 'udp', verify, lookup }, Math.min(m.timeout_s, 30));
+    if (m.type === 'dicom') return dicomCheck(m.target, m.port || 104, { calledAe: o.calledAe || 'ANY-SCP', callingAe: o.callingAe || 'WHATSONMYNET', lookup }, m.timeout_s);
     if (m.type === 'ntp') return ntpCheck(m.target, m.port || 123, { maxOffsetMs: o.maxOffsetMs || 1000 }, Math.min(m.timeout_s, 15));
     return mssqlCheck(m.target, m.port || 0, { instance: o.instance || '' }, m.timeout_s);
   }
