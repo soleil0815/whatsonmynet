@@ -6,6 +6,13 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Server hardware: HPE iLO 7 (firmware 1.18 and later) shows power supplies, fans and consumption again - iLO 7 lists the power supplies only under "PowerSubsystem", and WhatsOnMyNet read there only when the older part "Power" was missing altogether. Now each value falls back to the newer part, also the output of a power supply and the consumption of the whole server. Older firmware is read as before
+- Microsoft Teams: Microsoft switched off workflow addresses on logic.azure.com on 30 Nov 2025. Such an address is refused when setting up, with a clear hint, and when sending through an existing channel with an old address fails, the message says what to do (copy the new address of the workflow, it contains powerplatform.com)
+- New ready-made event rule: App Control for Business (the successor of AppLocker) blocked a program (3077, CodeIntegrity)
+- Azure: fired alerts of Azure Monitor are read with the newer interface; where it is not there yet, with the one used before
+
+## 0.61.0 - 2026-11-30
+
 - New: button "Add" at the top of the menu - it asks "What would you like to add?" and offers everything on one card: scan the network, device by hand, check, value, the four kinds of connections, let computers report and receive events. Each choice opens the right dialog in its place; only what one's own account may do is offered
 - Inventory: large tiles at the top for devices, virtualisation and backup, network controllers, server hardware and cloud and services - each with its number and, in red, how many of them have problems (like the filters "With problems" and "Problems" of the lists). One click shows its list
 - Short guide: after the update WhatsOnMyNet shows once, in four steps, where things are after the rebuild (Next, Back, Skip). Whoever has seen or skipped it does not get it again; under Help it can be shown again

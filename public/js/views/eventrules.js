@@ -14,6 +14,9 @@ export const RULE_PRESETS = [
   ['virus', { eventIds: '1116, 1117', source: 'Defender' }],
   ['srp', { eventIds: '865-868', source: 'SoftwareRestriction' }],
   ['applocker', { eventIds: '8004, 8007', source: 'AppLocker' }],
+  // App Control for Business (formerly WDAC), the successor of AppLocker: 3077 = blocked by an enforced policy (CodeIntegrity/
+  // Operational). Not 3033 - that one also comes without any policy (revoked signatures, Code Integrity Guard)
+  ['appControl', { eventIds: '3077', source: 'CodeIntegrity' }],
   ['lockout', { eventIds: '4740', source: 'Security-Auditing' }],
   ['group', { eventIds: '4728, 4732, 4756', source: 'Security-Auditing' }],
   ['logCleared', { eventIds: '1102, 104', source: 'Eventlog' }],

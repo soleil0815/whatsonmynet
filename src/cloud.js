@@ -381,7 +381,7 @@ function azureError(res, need) {
 async function azure(host, token, method, pathOrUrl, need, body = null) {
   const url = pathOrUrl.startsWith('https://') ? pathOrUrl : `${ARM}${pathOrUrl}`;
   const res = await request('azure', { method, url, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body });
-  if (res.status !== 200) throw azureError(res, need);
+  if (res.status !== 200) throw Object.assign(azureError(res, need), { status: res.status });
   const j = parse(res.text, null);
   if (j === null) throw new Error(`${need}: answer is not JSON`);
   return j;
@@ -409,6 +409,22 @@ async function azureMetrics(host, token, id, names) {
   return out;
 }
 const lc = (s) => String(s || '').toLowerCase();
+// Alerts Management has only preview versions: the newest first, the one used before as fallback for a cloud
+// (or an older Azure Stack) that does not know it yet - answered there with 400/404 (InvalidApiVersionParameter,
+// NoRegisteredProviderFound). Same parameters, same fields.
+const AZ_ALERTS_API = ['2023-07-12-preview', '2019-05-05-preview'];
+async function azureAlerts(host, token, sub) {
+  let first = null;
+  for (const v of AZ_ALERTS_API) {
+    try {
+      return await azureList(host, token, `${sub}/providers/Microsoft.AlertsManagement/alerts?api-version=${v}&monitorCondition=Fired&timeRange=30d`, 'Microsoft.AlertsManagement/alerts/read', 5);
+    } catch (e) {
+      if (e instanceof Denied || ![400, 404].includes(e.status)) throw e;
+      first ??= e;
+    }
+  }
+  throw first;
+}
 const AZ_POWER = { running: 'running', deallocated: 'stopped', stopped: 'stopped', starting: 'starting', stopping: 'stopping', deallocating: 'stopping' };
 // Azure SQL: Paused/AutoClosed = a serverless database asleep on purpose - fine
 const AZ_SQL_GOOD = new Set(['online', 'paused', 'autoclosed', 'resuming', 'scaling', 'copying', 'creating', 'restoring', 'standby', 'onlinechangingdwperformancetiers', 'pausing']);
@@ -479,7 +495,7 @@ export async function readAzure(host, prev = {}) {
   }
   // fired alerts of Azure Monitor that nobody closed
   await part(out, async () => {
-    for (const a of await azureList(host, token, `${sub}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-05-05-preview&monitorCondition=Fired&timeRange=30d`, 'Microsoft.AlertsManagement/alerts/read', 5)) {
+    for (const a of await azureAlerts(host, token, sub)) {
       const e = a.properties?.essentials || {};
       if (e.alertState === 'Closed') continue;
       out.alarms.push({ name: clip(e.alertRule ? String(e.alertRule).split('/').pop() : a.name, 120), text: clip([e.targetResourceName, e.description].filter(Boolean).join(': '), 200), severity: clip(e.severity, 8) });

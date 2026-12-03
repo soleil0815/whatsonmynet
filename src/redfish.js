@@ -72,10 +72,12 @@ export async function readRedfish(host) {
       if (num(s.ReadingCelsius) === null) continue;
       temps.push({ name: clip(s.Name || s.MemberId, 60), c: num(s.ReadingCelsius), warn: num(s.UpperThresholdNonCritical), crit: num(s.UpperThresholdCritical), health: healthOf(s.Status) });
     }
-  } else if (chassis?.ThermalSubsystem) {
+  }
+  // per part, not per resource: newer firmware may still answer Thermal but without fans (moved to ThermalSubsystem)
+  if (!fans.length && chassis?.ThermalSubsystem) {
     const ts = await c.sub(chassis, 'ThermalSubsystem');
     for (const f of (await c.members(await c.sub(ts, 'Fans'), 48)).filter(present)) {
-      fans.push({ name: clip(f.Name || f.Id, 60), rpm: null, pct: num(f.SpeedPercent?.Reading), health: healthOf(f.Status) });
+      fans.push({ name: clip(f.Name || f.Id, 60), rpm: num(f.SpeedPercent?.SpeedRPM), pct: num(f.SpeedPercent?.Reading), health: healthOf(f.Status) });
     }
   }
   if (!temps.length && chassis?.Sensors) {
@@ -93,12 +95,17 @@ export async function readRedfish(host) {
       psus.push({ name: clip(p.Name || p.MemberId, 60), model: clip(p.Model, 60), capacity: num(p.PowerCapacityWatts), output: num(p.LastPowerOutputWatts ?? p.PowerOutputWatts), health: healthOf(p.Status) });
     }
     watts = num((power.PowerControl || [])[0]?.PowerConsumedWatts);
-  } else if (chassis?.PowerSubsystem) {
+  }
+  // HPE iLO 7 (1.18.01 and later) still answers Power, but without PowerSupplies: those are only in PowerSubsystem
+  if (!psus.length && chassis?.PowerSubsystem) {
     const ps = await c.sub(chassis, 'PowerSubsystem');
     for (const p of (await c.members(await c.sub(ps, 'PowerSupplies'), 16)).filter(present)) {
-      psus.push({ name: clip(p.Name || p.Id, 60), model: clip(p.Model, 60), capacity: num(p.PowerCapacityWatts), output: null, health: healthOf(p.Status) });
+      const metrics = p.Metrics ? await c.sub(p, 'Metrics') : null;
+      psus.push({ name: clip(p.Name || p.Id, 60), model: clip(p.Model, 60), capacity: num(p.PowerCapacityWatts), output: num(metrics?.OutputPowerWatts?.Reading), health: healthOf(p.Status) });
     }
   }
+  // consumption of the whole server without PowerControl: EnvironmentMetrics of the chassis (Redfish 2020.4 and later)
+  if (watts === null && chassis?.EnvironmentMetrics) watts = num((await c.sub(chassis, 'EnvironmentMetrics'))?.PowerWatts?.Reading);
 
   // RAID controllers, their drives and volumes
   const drives = []; const volumes = []; const controllers = [];

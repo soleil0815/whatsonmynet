@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp } from './helpers.js';
-import { parseVersion, isNewer, releaseApi, releaseNotes, setUpdateTransport, createUpdateCheck } from '../src/updatecheck.js';
+import { parseVersion, isNewer, releaseApi, releaseNotes, setUpdateTransport, createUpdateCheck, GITHUB_HEADERS } from '../src/updatecheck.js';
 import { eventText } from '../src/monitor/notify.js';
 import { config } from '../src/config.js';
 
@@ -164,4 +164,10 @@ test('settings: switches and channels saved, unknown or invalid channels dropped
   assert.equal(s.notify, true);
   assert.deepEqual(s.channels, [], 'there is no channel 2');
   await call('PUT', '/api/settings/update', { auto: false, notify: false, channels: [] });
+});
+
+test('GitHub REST version is named (2022-11-28): a newer default version of GitHub does not change the answer read', () => {
+  assert.equal(GITHUB_HEADERS['X-GitHub-Api-Version'], '2022-11-28');
+  assert.equal(GITHUB_HEADERS.Accept, 'application/vnd.github+json');
+  assert.deepEqual(Object.keys(GITHUB_HEADERS).sort(), ['Accept', 'User-Agent', 'X-GitHub-Api-Version'], 'no id, no token');
 });

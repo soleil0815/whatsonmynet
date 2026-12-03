@@ -11,6 +11,7 @@ import { zip, unzip } from '../src/lib/zip.js';
 import { maskSecrets, createAnonymizer } from '../src/diagnostics.js';
 import { parseSyslog } from '../src/events.js';
 import { LOCAL_TABLES } from '../src/failover.js';
+import { encrypt } from '../src/lib/crypto.js';
 
 const app = await startApp();
 const { call, ctx, db } = app;
@@ -86,6 +87,19 @@ test('anonymised by default: no real name, address or secret anywhere in the pac
   assert.equal(m.rules[0].match.words, '1 Wörter');
   assert.equal(m.rules[0].hits24h, 1, 'the rule matched the Defender message');
   assert.deepEqual(m.metrics_keys, []);
+});
+
+test('a Teams channel with an address Microsoft switched off is flagged - the address itself never in the package', async () => {
+  const old = 'https://prod-30.westeurope.logic.azure.com:443/workflows/0a1b9f/triggers/manual/paths/invoke?sig=GeheimSig99';
+  const ts = new Date().toISOString();
+  const id = db.prepare("INSERT INTO channels(name, type, language, config, created_at) VALUES('Teams IT', 'teams', 'de', ?, ?)").run(encrypt(JSON.stringify({ url: old })), ts).lastInsertRowid;
+  try {
+    const p = await pkg('?days=7');
+    const list = JSON.parse(p.files['benachrichtigungen.json']);
+    assert.equal(list.find((c) => c.id === id).retired_address, true);
+    assert.equal(list.filter((c) => c.id !== id).every((c) => c.retired_address === false), true);
+    for (const s of ['prod-30.westeurope', 'GeheimSig99', '0a1b9f']) assert.equal(p.text.includes(s), false, s);
+  } finally { db.prepare('DELETE FROM channels WHERE id=?').run(id); }
 });
 
 test('the same placeholders in the next package; administrators can look them up', async () => {

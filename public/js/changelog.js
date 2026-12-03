@@ -3,6 +3,17 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Server-Hardware: HPE iLO 7 (ab Firmware 1.18) zeigt wieder Netzteile, Lüfter und Verbrauch - iLO 7 meldet die Netzteile nur noch unter „PowerSubsystem“, WhatsOnMyNet las dort bisher nur, wenn der ältere Teil „Power“ ganz fehlte. Jetzt wird je Angabe auf den neueren Teil zurückgegriffen, auch für die Leistung des Netzteils und den Verbrauch des ganzen Servers. Ältere Firmware wird gelesen wie bisher',
+    'Microsoft Teams: Workflow-Adressen auf logic.azure.com hat Microsoft am 30.11.2025 abgeschaltet. Eine solche Adresse wird beim Einrichten mit einem klaren Hinweis abgelehnt, und schlägt das Senden über einen bestehenden Kanal mit alter Adresse fehl, sagt die Meldung, was zu tun ist (neue Adresse des Workflows kopieren, sie enthält powerplatform.com)',
+    'Neue fertige Ereignisregel: App Control for Business (Nachfolger von AppLocker) hat ein Programm blockiert (3077, CodeIntegrity)',
+    'Azure: Ausgelöste Warnungen von Azure Monitor werden mit der neueren Schnittstelle gelesen; wo sie noch fehlt, mit der bisherigen',
+  ], en: [
+    'Server hardware: HPE iLO 7 (firmware 1.18 and later) shows power supplies, fans and consumption again - iLO 7 lists the power supplies only under "PowerSubsystem", and WhatsOnMyNet read there only when the older part "Power" was missing altogether. Now each value falls back to the newer part, also the output of a power supply and the consumption of the whole server. Older firmware is read as before',
+    'Microsoft Teams: Microsoft switched off workflow addresses on logic.azure.com on 30 Nov 2025. Such an address is refused when setting up, with a clear hint, and when sending through an existing channel with an old address fails, the message says what to do (copy the new address of the workflow, it contains powerplatform.com)',
+    'New ready-made event rule: App Control for Business (the successor of AppLocker) blocked a program (3077, CodeIntegrity)',
+    'Azure: fired alerts of Azure Monitor are read with the newer interface; where it is not there yet, with the one used before',
+  ] },
+  { version: '0.61.0', date: '2026-11-30', de: [
     'Neu: Knopf „Hinzufügen“ oben im Menü - er fragt „Was möchtest du hinzufügen?“ und bietet alles auf einer Karte an: Netzwerk scannen, Gerät von Hand, Prüfung, Messwert, die vier Arten von Anbindungen, Rechner melden lassen und Meldungen empfangen. Jede Wahl öffnet den passenden Dialog an seiner Stelle; angeboten wird nur, was das eigene Konto darf',
     'Inventar: oben große Kacheln für Geräte, Virtualisierung und Sicherung, Netzwerk-Controller, Server-Hardware sowie Cloud und Dienste - jede mit ihrer Anzahl und rot, wie viele davon Probleme haben (wie die Filter „Mit Problemen“ und „Probleme“ der Listen). Ein Klick zeigt die Liste dazu',
     'Kurze Einführung: Nach dem Update zeigt WhatsOnMyNet einmal in vier Schritten, wo nach dem Umbau was steht (Weiter, Zurück, Überspringen). Wer sie gesehen oder übersprungen hat, bekommt sie nicht wieder; unter Hilfe lässt sie sich erneut zeigen',

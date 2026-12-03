@@ -72,13 +72,17 @@ export function releaseNotes(body) {
   return out;
 }
 
+// The REST version is named: since 2026-03-10 GitHub has a newer one with breaking changes; without the header GitHub
+// answers with 2022-11-28 today, but that default may move - the fields read here are those of 2022-11-28
+export const GITHUB_HEADERS = Object.freeze({ 'User-Agent': 'WhatsOnMyNet', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
+
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
     let req;
     try {
       // the normal certificate check against the public CAs; no cookie, no id - only what GitHub needs (a User-Agent)
       req = https.request(url, { method: 'GET', timeout: 15000, agent: false, rejectUnauthorized: true,
-        headers: { 'User-Agent': 'WhatsOnMyNet', Accept: 'application/vnd.github+json' } }, (res) => {
+        headers: { ...GITHUB_HEADERS } }, (res) => {
         const chunks = []; let size = 0;
         res.on('data', (d) => { size += d.length; if (size <= 2 * 1024 * 1024) chunks.push(d); else res.destroy(new Error('answer too large')); });
         res.on('end', () => { clearTimeout(deadline); resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }); });
