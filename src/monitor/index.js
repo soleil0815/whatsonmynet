@@ -47,7 +47,8 @@ export const MONITOR_TYPES = ['http', 'tcp', 'ping', 'docker', 'mysql', 'postgre
 export const PROXMOX_METRICS = ['nodeOnline', 'nodeCpu', 'nodeMem', 'nodeTemp', 'storage', 'guestRunning', 'backupAge', 'backupFailed', 'datastore', 'groupAge', 'tasksFailed', 'netOnline', 'netClients', 'netCpu', 'netMem', 'clientsTotal', 'netUpdates',
   'rfHealth', 'rfPower', 'rfFan', 'rfTemp', 'rfPsu', 'rfDrive', 'rfDriveLife', 'rfVolume', 'rfWatts',
   'cloudCheck', 'cloudCpu', 'dbState', 'dbCpu', 'dbStorage', 'lbUnhealthy', 'cloudAlarms', 'cloudResources', 'costMonth',
-  'jobResult', 'jobAge', 'repoUsed', 'jobsFailed', 'm365Service', 'm365Issues', 'm365Sku', 'm365Free', 'pool', 'poolUsed', 'poolScrub', 'poolDown', 'nasAlerts', 'nasAlertsCrit', 'replication'];
+  'jobResult', 'jobAge', 'repoUsed', 'jobsFailed', 'm365Service', 'm365Issues', 'm365Sku', 'm365Free', 'pool', 'poolUsed', 'poolScrub', 'poolDown', 'nasAlerts', 'nasAlertsCrit', 'replication',
+  'fwGateway', 'fwGatewayDelay', 'fwGatewayLoss', 'fwTunnel', 'fwUpdates'];
 export const SENSOR_METRICS = ['supply', 'pages', 'printerErrors', 'volume', 'temp', 'diskTemp', 'disk', 'raid', 'health', 'port', 'portErrors', 'portLoad', 'portSpeed', 'portErrorsNew', 'localCheck', 'localValue', 'hostOnline', 'hostCpu', 'hostMem', 'hostDisk', 'servicesFailed', 'service', 'upsPower', 'upsCharge', 'upsRuntime', 'upsLoad',
   'hostPdHealth', 'hostPdTemp', 'hostPdWear', 'hostPool', 'hostPoolUsed', 'hostPoolScrub', 'hostPoolDown', 'hostUpdates', 'hostUpdatesSec', 'hostReboot', 'hostAv', 'hostFirewall', 'hostEvCritical', 'hostEvErrors', 'hostCert', 'hostTemp', 'hostTempMax'];
 const DB_TYPES = ['mysql', 'postgres', 'redis'];
@@ -71,7 +72,7 @@ export const LIMITS = { interval_s: [20, 86400, 60], timeout_s: [1, 60, 10], fai
 const clamp = (k, raw) => { const [lo, hi, def] = LIMITS[k]; return Math.min(hi, Math.max(lo, int(String(raw)) || def)); };
 // Values that are a state (on/off, healthy …): no own condition and limit, always "alarm when not ok"
 export const SENSOR_STATE_METRICS = ['printerErrors', 'health', 'disk', 'raid', 'port', 'hostOnline', 'service', 'upsPower', 'hostPdHealth', 'hostPool', 'hostReboot', 'hostAv', 'hostFirewall', 'localCheck'];
-export const PROXMOX_STATE_METRICS = ['nodeOnline', 'guestRunning', 'netOnline', 'rfHealth', 'rfPower', 'rfFan', 'rfPsu', 'rfDrive', 'rfVolume', 'cloudCheck', 'dbState', 'jobResult', 'm365Service', 'm365Sku', 'pool', 'replication'];
+export const PROXMOX_STATE_METRICS = ['nodeOnline', 'guestRunning', 'netOnline', 'rfHealth', 'rfPower', 'rfFan', 'rfPsu', 'rfDrive', 'rfVolume', 'cloudCheck', 'dbState', 'jobResult', 'm365Service', 'm365Sku', 'pool', 'replication', 'fwGateway', 'fwTunnel'];
 /** Does this monitor compare a measured value against a limit of its own (condition + threshold)? */
 export function hasLimit(m) {
   const metric = (typeof m.options === 'string' ? parse(m.options, {}) : m.options || {}).metric;

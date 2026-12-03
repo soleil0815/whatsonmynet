@@ -11,7 +11,7 @@ import { state, navigate } from './app.js';
 // (one list for both: settings.js takes its VIRT, NET, HW and CLOUD from here)
 export const CONN_GROUPS = {
   virt: ['pve', 'pbs', 'veeam', 'truenas', 'ceph', 'vmware', 'xcpng', 'hyperv', 'nutanix', 'ovirt', 'libvirt'],
-  net: ['unifi', 'omada', 'mikrotik'],
+  net: ['unifi', 'omada', 'mikrotik', 'opnsense', 'pfsense'],
   hw: ['redfish'],
   cloud: ['aws', 'azure', 'gcp', 'm365'],
 };

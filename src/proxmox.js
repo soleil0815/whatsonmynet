@@ -20,12 +20,14 @@ import { CLOUD_KINDS, CLOUD_READERS, cloudMetrics, cleanCloud } from './cloud.js
 import { readVeeam, veeamMetrics } from './veeam.js';
 import { zfsFromPve, cephPool, poolMetrics } from './pools.js';
 import { readTrueNas, truenasMetrics } from './truenas.js';
+import { FW_KINDS, FW_READERS, firewallMetrics } from './firewall.js';
 import { readCeph, cephMetrics } from './ceph.js';
 
 /** Every kind of host on the page: Proxmox, hypervisors asked through their API, hypervisors that send on their own */
-export const HOST_KINDS = ['pve', 'pbs', ...API_KINDS, ...PUSH_KINDS, ...NET_KINDS, 'redfish', ...CLOUD_KINDS, 'veeam', 'truenas', 'ceph'];
+// (the firewalls by name: firewall.js takes tlsRequest from here - its list may not be ready yet when this line runs)
+export const HOST_KINDS = ['pve', 'pbs', ...API_KINDS, ...PUSH_KINDS, ...NET_KINDS, 'opnsense', 'pfsense', 'redfish', ...CLOUD_KINDS, 'veeam', 'truenas', 'ceph'];
 // Asked with user and password (everything but Proxmox and the hosts that send on their own)
-const ACCOUNT_KINDS = [...API_KINDS, ...NET_KINDS, 'redfish', 'veeam', 'truenas', 'ceph'];
+const ACCOUNT_KINDS = [...API_KINDS, ...NET_KINDS, 'opnsense', 'pfsense', 'redfish', 'veeam', 'truenas', 'ceph'];
 
 const URL_RE = /^https:\/\/[a-z0-9.\-[\]:]+(:\d{1,5})?$/i;
 const PVE_TOKEN = /^[\w.@-]+![\w.-]+$/;   // user@realm!tokenid
@@ -320,6 +322,7 @@ export function proxmoxMetrics(data) {
   if (data.cloud) return cloudMetrics(data);
   if (data.kind === 'veeam') return veeamMetrics(data);
   if (data.kind === 'truenas') return truenasMetrics(data);
+  if (FW_KINDS.includes(data.kind)) return firewallMetrics(data);
   if (data.kind === 'ceph') return cephMetrics(data);
   if (data.netdevices) {
     // Network controller: per device online, clients, load; all clients together
@@ -442,7 +445,7 @@ export function createProxmox({ db }) {
     // A host that sends on its own is not asked: only check whether its nodes still report
     if (PUSH_KINDS.includes(h.kind)) return checkPush(h);
     try {
-      const data = h.kind === 'pbs' ? await readPbs(withSecret(h)) : h.kind === 'redfish' ? await readRedfish(withSecret(h)) : h.kind === 'veeam' ? await readVeeam(withSecret(h)) : h.kind === 'truenas' ? await readTrueNas(withSecret(h)) : h.kind === 'ceph' ? await readCeph(withSecret(h)) : NET_READERS[h.kind] ? await NET_READERS[h.kind](withSecret(h))
+      const data = h.kind === 'pbs' ? await readPbs(withSecret(h)) : h.kind === 'redfish' ? await readRedfish(withSecret(h)) : h.kind === 'veeam' ? await readVeeam(withSecret(h)) : h.kind === 'truenas' ? await readTrueNas(withSecret(h)) : h.kind === 'ceph' ? await readCeph(withSecret(h)) : NET_READERS[h.kind] ? await NET_READERS[h.kind](withSecret(h)) : FW_READERS[h.kind] ? await FW_READERS[h.kind](withSecret(h))
         : READERS[h.kind] ? await READERS[h.kind](withSecret(h)) : CLOUD_READERS[h.kind] ? await CLOUD_READERS[h.kind](withSecret(h), parse(h.data, {})) : await readPveCluster(h);
       if (data.netdevices) syncNetDevices(data);
       if (data.kind === 'redfish') syncRedfish(data);

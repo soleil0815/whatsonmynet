@@ -397,7 +397,11 @@ export function createDiagnostics({ db, settings, failover = null, dbFile = path
         // ZFS, Ceph (Proxmox, TrueNAS, Ceph dashboard): state and why; TrueNAS: its alerts and replications by state
         pools: poolsOut(data.pools, an), version: data.version || undefined,
         alerts: data.kind === 'truenas' ? countBy(data.alerts || [], (a) => a.level) : undefined,
-        replications: data.kind === 'truenas' ? countBy(data.replications || [], (r) => (r.enabled ? r.state : 'disabled')) : undefined, values: vals };
+        replications: data.kind === 'truenas' ? countBy(data.replications || [], (r) => (r.enabled ? r.state : 'disabled')) : undefined,
+        // firewalls: gateways and tunnels by state, the updates - never names, addresses or keys of peers
+        gateways: ['opnsense', 'pfsense'].includes(data.kind) ? countBy(data.gateways || [], (g) => g.state) : undefined,
+        tunnels: ['opnsense', 'pfsense'].includes(data.kind) ? countBy(data.tunnels || [], (x) => `${x.type} ${x.up ? 'up' : 'down'}`) : undefined,
+        updates: ['opnsense', 'pfsense'].includes(data.kind) && data.updates ? { state: data.updates.state, count: data.updates.count } : undefined, values: vals };
     });
   }
 

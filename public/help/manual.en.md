@@ -56,7 +56,7 @@ The MAC address is the identity of a device: if it gets a new IP, the next scan 
 Since version 0.60 everything starts from the **device**. The menu has only a few entries, and what belongs to a device is on its page:
 
 - **Add** - the button at the top of the menu offers everything that can be added: scan the network, device by hand, monitor a website or service, value, hypervisor and backup, network controller, management chip, cloud, computers report values, receive messages. One click leads to the right page and opens the dialog there - you do not need to know where it is.
-- **Inventory** - what you have. At the top, tiles show what there is - *Devices*, *Virtualisation and backup*, *Network controllers*, *Server hardware*, *Cloud and services* -, each with its number and, in red, how many of them have problems (a device: a monitor down or not seen in the latest scan, like the filter *With problems*; a connection: like the filter *Problems* of its list); one click shows the list. The four tiles after *Devices* are the *connections*: what WhatsOnMyNet reads through an interface - hypervisors and backup (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), network controllers (UniFi, Omada, MikroTik), management chips of servers (iDRAC, iLO …), cloud accounts and Microsoft 365.
+- **Inventory** - what you have. At the top, tiles show what there is - *Devices*, *Virtualisation and backup*, *Network and firewall*, *Server hardware*, *Cloud and services* -, each with its number and, in red, how many of them have problems (a device: a monitor down or not seen in the latest scan, like the filter *With problems*; a connection: like the filter *Problems* of its list); one click shows the list. The four tiles after *Devices* are the *connections*: what WhatsOnMyNet reads through an interface - hypervisors and backup (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), network controllers (UniFi, Omada, MikroTik), management chips of servers (iDRAC, iLO …), cloud accounts and Microsoft 365.
 - **Device page** - everything about one device: tabs *State* (at a glance), *Monitoring* (all monitors and sensors of this device, with **Monitor** and **Add sensor**), *Connections* (the hypervisor with its nodes, VMs and storage, the management chip with fans and power supplies, the controller …), *Details*, *Network*, *History*. An access point or switch managed by a controller shows "Managed by …".
 - **Monitoring** - everything that is watched in **one** list, by device: what is down comes first. The filter *Reachability* shows ping, ports, websites and services, *Values* the sensors (temperatures, fill levels, VMs, disks …). Whatever belongs to no device in the inventory (a website outside, a group alarm) is under *Without device*. The views *By state* and *By group* are still there. Tabs *Maintenance windows* and *Status pages*.
 - **Messages**, **Reports**, **Scan network**, **Network map** and **Locations** stay as they were.
@@ -650,7 +650,7 @@ With the self-signed certificate of WhatsOnMyNet the script trusts exactly its k
 
 ## Network controllers: UniFi, Omada, MikroTik
 
-Under **Add** → *Network controllers* WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
+Under **Add** → *Network and firewall* WhatsOnMyNet reads the widespread network systems - with an account that may **only read**; enter the address, **Fetch certificate**, compare the fingerprint, enter the account. The dialog shows the steps for each system.
 
 | System | Account | Address |
 |---|---|---|
@@ -665,6 +665,25 @@ The page shows all access points, switches and gateways of each controller with 
 **Sensors:** "AP hall online", "Clients on AP hall", "CPU …", "RAM …", "Clients in total" and "Devices with firmware update".
 
 The **scan** now also recognises these devices better by their model names: UniFi (USW = switch, UAP/U6/U7 = access point, UDM/UCG/USG = gateway, Network app = server), Omada (EAP = access point, ER = gateway, OC200/OC300 = controller), MikroTik (CRS = switch, cAP/wAP = access point) and Aruba Instant On.
+
+## Firewall: OPNsense and pfSense
+
+In small networks the firewall is the point everything hangs on: internet line and VPN to branches, data centre and field staff. Under **Add** → *Network and firewall* → *OPNsense* or *pfSense* WhatsOnMyNet reads its own interface - **with GET only**, nothing is changed, no check and no update is started.
+
+- **Internet lines (gateways):** state (online, down, packet loss, high latency, off by hand), latency and loss as the firewall measures them itself. The limits for "packet loss" and "high latency" are set in the firewall (in OPNsense *System → Gateways*).
+- **VPN tunnels:** IPsec (connected or not), WireGuard (connected while the last handshake is at most 5 minutes old) and OpenVPN (client connected; server running, with the number of dial-ins).
+- **Firmware:** the version; on OPNsense also whether updates or a new version are waiting (and whether they need a reboot). This is the result of the firewall's own last check - if it has never looked for updates, the sensor says exactly that instead of reporting "up to date".
+
+| System | What it needs | Account |
+|---|---|---|
+| **OPNsense** (current versions) | nothing, the REST API is built in | a user of its own with an API key; privileges *Status: IPsec*, *Status: OpenVPN*, *VPN: WireGuard: Status*, *System: Gateways*, for the updates *System: Firmware*. Enter the key as user, the secret as password |
+| **pfSense** (the versions the package supports - as of 12/2026 CE 2.8.1 to 2.9.2, Plus 25.11.1 to 26.07.2) | the package **pfSense-pkg-RESTAPI** v2 from pfrest.org | a user of its own with only these privileges: `api-v2-status-gateways-get`, `api-v2-status-ipsec-sas-get`, `api-v2-status-wireguard-peers-get`, `api-v2-status-openvpn-servers-get`, `api-v2-status-openvpn-clients-get`, `api-v2-system-version-get` |
+
+**Important about OPNsense:** OPNsense grants privileges per page; there are no pure read privileges. With *System: Gateways* the key could also change gateways, with *System: Firmware* also start updates and a reboot, the status privileges allow e.g. disconnecting a tunnel. WhatsOnMyNet sends GET requests only (a test makes sure of it), the key is stored encrypted and only goes to the address entered, with a confirmed certificate. If you do not want to grant a privilege, leave it out: the rest is read anyway, and the page says which privileges are missing.
+
+**pfSense:** Without the REST API package pfSense has no interface to read from. It shows no pending updates; IPsec tunnels only appear while they are established (a sensor on a tunnel reports "not found" when it is gone). The configuration of the tunnels is deliberately not read, as it holds the pre-shared keys; the pre-shared key of a WireGuard peer that the status query delivers along is dropped by WhatsOnMyNet at once, too.
+
+**Sensors:** "Line WAN" (state), "Latency WAN" (alarm from 150 ms), "Packet loss WAN" (from 10 %), "VPN Branch North" and "Firmware updates". When the firewall is watched automatically, all lines, the updates and the tunnels connected right now get a sensor - a tunnel that is disconnected on purpose (e.g. the WireGuard peer of a laptop) does not.
 
 ## Server hardware: iDRAC, iLO, XClarity, Supermicro (Redfish)
 
