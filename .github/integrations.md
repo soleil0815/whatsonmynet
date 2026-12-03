@@ -23,7 +23,7 @@ differently – and whether the code below is affected. Old and new versions mus
 | KVM/libvirt | `src/hostscripts/womn-libvirt.sh` | `virsh -r` | libvirt news |
 | TrueNAS (SCALE/CE 25.04+) | `src/truenas.js`, `src/lib/wsrpc.js` | JSON-RPC 2.0 over WebSocket `/api/current`: auth.login_ex (`API_KEY_PLAIN`), system.info, pool.query, alert.list, replication.query; user with role Read-Only Administrator | TrueNAS API docs (api.truenas.com): method/field changes per version; REST v2.0 removed in 27 (formerly announced as 26); auth.login/auth.login_with_api_key deprecated in 27 - auth.login_ex stays |
 | Ceph (own cluster) | `src/ceph.js` | Dashboard REST `Accept: application/vnd.ceph.api.v1.0+json`: POST /api/auth, GET /api/health/minimal, POST /api/auth/logout; dashboard role read-only | Ceph release notes (dashboard API versions, health/minimal fields) |
-| Veeam Backup & Replication | `src/veeam.js` | REST `x-api-version: 1.1-rev0` (VBR 12), `/api/oauth2/token`, `/api/v1/jobs/states`, `/api/v1/backup…`, `/api/v1/server…`; role Veeam Backup Viewer | Veeam REST API reference: supported revisions per VBR version - VBR 13 lists 1.1-rev0 as deprecated (1.3-rev0…rev3 current; no removal date yet) |
+| Veeam Backup & Replication | `src/veeam.js` | REST `x-api-version: 1.3-rev0` (VBR 13), falling back to `1.1-rev0` (VBR 12) when the server answers "Unsupported RESTAPI version"; the revision that worked is asked first, the newest again once a day; `/api/oauth2/token`, `/api/v1/jobs/states`, `/api/v1/backup…`, `/api/v1/server…`; role Veeam Backup Viewer | Veeam REST API reference: supported revisions per VBR version - VBR 13 lists 1.1-rev0 as deprecated (1.3-rev0…rev3 current; no removal date yet) |
 
 ## 2. Cloud and SaaS (`src/cloud.js`)
 

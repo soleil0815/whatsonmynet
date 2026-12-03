@@ -918,7 +918,7 @@ function veeamDetail(d, head) {
   const tone = (r, st) => (st === 'disabled' ? '' : { success: 'ok', warning: 'warn', failed: 'bad' }[String(r).toLowerCase()] || '');
   const res = (j) => (j.status === 'disabled' ? t('vm.disabled') : t(`vm.r.${String(j.result).toLowerCase()}`) === `vm.r.${String(j.result).toLowerCase()}` ? j.result : t(`vm.r.${String(j.result).toLowerCase()}`));
   return h('div', {}, head,
-    d.version ? h('p', { class: 'muted small', style: { margin: '0 0 10px' } }, `${d.name || 'Veeam Backup & Replication'} · ${d.version}`) : null,
+    d.version ? h('p', { class: 'muted small', style: { margin: '0 0 10px' } }, [d.name || 'Veeam Backup & Replication', d.version, d.platform, d.apiVersion ? `REST ${d.apiVersion}` : ''].filter(Boolean).join(' · ')) : null,
     h('h3', { class: 'sub-title' }, t('vm.jobs', { n: (d.jobs || []).length })),
     (d.jobs || []).length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
       h('thead', {}, h('tr', {}, h('th', {}, t('cl.name')), h('th', {}, t('vm.result')), h('th', { class: 'hide-sm' }, t('vm.lastRun')), h('th', { class: 'hide-sm' }, t('vm.nextRun')))),

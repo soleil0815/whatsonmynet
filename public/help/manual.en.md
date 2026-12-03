@@ -732,7 +732,7 @@ If the account lacks a right, WhatsOnMyNet reads the rest and names exactly whic
 
 ## Veeam Backup & Replication
 
-From version 12 on WhatsOnMyNet reads through the REST API (port 9419) the **jobs** with last result, last and next run, and the **repositories** with their space - under **Add** → *Virtualisation and backup* → *Veeam Backup & Replication* (or on the page of the Veeam server, tab *Connections*).
+From version 12 on WhatsOnMyNet reads through the REST API (port 9419) - with Veeam 13 in its current revision 1.3, with Veeam 12 in revision 1.1, all by itself - the **jobs** with last result, last and next run, and the **repositories** with their space - under **Add** → *Virtualisation and backup* → *Veeam Backup & Replication* (or on the page of the Veeam server, tab *Connections*).
 
 1. In Veeam under *Users and roles* create an account of its own with the role **Veeam Backup Viewer** - it may only read.
 2. Enter the address with port (e.g. `https://vbr01.company.local:9419`), **Fetch certificate** and confirm the fingerprint, user and password.
