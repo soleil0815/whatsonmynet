@@ -98,3 +98,16 @@ test('busy(): a second click while the request runs sends nothing, the button is
   await assert.rejects(busy(b, async () => { throw new Error('boom'); }), /boom/);
   assert.equal(b.disabled, false);
 });
+
+test('image check: the package layer (apk upgrade) is built anew each day, not taken from the cache with old packages', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const job = ci.slice(ci.indexOf('\n  image:'), ci.indexOf('\n  release-check:'));
+  assert.match(job, /PACKAGES_DAY=\$\{\{ steps\.day\.outputs\.day \}\}/);
+  assert.match(job, /date -u \+%Y-%m-%d/);
+  const df = read('Dockerfile');
+  const runtime = df.slice(df.lastIndexOf('\nFROM '));
+  const arg = runtime.indexOf('ARG PACKAGES_DAY');
+  const upgrade = runtime.indexOf('apk upgrade --no-cache');
+  assert.ok(arg > 0 && upgrade > arg, 'ARG PACKAGES_DAY comes before the apk upgrade of the runtime stage');
+  assert.match(runtime.slice(arg, upgrade), /RUN [^\n]*\$\{PACKAGES_DAY/, 'the RUN with apk upgrade uses it');
+});

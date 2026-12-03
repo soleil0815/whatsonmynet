@@ -26,7 +26,11 @@ LABEL org.opencontainers.image.title="WhatsOnMyNet" \
 # iputils-ping: ICMP echo without root (if the host allows unprivileged ping)
 # samba-client: smbclient for the network drive check (sign in, read, free space – read-only commands only)
 # npm, corepack and yarn of the base image are not needed at runtime – removed (smaller attack surface)
-RUN apk add --no-cache tini su-exec tzdata openssl iputils-ping samba-client \
+# PACKAGES_DAY: the CI passes the day of the build, so this layer (with apk upgrade) is built anew each day instead of
+# being taken from the build cache with yesterday's packages - fixed Alpine packages reach the scanned image at once
+ARG PACKAGES_DAY=
+RUN echo "packages of ${PACKAGES_DAY:-this build}" >/dev/null \
+ && apk add --no-cache tini su-exec tzdata openssl iputils-ping samba-client \
  && apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
