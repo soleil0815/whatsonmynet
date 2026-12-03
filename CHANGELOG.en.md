@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- New check "Phone system (SIP)": asks the phone system, trunk or phone with SIP OPTIONS over UDP, TCP or TLS - without signing in, nothing rings. Shows that the SIP service really answers, not only that port 5060 is open; over UDP lost requests are repeated, with TLS the certificate is watched too
+- New check "Imaging (DICOM)": association and C-ECHO ("DICOM ping") to PACS, X-ray and ultrasound devices, with the AE title of the device and an own AE title. If the device refuses, the message says why (e.g. own AE title not known there); no images or patient data are asked for
+
+## 0.61.1 - 2026-12-03
+
 - Server hardware: HPE iLO 7 (firmware 1.18 and later) shows power supplies, fans and consumption again - iLO 7 lists the power supplies only under "PowerSubsystem", and WhatsOnMyNet read there only when the older part "Power" was missing altogether. Now each value falls back to the newer part, also the output of a power supply and the consumption of the whole server. Older firmware is read as before
 - Microsoft Teams: Microsoft switched off workflow addresses on logic.azure.com on 30 Nov 2025. Such an address is refused when setting up, with a clear hint, and when sending through an existing channel with an old address fails, the message says what to do (copy the new address of the workflow, it contains powerplatform.com)
 - New ready-made event rule: App Control for Business (the successor of AppLocker) blocked a program (3077, CodeIntegrity)

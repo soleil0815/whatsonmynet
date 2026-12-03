@@ -30,7 +30,7 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 | 📈 **Monitoring** | New devices are watched right away (monitor and first sensors by themselves); web, TCP, ping, network drives, Docker, MariaDB/PostgreSQL/Redis, certificates - with escalation, dependencies, groups (one alarm per group), maintenance windows, a year of history and status pages without login (as in Uptime Kuma) |
 | 🌡️ **Sensors like PRTG** | Toner, disks, ports, UPS, every temperature, CPU, RAM, VMs and backups - with limit, alarm and a chart that shows outages with start, end and length |
 | 🖥️ **Virtualization and hardware** | Proxmox VE/Backup Server (clusters too), VMware, Hyper-V, XCP-ng, Nutanix, oVirt, KVM; UniFi, Omada, MikroTik; iDRAC, iLO, XClarity via Redfish. If nodes or VMs run the script, updates, restart, services and disks are shown right along |
-| 🧪 **More checks** | Mail servers (SMTP/IMAP/POP3 with TLS and certificate), DNS, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server |
+| 🧪 **More checks** | Mail servers (SMTP/IMAP/POP3 with TLS and certificate), DNS, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server, phone systems (SIP), imaging (DICOM) |
 | 🔔 **Messages** | Receive SNMP traps, syslog (UDP, TCP, TLS) and Windows events (NXLog, Fluent Bit), match them to the device, alarm at once; event rules send chosen messages by mail or to the ticket system |
 | 📈 **Prometheus & Grafana** | /metrics with a key, ready-made Grafana dashboard |
 | 🧩 **Own checks and plugins** | Own scripts in the Checkmk format (local checks) on Windows and Linux machines; plugins written right in WhatsOnMyNet, handed out for all or single machines - only exactly the approved file runs, its values become sensors |
@@ -299,7 +299,7 @@ Under *Reports* WhatsOnMyNet sends reports by e-mail at set times - e.g. the ton
 - **/metrics** for Prometheus with the state of all monitors and sensors - only with a key, read only; a ready-made **Grafana dashboard** to import under *Settings → Prometheus & Grafana*.
 - **Own checks** (local checks in the Checkmk format): scripts in the `checks` folder on Windows and Linux computers report OK, warning, critical or unknown - only files nobody else may change run, each with a time limit.
 - **Plugins for the host script**: write them under *Settings → Plugins* (PowerShell or sh), approve them for all machines, tags, locations or single devices, download them and put them into the plugins folder. Lines like `Backup age: 26 h` become values with an alarm limit of their own. A machine runs exactly the file WhatsOnMyNet approves for it over the secured connection (version and SHA-256) - changed, outdated or foreign plugins do not run; the list shows where a plugin runs, is missing or outdated. Slow plugins can run less often (up to once a day), one run of all plugins has at most 3 minutes.
-- **More kinds of checks**: mail servers (SMTP, IMAP, POP3 with STARTTLS/TLS and certificate expiry), DNS at a given server, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server; load of every switch port.
+- **More kinds of checks**: mail servers (SMTP, IMAP, POP3 with STARTTLS/TLS and certificate expiry), DNS at a given server, LDAP/Active Directory, time servers (NTP), Microsoft SQL Server, phone systems (SIP OPTIONS), PACS and imaging (DICOM C-ECHO); load of every switch port.
 
 Details on all of it are in the manual.
 

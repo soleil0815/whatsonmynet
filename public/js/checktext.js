@@ -2,6 +2,13 @@
 // page and in German alarms - they are put into German here. Used by the browser and the server (monitor/notify.js).
 // Unknown texts stay as they are.
 
+// Why a DICOM device refuses (protocols.js)
+const DICOM_WHY = { 'no reason given': 'kein Grund angegeben', 'application context not supported': 'Anwendungskontext nicht unterstützt',
+  'calling AE title not recognized': 'eigener AE-Titel dort unbekannt', 'called AE title not recognized': 'AE-Titel des Geräts falsch',
+  'protocol version not supported': 'Protokollversion nicht unterstützt', 'temporary congestion': 'vorübergehend überlastet', 'local limit exceeded': 'Verbindungsgrenze erreicht',
+  'refused by the device': 'vom Gerät abgelehnt', 'refused (no reason)': 'abgelehnt (ohne Grund)', 'Verification not supported': 'Verification nicht unterstützt',
+  'transfer syntax not supported': 'Übertragungssyntax nicht unterstützt' };
+
 // Whole text after "<label>: " (or the whole message)
 const WORDS = {
   'not found': 'nicht gefunden', 'no data': 'keine Daten', 'no data yet': 'noch keine Daten', 'no current data': 'keine aktuellen Daten',
@@ -9,7 +16,8 @@ const WORDS = {
   online: 'online', offline: 'offline', up: 'verbunden', down: 'getrennt', on: 'an', off: 'aus', partial: 'teilweise', outdated: 'veraltet',
   'restart required': 'Neustart nötig', 'no restart needed': 'kein Neustart nötig', 'replace battery': 'Akku tauschen', 'no UPS': 'keine USV',
   'no temperatures': 'keine Temperaturen', 'no faults': 'keine Störungen', 'system, fans, power supply normal': 'System, Lüfter und Netzteil in Ordnung',
-  'no answer': 'keine Antwort', 'connection refused': 'Verbindung abgelehnt', 'connection reset': 'Verbindung zurückgesetzt',
+  'no answer': 'keine Antwort', 'answer too long': 'Antwort zu lang', 'association aborted by the device': 'Verbindung vom Gerät abgebrochen',
+  'unexpected answer (no DICOM?)': 'unerwartete Antwort (kein DICOM?)', 'unexpected answer to C-ECHO': 'unerwartete Antwort auf C-ECHO', 'connection refused': 'Verbindung abgelehnt', 'connection reset': 'Verbindung zurückgesetzt',
   'connection closed': 'Verbindung geschlossen', 'host unreachable': 'Host nicht erreichbar', 'name not found (DNS)': 'Name nicht gefunden (DNS)',
   'timeout': 'Zeitüberschreitung', 'invalid address': 'ungültige Adresse', 'certificate expired': 'Zertifikat abgelaufen',
   'self-signed certificate': 'selbstsigniertes Zertifikat', 'self-signed certificate in chain': 'selbstsigniertes Zertifikat in der Kette',
@@ -138,6 +146,10 @@ const PATTERNS = [
   [/^offset ([+-]?\d+) ms · stratum (\d+)$/, 'Abweichung $1 ms · Stratum $2'],
   [/^server refuses \(kiss code (.*)\)$/, 'Server lehnt ab (Kiss-Code $1)'],
   [/^instance (\S+) not found or without TCP$/, 'Instanz $1 nicht gefunden oder ohne TCP'],
+  // SIP and DICOM
+  [/^association rejected( \(for now\))?: (.*)$/, (_, now, why) => `Verbindung abgelehnt${now ? ' (vorübergehend)' : ''}: ${DICOM_WHY[why] || why.replace(/^reason /, 'Grund ')}`],
+  [/^Verification refused: (.*)$/, (_, why) => `Verification abgelehnt: ${DICOM_WHY[why] || why.replace(/^result /, 'Ergebnis ')}`],
+  [/^C-ECHO status (0x[0-9a-f]{4})$/, 'C-ECHO-Status $1'],
   // own checks (local checks of the machine scripts)
   [/^(OK|WARN|CRIT|UNKNOWN)(?: - ([\s\S]*))?$/, (_, st, rest) => `${{ OK: 'OK', WARN: 'WARNUNG', CRIT: 'KRITISCH', UNKNOWN: 'UNBEKANNT' }[st]}${rest ? ` - ${part(rest) ?? rest}` : ''}`],
   [/^not found - the check script no longer reports it$/, 'nicht gefunden - das Prüfskript meldet sie nicht mehr'],
