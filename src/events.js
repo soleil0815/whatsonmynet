@@ -39,6 +39,9 @@ const NOT_COUNTED_MAX = 100000;
 const PRUNE_PIECE = 500;
 const PRUNE_BUDGET_MS = 100;
 const PRUNE_AGAIN_MS = 200;
+// the log line about removed messages: at most once an hour - unless a cleanup removed this many at once
+const PRUNE_LOG_MS = 3600_000;
+const PRUNE_LOG_AT_ONCE = 100_000;
 // the free pages given back to the disk at most this many at a time (4 KB each: 8 MB)
 const VACUUM_PAGES = 2000;
 // later than any message (for an open end)
@@ -1161,14 +1164,11 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       deleted += c; left -= c;
       if (!c) break;
     }
-    // in the log once a series is over (a round every few tenths of a second wrote hundreds of lines)
-    if (deleted) { stats = null; pruneTidy = true; pruneRemoved += deleted; }
+    if (deleted) { stats = null; pruneTidy = true; pruneRemoved += deleted; pruneSince ||= new Date().toISOString(); }
     // at the end of a series: the counts that went down to nothing, the senders that are gone (once, not every round -
     // also when the last round only gave pages back)
     if (pruneTidy && !more) {
       pruneTidy = false;
-      log.info(`Messages: ${pruneRemoved} old message(s) removed`);
-      pruneRemoved = 0;
       // counts that went down to nothing (before the oldest message left)
       const first = db.prepare('SELECT at FROM events_in ORDER BY id LIMIT 1').pluck().get();
       const firstMs = first ? Date.parse(first) : Date.now();
@@ -1189,6 +1189,14 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
         pages = db.pragma('ev.freelist_count', { simple: true }) > 0 && db.pragma('ev.auto_vacuum', { simple: true }) === 2;
       }
     } catch { /* an older file without auto-vacuum keeps its pages for reuse */ }
+    // In the log at most once an hour, with what came together since, and only when no round follows: messages older
+    // than the days kept leave every few minutes, and while the free pages went back to the disk every round found a few
+    // new ones (reported with a diagnostic package: a line every second for two minutes, 144 lines a day besides).
+    // A large cleanup (a shorter time to keep, a smaller limit) is told at once.
+    if (pruneRemoved && !more && !pages && (Date.now() - pruneLoggedAt >= PRUNE_LOG_MS || pruneRemoved >= PRUNE_LOG_AT_ONCE)) {
+      log.info(`Messages: ${pruneRemoved} old message(s) removed since ${pruneSince}`);
+      pruneRemoved = 0; pruneSince = null; pruneLoggedAt = Date.now();
+    }
     if ((more || pages) && !pruneSoon) { pruneSoon = setTimeout(() => { pruneSoon = null; try { prune(); } catch (e) { log.warn(`Messages cleanup failed: ${e.message}`); } }, PRUNE_AGAIN_MS); pruneSoon.unref?.(); }
     return deleted;
   }
@@ -1336,7 +1344,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   }
   let pruneTimer = null; let pruneSoon = null;
   // a series of cleanup rounds removed messages: the counts are tidied once it is over
-  let pruneTidy = false; let pruneRemoved = 0;
+  let pruneTidy = false; let pruneRemoved = 0; let pruneSince = null; let pruneLoggedAt = 0;
   // where a series of rounds that started over the limit stops (95 % of it)
   let pruneTarget = null;
 
