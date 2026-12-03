@@ -86,3 +86,21 @@ test('notification services: request shape, stored secrets, readable errors', as
     for (const s of ['tk_secret123', 'Aabcdef12345', 'syt_abcdefghijk', 'a'.repeat(30), '123456', 'secret-token']) assert.ok(!json.includes(s), `${s} stays on the server`);
   } finally { cap.srv.close(); }
 });
+
+test('Teams: a workflow address on logic.azure.com (switched off by Microsoft on 2025-11-30) is refused with its own hint', async () => {
+  const { retiredFields } = await import('../src/monitor/providers.js');
+  const old = 'https://prod-30.westeurope.logic.azure.com:443/workflows/0a1b/triggers/manual/paths/invoke?api-version=2016-06-01&sig=abc';
+  const neu = 'https://default0a1b2c.3d.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/0a1b/triggers/manual/paths/invoke?api-version=1&sig=abc';
+  assert.deepEqual(cleanProviderConfig('teams', { url: old }), { bad: 'teamsRetired' });
+  assert.deepEqual(cleanProviderConfig('teams', { url: neu }), { config: { url: neu } });
+  // a channel stored with the old address can still be edited (renamed, switched off) - the address is kept
+  assert.deepEqual(cleanProviderConfig('teams', { url: '' }, { url: old }), { config: { url: old } });
+  assert.deepEqual(retiredFields('teams', { url: old }), ['url']);
+  assert.deepEqual(retiredFields('teams', { url: neu }), []);
+  // not fooled by the name somewhere else in the address
+  assert.deepEqual(retiredFields('teams', { url: 'https://teams.firma.local/hook?x=a.logic.azure.com/' }), []);
+  // through the channel form: the message names the reason
+  const db = memoryDb();
+  const ch = createChannels(db, { send: async () => {} });
+  assert.throws(() => ch.create({ name: 'Teams IT', type: 'teams', language: 'de', config: { url: old } }), (e) => e.message === 'err.chField.teamsRetired' || e.key === 'err.chField.teamsRetired');
+});

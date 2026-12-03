@@ -15,31 +15,32 @@ differently – and whether the code below is affected. Old and new versions mus
 
 | System | Code | What is used | Watch |
 |---|---|---|---|
-| Proxmox VE | `src/proxmox.js`, `src/pools.js` | `/api2/json`: cluster/resources, cluster/status, cluster/ceph/status, nodes/*/disks/zfs (+ /{pool}), nodes/*/tasks, nodes/*/certificates/info, nodes/*/apt/update, access/permissions; token `PVEAPIToken`; role PVEAuditor | pve.proxmox.com roadmap and release notes, API viewer |
+| Proxmox VE | `src/proxmox.js`, `src/pools.js` | `/api2/json`: cluster/resources, cluster/status, cluster/ceph/status, nodes/*/disks/zfs (+ /{pool}), nodes/*/tasks (pending updates read from the log of the `aptupdate` task), nodes/*/certificates/info, access/permissions; token `PVEAPIToken`; role PVEAuditor; pinned certificate (from 9.3 the cluster CA renews itself, `pvecm ca rotate`) | pve.proxmox.com roadmap and release notes, API viewer |
 | Proxmox Backup Server | `src/proxmox.js` | status/datastore-usage, admin/datastore/*/groups, tasks; token `PBSAPIToken`; role Audit | pbs roadmap |
-| VMware vCenter/ESXi | `src/virt.js` | REST (`/api/…`, session) | Broadcom release notes, vSphere Automation API changes |
-| XCP-ng / XenServer, Nutanix Prism, oVirt/OLVM | `src/virt.js` | XO/XAPI, Prism v2/v3, oVirt REST | vendor API docs, end-of-life notices |
+| VMware vCenter/ESXi | `src/virt.js` | SOAP vSphere Web Services API: `POST /sdk`, `SOAPAction: urn:vim25/6.7`, SessionManager.Login, RetrievePropertiesEx | Broadcom release notes, vSphere Web Services SDK (vim25 compatibility) |
+| XCP-ng / XenServer, Nutanix Prism, oVirt/OLVM | `src/virt.js` | XO/XAPI (`/jsonrpc`, session.login_with_password, *.get_all_records), Prism Element `/api/nutanix/v2.0` (hosts, vms, storage_containers; Basic auth), oVirt REST `/ovirt-engine/api` `Version: 4` | vendor API docs, end-of-life notices; Nutanix legacy APIs (v1/v2/v3) deprecated after end of 2026 (KB-18027) - v4 is the way forward |
 | Hyper-V | `src/hostscripts/womn-hyperv.ps1` | Get-VM, Cluster Shared Volumes | Windows Server release notes |
 | KVM/libvirt | `src/hostscripts/womn-libvirt.sh` | `virsh -r` | libvirt news |
-| TrueNAS (SCALE/CE 25.04+) | `src/truenas.js`, `src/lib/wsrpc.js` | JSON-RPC 2.0 over WebSocket `/api/current`: auth.login_ex (`API_KEY_PLAIN`), system.info, pool.query, alert.list, replication.query; user with role Read-Only Administrator | TrueNAS API docs (api.truenas.com): method/field changes per version; REST v2.0 removed in 26 |
+| TrueNAS (SCALE/CE 25.04+) | `src/truenas.js`, `src/lib/wsrpc.js` | JSON-RPC 2.0 over WebSocket `/api/current`: auth.login_ex (`API_KEY_PLAIN`), system.info, pool.query, alert.list, replication.query; user with role Read-Only Administrator | TrueNAS API docs (api.truenas.com): method/field changes per version; REST v2.0 removed in 27 (formerly announced as 26); auth.login/auth.login_with_api_key deprecated in 27 - auth.login_ex stays |
 | Ceph (own cluster) | `src/ceph.js` | Dashboard REST `Accept: application/vnd.ceph.api.v1.0+json`: POST /api/auth, GET /api/health/minimal, POST /api/auth/logout; dashboard role read-only | Ceph release notes (dashboard API versions, health/minimal fields) |
-| Veeam Backup & Replication | `src/veeam.js` | REST `x-api-version: 1.1-rev0` (VBR 12), `/api/oauth2/token`, `/api/v1/jobs/states`, `/api/v1/backup…`, `/api/v1/server…`; role Veeam Backup Viewer | Veeam REST API reference: supported revisions per VBR version (when is 1.1-rev0 dropped?) |
+| Veeam Backup & Replication | `src/veeam.js` | REST `x-api-version: 1.1-rev0` (VBR 12), `/api/oauth2/token`, `/api/v1/jobs/states`, `/api/v1/backup…`, `/api/v1/server…`; role Veeam Backup Viewer | Veeam REST API reference: supported revisions per VBR version - VBR 13 lists 1.1-rev0 as deprecated (1.3-rev0…rev3 current; no removal date yet) |
 
 ## 2. Cloud and SaaS (`src/cloud.js`)
 
 | System | What is used | Watch |
 |---|---|---|
 | AWS | SigV4 (own code), STS GetCallerIdentity, EC2 `Version=2016-11-15` DescribeInstances/DescribeInstanceStatus, RDS DescribeDBInstances, ELBv2 DescribeTargetGroups/DescribeTargetHealth, CloudWatch DescribeAlarms/GetMetricData, Cost Explorer GetCostAndUsage | AWS what's new, SDK changelogs, IAM action renames, regional endpoint changes |
-| Azure | ARM `api-version=` 2022-12-01 (subscription), 2022-10-01 (Resource Health), 2024-07-01 (Compute), 2021-11-01 (SQL), flexibleServers, 2019-05-05-preview (Alerts Management), 2023-03-01 (Cost Management); OAuth client credentials | Azure REST API reference: deprecated api-versions (preview versions especially), Entra ID sign-in changes |
+| Azure | ARM `api-version=` 2022-12-01 (subscription), 2022-10-01 (Resource Health), 2024-07-01 (Compute), 2021-11-01 (SQL), flexibleServers, 2023-07-12-preview with fallback to 2019-05-05-preview (Alerts Management), 2023-10-01 (Metrics), 2022-12-01 (PostgreSQL flexible), 2023-12-30 (MySQL flexible), 2023-03-01 (Cost Management); OAuth client credentials | Azure REST API reference: deprecated api-versions (preview versions especially), Entra ID sign-in changes |
 | Google Cloud | service account JWT → `oauth2.googleapis.com`, Compute v1 aggregated instances, Cloud SQL Admin v1, Monitoring v3 timeSeries (`compute…/cpu/utilization`, `cloudsql…/cpu|disk/utilization`) | Google Cloud release notes, metric deprecations |
 | Microsoft 365 | Graph v1.0: `/admin/serviceAnnouncement/healthOverviews`, `/issues`, `/subscribedSkus`; permissions ServiceHealth.Read.All, Organization.Read.All | Graph changelog, permission changes |
+| GitHub (update check, `src/updatecheck.js`) | REST `GET /repos/{owner}/{repo}/releases/latest`, `X-GitHub-Api-Version: 2022-11-28` (fields tag_name, published_at, body) | GitHub changelog: REST API versions (2026-03-10 has breaking changes; 2022-11-28 supported at least until March 2028) |
 
 ## 3. Devices and hardware
 
 | System | Code | Watch |
 |---|---|---|
-| Network controllers: UniFi Network (UniFi OS, API keys, official API), TP-Link Omada (OpenAPI), MikroTik RouterOS REST | `src/netctl.js` | vendor release notes, API key / auth changes |
-| Redfish: iDRAC, iLO, XClarity, Supermicro, iRMC | `src/redfish.js` | DMTF schema (Thermal → ThermalSubsystem, Power → PowerSubsystem, Sensors), vendor firmware notes |
+| Network controllers: UniFi Network (internal API with user and password: `/api/auth/login` or `/api/login`, `/proxy/network/api/s/{site}/stat/device` and `stat/health`, cookie + X-CSRF-Token - not the official API with API key), TP-Link Omada (internal Web API v2: `/api/info`, `/{omadacId}/api/v2/login`, sites, devices; Csrf-Token - not the OpenAPI), MikroTik RouterOS REST (Basic auth; /system/resource, routerboard, identity, interface, wifi and wireless registration-table) | `src/netctl.js` | vendor release notes, API key / auth changes; restrictions of the internal APIs (MFA/SSO accounts); Omada 6.4 drops legacy-firmware devices |
+| Redfish: iDRAC, iLO, XClarity, Supermicro, iRMC | `src/redfish.js` | DMTF schema (Thermal → ThermalSubsystem, Power → PowerSubsystem, Sensors, EnvironmentMetrics) - read per part with fallback (HPE iLO 7 1.18.01 removed PowerSupplies from Power), vendor firmware notes (iDRAC10, XCC3) |
 | SNMP: Printer-MIB, Host-Resources, IF-MIB (64-bit counters, port load), Bridge/Q-Bridge, LLDP, UPS-MIB/APC, Synology/QNAP MIBs | `src/scan/*`, `src/snmpdevices.js`, `src/printers.js` | changed OIDs in new firmware of common devices |
 | SNMP traps (v1/v2c, informs), known trap OIDs | `src/events.js` (`KNOWN_TRAPS`) | net-snmp changes; SNMPv3 traps (not yet supported) |
 
@@ -48,10 +49,10 @@ differently – and whether the code below is affected. Old and new versions mus
 | What | Code | Watch |
 |---|---|---|
 | Syslog RFC 3164/5424 over UDP, TCP (RFC 6587, both framings), TLS (RFC 5425) | `src/events.js` | senders that frame differently |
-| NXLog (Community and Enterprise Agent): default line format `date host LEVEL id text`, readable `[id] [log] text` via `to_syslog_bsd()`, JSON via `to_json()`; field names EventID, SourceName, Channel, Hostname, Severity, EventType, AccountName/Domain, TargetUserName | `src/events.js` (`windowsFields`, `NX_LINE`), manual "Windows-Ereignisse" | NXLog release notes: changed default output, renamed fields, new agent (key-value raw_event) |
+| NXLog (Community and Enterprise Agent): default line format `date host LEVEL id text`, readable `[id] [log] text` via `to_syslog_bsd()`, JSON via `to_json()`; field names EventID, SourceName, Channel, Hostname, Severity, EventType, AccountName/Domain, TargetUserName | `src/events.js` (`windowsFields`, `NX_LINE`), manual "Windows-Ereignisse" | NXLog release notes: changed default output, renamed fields; NXLog Agent 6 sends key-value `raw_event` without the `Exec` lines of the manual |
 | Code page: UTF-8 mixed with Windows-1252 | `src/events.js` (`decodeText`) | – |
 | rsyslog, Synology Log Center (sending), switches/firewalls (remote syslog) | manual | default formats in new releases |
-| Windows event ids in ready-made rules: Defender 1116/1117/5001, SRP 865-868, AppLocker 8004/8007, 4740, 4728/4732/4756, 4720, 1102, System 104, 7045, 4698, 4625, PowerShell 4104/4100 (warnings) | `public/js/views/eventrules.js` (`RULE_PRESETS`) | Microsoft docs: ids moved, renamed sources, new Defender/AppLocker/App Control events |
+| Windows event ids in ready-made rules: Defender 1116/1117/5001, SRP 865-868, AppLocker 8004/8007, App Control for Business 3077 (CodeIntegrity), 4740, 4728/4732/4756, 4720, 1102, System 104, 7045, 4698, 4625, PowerShell 4104/4100 (warnings) | `public/js/views/eventrules.js` (`RULE_PRESETS`) | Microsoft docs: ids moved, renamed sources, new Defender/AppLocker/App Control events |
 | Default noise list of Windows event ids not taken on new installations (`WIN_NOISE`) | `src/settings.js` | Microsoft docs: ids reused by other sources (like 8004 for AppLocker), ids that became important |
 | Labels in the text of Windows sign-in events 4625/4740/4771/4776 (German and English: Kontoname/Account Name, Anmeldetyp/Logon Type, Unterstatus/Sub Status, Quellnetzwerkadresse/Source Network Address …) and their status/Kerberos codes | `src/lib/winlogon.js` | renamed labels in new Windows releases, new status codes |
 | Text of common device messages used by presets (sshd "Failed password/Invalid user", "Port N … down/up", UPS "on battery") | `RULE_PRESETS` | OpenSSH log wording changes |
@@ -74,7 +75,7 @@ Docker Engine API (min/max version, socket proxy), MySQL/MariaDB, PostgreSQL, Re
 
 | What | Code | Watch |
 |---|---|---|
-| Telegram Bot API, Microsoft Teams (Workflows webhooks – the old Office 365 connectors are switched off), Slack, Discord, Google Chat, Mattermost, Rocket.Chat, Matrix, Signal, WhatsApp (CallMeBot), ntfy, Gotify, Pushover, Pushbullet, Home Assistant, Apprise, webhooks, SMTP | `src/monitor/notify.js`, `providers.js` | provider API/webhook changes and retirements |
+| Telegram Bot API, Microsoft Teams (Workflows webhooks – the old Office 365 connectors are switched off; workflow addresses on `*.logic.azure.com` stopped on 2025-11-30 (MC1168342) and are refused, new ones are on `*.environment.api.powerplatform.com`), Slack, Discord, Google Chat, Mattermost, Rocket.Chat, Matrix, Signal, WhatsApp (CallMeBot), ntfy, Gotify, Pushover, Pushbullet, Home Assistant, Apprise, webhooks, SMTP | `src/monitor/notify.js`, `providers.js` | provider API/webhook changes and retirements |
 | Active Directory / LDAP (LDAP signing, channel binding, LDAPS) | `src/auth/directory.js` | Microsoft AD hardening timelines |
 | Prometheus text format, Grafana dashboard JSON | `src/metrics.js` | Prometheus exposition format (OpenMetrics), Grafana dashboard schema changes |
 

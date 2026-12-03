@@ -274,6 +274,8 @@ test('Azure: VMs with Resource Health, databases, fired alerts, other broken res
     if (p.includes('DBforPostgreSQL')) return res(409, { error: { code: 'MissingSubscriptionRegistration', message: 'The subscription is not registered to use namespace Microsoft.DBforPostgreSQL' } });
     if (p.includes('DBforMySQL')) return res(403, { error: { code: 'AuthorizationFailed', message: "The client 'x' does not have authorization to perform action 'Microsoft.DBforMySQL/flexibleServers/read' over scope" } });
     if (p.endsWith('/Microsoft.AlertsManagement/alerts')) {
+      assert.equal(u.searchParams.get('api-version'), '2023-07-12-preview', 'the newest Alerts Management version first');
+      assert.equal(u.searchParams.get('monitorCondition'), 'Fired');
       return res(200, { value: [{ name: 'a1', properties: { essentials: { alertRule: `${SUB}/x/metricAlerts/cpu-high`, alertState: 'New', severity: 'Sev2', targetResourceName: 'vm-web' } } },
         { name: 'a2', properties: { essentials: { alertRule: 'closed-one', alertState: 'Closed' } } }] });
     }
@@ -304,6 +306,32 @@ test('Azure: VMs with Resource Health, databases, fired alerts, other broken res
     assert.equal(check(db, h.id, 'dbState', d.databases.find((x) => x.name === 'sql01/sleepy').id).ok, true, 'a serverless database asleep is fine');
     assert.equal(check(db, h.id, 'dbStorage', d.databases.find((x) => x.name === 'sql01/app').id, 'ge', 85).ok, false);
     assert.equal(check(db, h.id, 'cloudResources', '', 'gt', 0).ok, false);
+  } finally { setCloudTransport(null); }
+});
+
+test('Azure: alerts fall back to the older Alerts Management version where the newer one is unknown', async () => {
+  const { px } = setup();
+  const SUB = '/subscriptions/22222222-2222-4222-8222-222222222222';
+  const asked = [];
+  setCloudTransport(async ({ url }) => {
+    const u = new URL(url);
+    if (u.hostname === 'login.microsoftonline.com') return res(200, { access_token: 'tok', expires_in: 3599 });
+    if (u.pathname === SUB) return res(200, { displayName: 'Produktion', state: 'Enabled' });
+    if (u.pathname.endsWith('/Microsoft.AlertsManagement/alerts')) {
+      const v = u.searchParams.get('api-version');
+      asked.push(v);
+      if (v !== '2019-05-05-preview') return res(400, { error: { code: 'InvalidApiVersionParameter', message: `The api-version '${v}' is invalid.` } });
+      return res(200, { value: [{ name: 'a1', properties: { essentials: { alertRule: `${SUB}/x/metricAlerts/disk-full`, alertState: 'New', severity: 'Sev1', targetResourceName: 'vm-db' } } }] });
+    }
+    return res(200, { value: [] });
+  });
+  try {
+    const h = px.create({ name: 'Azure', kind: 'azure', token_id: '11111111-1111-4111-8111-111111111111', secret: 'Geheim~123', tenant: 'firma.onmicrosoft.com', subscription: '22222222-2222-4222-8222-222222222222' });
+    const r = await px.poll(h.id);
+    assert.equal(r.last_error, '');
+    assert.deepEqual(asked, ['2023-07-12-preview', '2019-05-05-preview']);
+    assert.deepEqual(r.data.alarms.map((a) => [a.name, a.severity]), [['disk-full', 'Sev1']]);
+    assert.equal(r.data.notes.length, 0, 'no note about the newer version');
   } finally { setCloudTransport(null); }
 });
 

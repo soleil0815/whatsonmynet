@@ -22,6 +22,13 @@ import { metricsFor, sourceOf } from './monitor/sensors.js';
 import { proxmoxMetrics } from './proxmox.js';
 import { nodeTempsInto, reportGone } from './hosts.js';
 import { CHANGELOG } from '../public/js/changelog.js';
+import { decrypt } from './lib/crypto.js';
+import { retiredFields } from './monitor/providers.js';
+
+/** Does a stored channel use an address its service has switched off? */
+function retiredAddress(type, enc) {
+  try { return retiredFields(type, JSON.parse(decrypt(enc) || '{}')).length > 0; } catch { return false; }
+}
 
 export const KEEP_DAYS = 30;
 const KEEP_ROWS = 200000;
@@ -597,8 +604,10 @@ and communities are never included. Nothing is sent anywhere by itself.
         .map((s) => ({ ...s, version: vat(s.started_at), targets: an.anon(s.targets), user: an.alias('user', s.user), stats: an.anon(s.stats), error: an.anon(s.error || '') }));
       const actions = db.prepare('SELECT at, user, action, detail FROM audit WHERE at >= ? ORDER BY id DESC LIMIT 20000').all(since)
         .map((a) => ({ ...a, user: a.user === 'system' ? a.user : an.alias('user', a.user), detail: an.anon(a.detail) }));
-      const channels = db.prepare('SELECT id, name, type, language, is_default, enabled, created_at FROM channels ORDER BY id').all()
-        .map((c) => ({ ...c, name: an.alias('channel', c.name), is_default: !!c.is_default, enabled: !!c.enabled }));
+      // retired_address: the stored address is one the service has switched off (Teams on logic.azure.com) - only
+      // this yes/no leaves the program, never the address or another part of the channel's settings
+      const channels = db.prepare('SELECT id, name, type, language, is_default, enabled, created_at, config FROM channels ORDER BY id').all()
+        .map(({ config: enc, ...c }) => ({ ...c, name: an.alias('channel', c.name), is_default: !!c.is_default, enabled: !!c.enabled, retired_address: retiredAddress(c.type, enc) }));
       const inPeriod = [...new Set([...logs.map((l) => l.version), config.version])];
       const oldest = hist.map((h) => h.version).find((v) => inPeriod.includes(v)) || config.version;
       const files = [];

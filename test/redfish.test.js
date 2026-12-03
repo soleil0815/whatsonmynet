@@ -144,6 +144,44 @@ test('Redfish (newer layout, HPE iLO 6): ThermalSubsystem, PowerSubsystem, tempe
   assert.equal(chk('rfFan', 'Fan 1').ok, false);
 }));
 
+/** HPE iLO 7 1.18.01 and later: Power and Thermal still answer, but power supplies and fans moved to the subsystems */
+const ilo7 = {
+  '/redfish/v1': { Systems: { '@odata.id': '/redfish/v1/Systems' }, Chassis: { '@odata.id': '/redfish/v1/Chassis' } },
+  '/redfish/v1/Systems': col('/redfish/v1/Systems/1'),
+  '/redfish/v1/Systems/1': { Manufacturer: 'HPE', Model: 'ProLiant DL380 Gen12', SerialNumber: 'CZ2E5678', PowerState: 'On', Status: ok },
+  '/redfish/v1/Chassis': col('/redfish/v1/Chassis/1'),
+  '/redfish/v1/Chassis/1': { Thermal: { '@odata.id': '/redfish/v1/Chassis/1/Thermal' }, Power: { '@odata.id': '/redfish/v1/Chassis/1/Power' },
+    ThermalSubsystem: { '@odata.id': '/redfish/v1/Chassis/1/ThermalSubsystem' }, PowerSubsystem: { '@odata.id': '/redfish/v1/Chassis/1/PowerSubsystem' },
+    EnvironmentMetrics: { '@odata.id': '/redfish/v1/Chassis/1/EnvironmentMetrics' } },
+  '/redfish/v1/Chassis/1/Thermal': { Temperatures: [{ Name: '01-Inlet Ambient', ReadingCelsius: 22, UpperThresholdCritical: 42, Status: ok }] },
+  '/redfish/v1/Chassis/1/Power': { Oem: { Hpe: {} } },
+  '/redfish/v1/Chassis/1/ThermalSubsystem': { Fans: { '@odata.id': '/redfish/v1/Chassis/1/ThermalSubsystem/Fans' } },
+  '/redfish/v1/Chassis/1/ThermalSubsystem/Fans': col('/redfish/v1/Chassis/1/ThermalSubsystem/Fans/1'),
+  '/redfish/v1/Chassis/1/ThermalSubsystem/Fans/1': { Name: 'Fan 1', SpeedPercent: { Reading: 31, SpeedRPM: 5400 }, Status: ok },
+  '/redfish/v1/Chassis/1/PowerSubsystem': { PowerSupplies: { '@odata.id': '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies' } },
+  '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies': col('/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/1', '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/2'),
+  '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/1': { Name: 'Power Supply 1', Model: '1000W FS Plat', PowerCapacityWatts: 1000, Status: ok,
+    Metrics: { '@odata.id': '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/1/Metrics' } },
+  '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/1/Metrics': { OutputPowerWatts: { Reading: 188 } },
+  '/redfish/v1/Chassis/1/PowerSubsystem/PowerSupplies/2': { Name: 'Power Supply 2', PowerCapacityWatts: 1000, Status: { State: 'Enabled', Health: 'Critical' } },
+  '/redfish/v1/Chassis/1/EnvironmentMetrics': { PowerWatts: { Reading: 377 } },
+};
+
+test('Redfish (HPE iLO 7): Power without power supplies and Thermal without fans fall back to the subsystems', () => withFake(ilo7, async ({ url, ca, seen }) => {
+  const db = memoryDb();
+  const px = createProxmox({ db, settings: createSettings(db) });
+  const h = await px.poll(px.create({ name: 'iLO 7', kind: 'redfish', url, token_id: 'womn', secret: 'pw', ca }).id);
+  assert.equal(h.last_ok, true, h.last_error);
+  const d = h.data;
+  assert.deepEqual(d.psus.map((x) => [x.name, x.capacity, x.output, x.health]), [['Power Supply 1', 1000, 188, 'ok'], ['Power Supply 2', 1000, null, 'critical']]);
+  assert.deepEqual(d.fans, [{ name: 'Fan 1', rpm: 5400, pct: 31, health: 'ok' }]);
+  assert.deepEqual(d.temps.map((x) => [x.name, x.c, x.crit]), [['01-Inlet Ambient', 22, 42]], 'temperatures still from Thermal');
+  assert.equal(d.watts, 377);
+  assert.ok(seen.every((x) => x.m === 'GET'), 'only reads');
+  const chk = (metric, key = '') => proxmoxCheck(db, { options: JSON.stringify({ host: h.id, metric, key, label: metric }) });
+  assert.equal(chk('rfPsu', 'Power Supply 2').ok, false, 'a broken power supply is seen again');
+}));
+
 test('Redfish: not a Redfish service, absent parts, foreign links are not followed', async () => {
   await withFake({ '/redfish/v1': { Name: 'x' } }, async ({ url, ca }) => {
     const db = memoryDb();

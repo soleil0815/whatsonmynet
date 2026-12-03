@@ -119,7 +119,7 @@ On the device page "Monitor" creates a fitting monitor. If the IP of a device ch
 **Notifications** (*Settings → Notifications → Add channel*): choose the service, follow the short guide in the form, save and check with **Test message**. The **display name** (sender) shows above every message where it comes from - handy when several installations report to the same chat. For e-mail it is the sender's name and appears in the subject, for ntfy, Gotify, Pushover & co. it is the title, for Discord and Mattermost the name of the bot.
 
 - **Common:** e-mail (through the SMTP server), Telegram bot, webhook with your own JSON template (e.g. for n8n or a script)
-- **Chat and messengers:** Discord, Slack, Microsoft Teams (Workflows), Google Chat, Mattermost, Rocket.Chat, Matrix/Element, Signal (through signal-cli-rest-api), WhatsApp (CallMeBot, to your own number)
+- **Chat and messengers:** Discord, Slack, Microsoft Teams (Workflows; addresses on logic.azure.com were switched off by Microsoft on 30 Nov 2025 - the workflow's new address contains powerplatform.com), Google Chat, Mattermost, Rocket.Chat, Matrix/Element, Signal (through signal-cli-rest-api), WhatsApp (CallMeBot, to your own number)
 - **Push to the phone:** ntfy, Gotify, Pushover, Pushbullet, Home Assistant (companion app)
 - **Everything else:** Apprise - a bridge to more than 100 further services (SMS, Threema …)
 
@@ -290,7 +290,7 @@ SpoolDir  %ROOT%\data
 </Route>
 ```
 
-Then restart the service (`Restart-Service nxlog`). Under *Messages* each new message shows e.g. "Event 101 · Microsoft-Windows-Kernel-Cache/Operational · Microsoft-Windows-Kernel-Cache". Without the three `Exec` lines from `$Channel` on, NXLog only sends time, computer, level, id and text: rules then recognise the events by their id only, and leaving out for one source (`1@Ntfs`) does not apply. `Exec $Message = to_json(); to_syslog_ietf();` (all fields as JSON) is understood too, but makes the messages much longer.
+Then restart the service (`Restart-Service nxlog`). Under *Messages* each new message shows e.g. "Event 101 · Microsoft-Windows-Kernel-Cache/Operational · Microsoft-Windows-Kernel-Cache". Without the three `Exec` lines from `$Channel` on, NXLog only sends time, computer, level, id and text: rules then recognise the events by their id only, and leaving out for one source (`1@Ntfs`) does not apply. `Exec $Message = to_json(); to_syslog_ietf();` (all fields as JSON) is understood too, but makes the messages much longer. The NXLog Agent 6 (formerly Enterprise Edition) takes the same configuration; without the `Exec` lines it sends the fields there as key-value pairs, from which WhatsOnMyNet reads no event id.
 
 **Fluent Bit** (https://fluentbit.io, free, Apache licence, runs as a service) works just as well. `fluent-bit.conf`:
 
@@ -360,7 +360,7 @@ Under *Messages → Event rules* you set which messages go where - **apart from 
 ![Event rules](img/eventrules-en.png)
 
 - **On and off:** the switch in the *Active* column of the rule list turns a rule on or off right there. Switched off, matches not yet sent are dropped and open events of the rule are closed.
-- **Ready-made rules:** virus found (Defender 1116/1117), software restriction (865-868), AppLocker (8004/8007), user account locked (4740), member added to a security group (4728/4732/4756), event log cleared (1102 security, 104 system), new service (7045), new scheduled task (4698), user account created (4720), Defender real-time protection turned off (5001), PowerShell: suspicious script (4104, warnings only) and error of a command (4100), errors of a device (syslog), and counted: failed logons (4625) and SSH failures. Everything can be changed afterwards.
+- **Ready-made rules:** virus found (Defender 1116/1117), software restriction (865-868), AppLocker (8004/8007), App Control for Business (3077, the successor of AppLocker), user account locked (4740), member added to a security group (4728/4732/4756), event log cleared (1102 security, 104 system), new service (7045), new scheduled task (4698), user account created (4720), Defender real-time protection turned off (5001), PowerShell: suspicious script (4104, warnings only) and error of a command (4100), errors of a device (syslog), and counted: failed logons (4625) and SSH failures. Everything can be changed afterwards.
   - Windows writes 4698 and 4720 only with advanced auditing (group policy *Advanced Audit Policy Configuration*: *Object Access → Other Object Access Events* and *Account Management → User Account Management*, *Success* each). The PowerShell rules need script block logging (*Administrative Templates → Windows Components → Windows PowerShell*).
   - The PowerShell rules say the most when your own tools are quiet: the Windows script of WhatsOnMyNet causes no warnings 4104 and no 4100.
 - **Conditions:** event ids (ranges too), source, log, sender (part of the computer name or of the inventory device, any case - `switch` matches *core-switch-01*, `*` stands for any characters: `core-*-01`; an IP address exactly - `10.0.10.1` not for 10.0.10.15; a network such as `10.0.10.0/24` or the start of an address such as `10.0.10.` or `10.0.10`. Addresses apply to the sending machine and to an address a message gives as its computer name - e.g. behind an rsyslog relay), words in the text, words that must not be there, kind and severity. All conditions given must match. If source and log are missing in the message (NXLog without `Exec`), the id decides.
@@ -612,7 +612,7 @@ Failed tasks (backup, verify, prune, package lists …) are shown with a plain n
 - **"tokenid: value does not match the regex pattern" in Proxmox**: when adding the token enter only `womn` - without user, @ and !.
 - **"sign-in refused (401)"**: token ID or secret are wrong. Delete the token in Proxmox, add it again and enter the new secret.
 - **Notice "The token lacks read rights"**: usually *Privilege Separation* stayed ticked on the token. The notice shows two commands - paste them into the Proxmox shell, Enter, then **Query now**.
-- **"certificate changed"**: Proxmox got a new certificate. *Edit* → **Fetch certificate** → confirm.
+- **"certificate changed"**: Proxmox got a new certificate. *Edit* → **Fetch certificate** → confirm. From Proxmox VE 9.3 on the cluster renews its own certificate authority by itself (and `pvecm ca rotate` replaces it) - if you stored it, fetch it once more afterwards.
 
 ### Many hosts at a glance
 

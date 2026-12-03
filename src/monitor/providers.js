@@ -84,8 +84,12 @@ export const PROVIDERS = {
     send: (c, m) => request('POST', c.url, { body: { text: m.full } }),
   },
   teams: {
-    // Microsoft Teams: "Workflows" webhook (the old Office 365 connectors are switched off by Microsoft)
-    fields: { url: { kind: 'secret', re: /^https:\/\/[^\s"'<>]+$/i } },
+    // Microsoft Teams: "Workflows" webhook (the old Office 365 connectors are switched off by Microsoft). Workflow
+    // addresses on *.logic.azure.com stopped working on 2025-11-30 (Microsoft MC1168342): the flow shows a new address
+    // (…environment.api.powerplatform.com/…) that has to be copied again.
+    fields: { url: { kind: 'secret', re: /^https:\/\/[^\s"'<>]+$/i,
+      retired: { re: /^https:\/\/[^/?#]*\.logic\.azure\.com(?::\d+)?(?:[/?#]|$)/i, key: 'teamsRetired',
+        hint: 'this Teams workflow address (logic.azure.com) was switched off by Microsoft on 2025-11-30 - copy the new address of the workflow in Teams (… → Workflows) and paste it into the channel' } } },
     send: (c, m) => request('POST', c.url, { body: { type: 'message', attachments: [{ contentType: 'application/vnd.microsoft.card.adaptive', contentUrl: null,
       content: { $schema: 'http://adaptivecards.io/schemas/adaptive-card.json', type: 'AdaptiveCard', version: '1.4',
         body: [{ type: 'TextBlock', text: m.text, weight: 'Bolder', wrap: true }, ...(m.more ? [{ type: 'TextBlock', text: m.more.replace(/\n/g, '\n\n'), wrap: true, isSubtle: true }] : [])] } }] } }),
@@ -192,6 +196,8 @@ export function cleanProviderConfig(type, input, old = {}) {
     if (!v) { if (f.optional) { out[k] = ''; continue; } return { bad: k }; }
     if (f.kind === 'url' && !HTTP_URL.test(v)) return { bad: k };
     if (f.re && !f.re.test(v)) return { bad: k };
+    // an address the service has switched off: refused when typed in anew (a stored one still lets the channel be edited)
+    if (raw && f.retired?.re.test(v)) return { bad: f.retired.key };
     out[k] = f.kind === 'url' ? base(v) : v;
   }
   return { config: out };
@@ -204,6 +210,12 @@ export async function sendProvider(type, c, m) {
   } catch (e) {
     let why = reason(e);
     for (const [k, f] of Object.entries(PROVIDERS[type].fields)) if (f.kind === 'secret' && c[k]) why = why.split(c[k]).join('***');
+    for (const [k, f] of Object.entries(PROVIDERS[type].fields)) if (f.retired && f.retired.re.test(String(c[k] || ''))) why = `${why} - ${f.retired.hint}`;
     throw new Error(why);
   }
+}
+
+/** Names of the fields of a stored channel that hold an address the service has switched off (for the diagnostics) */
+export function retiredFields(type, c = {}) {
+  return Object.entries(PROVIDERS[type]?.fields || {}).filter(([k, f]) => f.retired && f.retired.re.test(String(c[k] || ''))).map(([k]) => k);
 }
