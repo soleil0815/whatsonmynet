@@ -5,9 +5,13 @@ export const CHANGELOG = [
   { version: 'next', de: [
     'Neue Prüfung „Telefonanlage (SIP)“: fragt Anlage, Trunk oder Telefon mit SIP OPTIONS über UDP, TCP oder TLS - ohne Anmeldung, es klingelt nichts. Zeigt, dass der SIP-Dienst wirklich antwortet, nicht nur dass Port 5060 offen ist; über UDP wird bei Verlust wiederholt, mit TLS auch das Zertifikat überwacht',
     'Neue Prüfung „Bildgebung (DICOM)“: Verbindung und C-ECHO („DICOM-Ping“) zu PACS, Röntgen- und Ultraschallgeräten, mit AE-Titel des Geräts und eigenem AE-Titel. Lehnt das Gerät ab, steht der Grund in der Meldung (z. B. eigener AE-Titel dort unbekannt); es werden keine Bilder oder Patientendaten abgefragt',
+    'Neu: Firewalls OPNsense und pfSense anbinden (Hinzufügen → Netzwerk und Firewall). Gelesen wird nur mit GET: Internetleitungen mit Zustand, Latenz und Verlust, VPN-Tunnel (IPsec, WireGuard, OpenVPN) und bei OPNsense anstehende Firmware-Updates - je als Sensor mit Alarm. pfSense braucht das Paket pfSense-pkg-RESTAPI v2; Pre-Shared Keys werden nie gelesen oder gespeichert',
+    'Inventar: Die Kachel „Netzwerk-Controller“ heißt jetzt „Netzwerk und Firewall“',
   ], en: [
     'New check "Phone system (SIP)": asks the phone system, trunk or phone with SIP OPTIONS over UDP, TCP or TLS - without signing in, nothing rings. Shows that the SIP service really answers, not only that port 5060 is open; over UDP lost requests are repeated, with TLS the certificate is watched too',
     'New check "Imaging (DICOM)": association and C-ECHO ("DICOM ping") to PACS, X-ray and ultrasound devices, with the AE title of the device and an own AE title. If the device refuses, the message says why (e.g. own AE title not known there); no images or patient data are asked for',
+    'New: connect OPNsense and pfSense firewalls (Add → Network and firewall). Read with GET only: internet lines with state, latency and loss, VPN tunnels (IPsec, WireGuard, OpenVPN) and, on OPNsense, pending firmware updates - each as a sensor with alarm. pfSense needs the package pfSense-pkg-RESTAPI v2; pre-shared keys are never read or stored',
+    'Inventory: the tile "Network controllers" is now called "Network and firewall"',
   ] },
   { version: '0.61.1', date: '2026-12-03', de: [
     'Server-Hardware: HPE iLO 7 (ab Firmware 1.18) zeigt wieder Netzteile, Lüfter und Verbrauch - iLO 7 meldet die Netzteile nur noch unter „PowerSubsystem“, WhatsOnMyNet las dort bisher nur, wenn der ältere Teil „Power“ ganz fehlte. Jetzt wird je Angabe auf den neueren Teil zurückgegriffen, auch für die Leistung des Netzteils und den Verbrauch des ganzen Servers. Ältere Firmware wird gelesen wie bisher',

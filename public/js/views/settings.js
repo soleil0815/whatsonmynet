@@ -555,6 +555,7 @@ function proxmoxDetail(x) {
   if (d.cloud) return d.kind === 'm365' ? m365Detail(x, d, head) : cloudDetail(x, d, head);
   if (d.kind === 'veeam') return veeamDetail(d, head);
   if (d.kind === 'truenas' || d.kind === 'ceph') return storageDetail(x, d, head);
+  if (FW.includes(d.kind)) return firewallDetail(d, head);
   if (d.netdevices) return netDetail(d, head);
   // Cluster: which node answered, and which nodes can stand in
   const via = x.last_ok && d.via ? h('div', { class: 'note warn' }, t('px.via', { node: d.via.node, url: x.url, error: d.via.error || '' })) : null;
@@ -638,6 +639,37 @@ function netDetail(d, head) {
     (d.ports || []).length ? [h('h3', { class: 'sub-title' }, t('net.ports')), h('div', { class: 'chips' }, d.ports.map((p) => h('span', { class: `badge ${p.up ? 'badge-ok' : ''}` }, p.name)))] : null);
 }
 
+/** Firewall: version and updates, the internet lines with latency and loss, the VPN tunnels - down ones first */
+function firewallDetail(d, head) {
+  const tone = { online: 'ok', off: '', pending: '', down: 'bad', loss: 'warn', delay: 'warn' };
+  const u = d.updates;
+  const upd = u ? h('span', { class: `badge ${u.state === 'none' ? 'badge-ok' : u.state === 'update' || u.state === 'upgrade' ? 'badge-new' : u.state === 'error' ? 'badge-bad' : ''}`, style: { marginLeft: '6px' } },
+    `${t(`fw.upd.${u.state}`, { n: u.count })}${u.reboot ? ` · ${t('fw.upd.reboot')}` : ''}`) : null;
+  const tunnels = [...(d.tunnels || [])].sort((a, b) => Number(a.up) - Number(b.up) || a.type.localeCompare(b.type) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const typeName = { ipsec: 'IPsec', wireguard: 'WireGuard', openvpn: 'OpenVPN' };
+  return h('div', {}, head,
+    (d.missing || []).length ? h('p', { class: 'note warn' }, t('fw.missing', { list: d.missing.join(', ') })) : null,
+    h('p', { class: 'muted small', style: { margin: '0 0 10px' } }, [d.name, d.version].filter(Boolean).join(' '),
+      u && d.latest && d.latest !== d.version && (u.state === 'update' || u.state === 'upgrade') ? ` → ${d.latest}` : '', upd),
+    h('h3', { class: 'sub-title' }, t('fw.gateways')),
+    (d.gateways || []).length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('cl.name')), h('th', {}, t('net.state')), h('th', {}, t('fw.delay')), h('th', {}, t('fw.loss')))),
+      h('tbody', {}, d.gateways.map((g) => h('tr', {},
+        h('td', {}, h('span', { class: 'name' }, g.name), g.address ? h('div', { class: 'sub mono' }, g.address) : null),
+        h('td', {}, h('span', { class: `badge ${tone[g.state] ? `badge-${tone[g.state]}` : ''}` }, t(`fw.st.${g.state}`))),
+        h('td', { class: 'small' }, g.delay !== null ? `${String(g.delay).replace('.', getLang() === 'de' ? ',' : '.')} ms` : '–'),
+        h('td', { class: 'small' }, g.loss !== null ? `${String(g.loss).replace('.', getLang() === 'de' ? ',' : '.')} %` : '–')))))) : h('p', { class: 'muted small' }, t('fw.noGateways')),
+    h('h3', { class: 'sub-title' }, t('fw.tunnels', { n: tunnels.length })),
+    tunnels.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('cl.name')), h('th', {}, t('net.state')), h('th', { class: 'hide-sm' }, t('fw.remote')))),
+      h('tbody', {}, tunnels.map((x) => h('tr', {},
+        h('td', {}, h('span', { class: 'name' }, x.name), h('div', { class: 'sub' }, typeName[x.type] || x.type)),
+        h('td', {}, h('span', { class: `badge ${x.up ? 'badge-ok' : 'badge-bad'}` }, t(x.up ? 'fw.up' : 'fw.down')),
+          // what the badge does not say already (handshake, users, the state of an OpenVPN client)
+          ['connected', 'not connected'].includes(x.text) ? null : h('div', { class: 'sub' }, checkText(x.text, getLang()))),
+        h('td', { class: 'hide-sm mono small' }, x.remote || '–')))))) : h('p', { class: 'muted small' }, t('fw.noTunnels')));
+}
+
 // Text with `code` parts → nodes (no HTML from translations)
 const rich = (text) => String(text).split('`').flatMap((part, i) => (i % 2 ? [h('code', {}, part)]
   : part.split('**').map((x, j) => (j % 2 ? h('strong', {}, x) : x))));
@@ -697,6 +729,7 @@ function confirmServerCert(r, kind) {
 const VIRT = CONN_GROUPS.virt;
 const PUSH = ['hyperv', 'libvirt'];
 const NET = CONN_GROUPS.net;
+const FW = ['opnsense', 'pfsense'];
 const HW = CONN_GROUPS.hw;
 const CLOUD = CONN_GROUPS.cloud;
 // everything that is connected, in the order of the list "Inventory → Connections"
@@ -704,14 +737,14 @@ const ALL = [...VIRT, ...NET, ...HW, ...CLOUD];
 // connected from the page of a device: the new connection belongs to it (sent with the first save)
 let linkTo = null;
 const withDevice = (d) => (linkTo ? { ...d, device_id: linkTo } : d);
-const VIRT_URL = { veeam: 'https://vbr01.firma.local:9419', truenas: 'https://nas01.firma.local', ceph: 'https://ceph-mgr.firma.local:8443', redfish: 'https://idrac-srv01.firma.local', unifi: 'https://unifi.firma.local', omada: 'https://omada.firma.local:8043', mikrotik: 'https://router.firma.local', vmware: 'https://vcenter.firma.local', xcpng: 'https://xcp-master.firma.local', nutanix: 'https://prism.firma.local:9440', ovirt: 'https://engine.firma.local' };
-const VIRT_USER = { veeam: 'FIRMA\\womn-viewer', truenas: 'womn-readonly', ceph: 'womn-readonly', redfish: 'whatsonmynet', unifi: 'whatsonmynet', omada: 'whatsonmynet', mikrotik: 'whatsonmynet', vmware: 'whatsonmynet@vsphere.local', xcpng: 'root', nutanix: 'whatsonmynet', ovirt: 'whatsonmynet@internal' };
+const VIRT_URL = { veeam: 'https://vbr01.firma.local:9419', truenas: 'https://nas01.firma.local', ceph: 'https://ceph-mgr.firma.local:8443', redfish: 'https://idrac-srv01.firma.local', unifi: 'https://unifi.firma.local', omada: 'https://omada.firma.local:8043', mikrotik: 'https://router.firma.local', opnsense: 'https://fw01.firma.local', pfsense: 'https://fw01.firma.local', vmware: 'https://vcenter.firma.local', xcpng: 'https://xcp-master.firma.local', nutanix: 'https://prism.firma.local:9440', ovirt: 'https://engine.firma.local' };
+const VIRT_USER = { veeam: 'FIRMA\\womn-viewer', truenas: 'womn-readonly', ceph: 'womn-readonly', redfish: 'whatsonmynet', unifi: 'whatsonmynet', omada: 'whatsonmynet', mikrotik: 'whatsonmynet', opnsense: 'API-Key', pfsense: 'whatsonmynet', vmware: 'whatsonmynet@vsphere.local', xcpng: 'root', nutanix: 'whatsonmynet', ovirt: 'whatsonmynet@internal' };
 
 /** Step 1: what kind of host */
 function pickVirt(then, kinds = VIRT) {
   if (kinds.length === 1) { then(kinds[0]); return; }
   const pick = (k) => h('button', { type: 'button', class: 'pick', onclick: () => { dlg.close(); then(k); } },
-    h('span', { class: 'pick-ico', html: icon(k === 'pbs' || k === 'veeam' ? 'download' : k === 'truenas' || k === 'ceph' ? 'nas' : NET.includes(k) ? 'accesspoint' : CLOUD.includes(k) ? 'cloud' : HW.includes(k) ? 'server' : 'hypervisor') }),
+    h('span', { class: 'pick-ico', html: icon(k === 'pbs' || k === 'veeam' ? 'download' : k === 'truenas' || k === 'ceph' ? 'nas' : FW.includes(k) ? 'firewall' : NET.includes(k) ? 'accesspoint' : CLOUD.includes(k) ? 'cloud' : HW.includes(k) ? 'server' : 'hypervisor') }),
     h('span', { class: 'pick-title' }, t(`virt.k.${k}`)),
     h('span', { class: 'pick-text' }, t(`virt.what.${k}`)));
   // all kinds at once (Inventory → Connections, the page of a device): in the four groups the menu used to have
@@ -773,7 +806,7 @@ function editVirt(x, kind, reload) {
         field(t('px.ca'), ca, t('virt.caHint')),
         field(t('px.verify'), verify, t('px.verifyHint'))));
   }
-  const m = modal(x ? x.name : HW.includes(kind) ? t('hw.add') : `${t(NET.includes(kind) ? 'net.add' : 'virt.add')}: ${t(`virt.k.${kind}`)}`, form, { wide: true, onSubmit: async () => {
+  const m = modal(x ? x.name : HW.includes(kind) ? t('hw.add') : FW.includes(kind) ? `${t('fw.add')}: ${t(`virt.k.${kind}`)}` : `${t(NET.includes(kind) ? 'net.add' : 'virt.add')}: ${t(`virt.k.${kind}`)}`, form, { wide: true, onSubmit: async () => {
     const d = { ...formData(form), kind };
     if (!d.secret) delete d.secret;
     try {
@@ -1154,6 +1187,20 @@ function hostSummary(x) {
     figures.push(t('vo.fig.devices', { on: d.netdevices.length - off, n: d.netdevices.length }));
     if (d.clients !== undefined && d.kind !== 'mikrotik') figures.push(t('vo.fig.clients', { n: d.clients ?? 0 }));
     deep.push(...d.netdevices.map((y) => `${y.name} ${y.ip || ''} ${y.model || ''}`));
+  } else if (FW.includes(d.kind)) {
+    const gws = d.gateways || []; const tun = d.tunnels || [];
+    const down = gws.filter((g) => g.state === 'down').length;
+    const shaky = gws.filter((g) => g.state === 'loss' || g.state === 'delay').length;
+    if (down) bad(tn('vo.gwDown', { n: down }));
+    if (shaky) warn(tn('vo.gwWarn', { n: shaky }));
+    // (a WireGuard peer without a handshake is often a laptop that is just not connected - no warning for it)
+    const tDown = tun.filter((x) => !x.up).length;
+    const tWarn = tun.filter((x) => !x.up && x.type !== 'wireguard').length;
+    if (tWarn) warn(tn('vo.tunnelsDown', { n: tWarn }));
+    if (d.updates && (d.updates.state === 'update' || d.updates.state === 'upgrade')) warn(tn('vo.updates', { n: d.updates.count || 1 }));
+    figures.push(t('vo.fig.gateways', { on: gws.filter((g) => g.state === 'online').length, n: gws.length }));
+    if (tun.length) figures.push(t('vo.fig.tunnels', { up: tun.length - tDown, n: tun.length }));
+    deep.push(d.version || '', ...gws.map((g) => `${g.name} ${g.address}`), ...tun.map((x) => `${x.name} ${x.remote}`));
   } else if (d.kind === 'redfish') {
     if (d.health === 'critical') bad(t('vo.hwCritical')); else if (d.health === 'warning') warn(t('vo.hwWarning'));
     if (d.power === 'off') bad(t('hw.powerOff'));

@@ -56,7 +56,7 @@ Die MAC-Adresse ist die Identität eines Geräts: Bekommt es eine neue IP, über
 Seit Version 0.60 geht alles vom **Gerät** aus. Das Menü hat nur noch wenige Einträge, und was zu einem Gerät gehört, steht auf seiner Seite:
 
 - **Hinzufügen** - der Knopf oben im Menü bietet alles, was man anlegen kann: Netzwerk scannen, Gerät von Hand, Webseite oder Dienst überwachen, Messwert, Hypervisor und Sicherung, Netzwerk-Controller, Management-Chip, Cloud, Rechner melden lassen, Meldungen empfangen. Ein Klick führt zur richtigen Seite und öffnet dort gleich den Dialog - du musst nicht wissen, wo das steht.
-- **Inventar** - was du hast. Oben zeigen Kacheln, was es gibt - *Geräte*, *Virtualisierung und Sicherung*, *Netzwerk-Controller*, *Server-Hardware*, *Cloud und Dienste* -, jeweils mit Anzahl und rot, wie viele davon Probleme haben (ein Gerät: ein Monitor gestört oder im letzten Scan nicht gesehen, wie der Filter *Mit Problemen*; eine Anbindung: wie der Filter *Probleme* ihrer Liste); ein Klick zeigt die Liste. Die vier Kacheln nach *Geräte* sind die *Anbindungen*: was WhatsOnMyNet über eine Schnittstelle liest - Hypervisoren und Sicherung (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), Netzwerk-Controller (UniFi, Omada, MikroTik), Management-Chips von Servern (iDRAC, iLO …), Cloud-Konten und Microsoft 365.
+- **Inventar** - was du hast. Oben zeigen Kacheln, was es gibt - *Geräte*, *Virtualisierung und Sicherung*, *Netzwerk und Firewall*, *Server-Hardware*, *Cloud und Dienste* -, jeweils mit Anzahl und rot, wie viele davon Probleme haben (ein Gerät: ein Monitor gestört oder im letzten Scan nicht gesehen, wie der Filter *Mit Problemen*; eine Anbindung: wie der Filter *Probleme* ihrer Liste); ein Klick zeigt die Liste. Die vier Kacheln nach *Geräte* sind die *Anbindungen*: was WhatsOnMyNet über eine Schnittstelle liest - Hypervisoren und Sicherung (Proxmox, VMware, Hyper-V, Veeam, TrueNAS …), Netzwerk-Controller (UniFi, Omada, MikroTik), Management-Chips von Servern (iDRAC, iLO …), Cloud-Konten und Microsoft 365.
 - **Geräteseite** - alles zu einem Gerät: Reiter *Zustand* (auf einen Blick), *Überwachung* (alle Monitore und Sensoren dieses Geräts, mit **Überwachen** und **Sensor anlegen**), *Anbindungen* (der Hypervisor mit seinen Knoten, VMs und Speichern, der Management-Chip mit Lüftern und Netzteilen, der Controller …), *Angaben*, *Netzwerk*, *Verlauf*. Ein Access Point oder Switch, den ein Controller verwaltet, zeigt „Verwaltet von …“.
 - **Überwachung** - alles, was überwacht wird, in **einer** Liste, nach Gerät: was gestört ist, steht oben. Der Filter *Erreichbarkeit* zeigt Ping, Ports, Webseiten und Dienste, *Messwerte* die Sensoren (Temperaturen, Füllstände, VMs, Festplatten …). Was zu keinem Gerät im Inventar gehört (eine Webseite draußen, ein Gruppen-Alarm), steht unter *Ohne Gerät*. Die Ansicht *Nach Zustand* oder *Nach Gruppe* gibt es weiter. Reiter *Wartungsfenster* und *Statusseiten*.
 - **Meldungen**, **Berichte**, **Netzwerk scannen**, **Netzplan** und **Standorte** sind geblieben, wie sie waren.
@@ -649,7 +649,7 @@ Mit dem selbstsignierten Zertifikat von WhatsOnMyNet vertraut das Skript genau d
 
 ## Netzwerk-Controller: UniFi, Omada, MikroTik
 
-Unter **Hinzufügen** → *Netzwerk-Controller* liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
+Unter **Hinzufügen** → *Netzwerk und Firewall* liest WhatsOnMyNet die verbreiteten Netzwerk-Systeme - mit einem Konto, das **nur lesen** darf; Adresse eintragen, **Zertifikat abrufen**, Fingerabdruck vergleichen, Konto eintragen. Der Dialog zeigt die Schritte für das jeweilige System.
 
 | System | Konto | Adresse |
 |---|---|---|
@@ -664,6 +664,25 @@ Die Seite zeigt je Controller alle Access Points, Switches und Gateways mit Mode
 **Sensoren:** „AP Flur online“, „Clients an AP Flur“, „CPU …“, „RAM …“, „Clients gesamt“ und „Geräte mit Firmware-Update“.
 
 Auch der **Scan** erkennt diese Geräte jetzt besser an ihren Modellnamen: UniFi (USW = Switch, UAP/U6/U7 = Access Point, UDM/UCG/USG = Gateway, Network-App = Server), Omada (EAP = Access Point, ER = Gateway, OC200/OC300 = Controller), MikroTik (CRS = Switch, cAP/wAP = Access Point) und Aruba Instant On.
+
+## Firewall: OPNsense und pfSense
+
+Die Firewall ist in kleinen Netzen der Punkt, an dem alles hängt: Internetleitung und VPN zu Filialen, Rechenzentrum und Außendienst. Unter **Hinzufügen** → *Netzwerk und Firewall* → *OPNsense* bzw. *pfSense* liest WhatsOnMyNet ihre eigene Schnittstelle - **nur mit GET**, es wird nichts geändert, keine Prüfung und kein Update gestartet.
+
+- **Internetleitungen (Gateways):** Zustand (online, gestört, Paketverlust, hohe Latenz, von Hand abgeschaltet), Latenz und Verlust, wie die Firewall sie selbst misst. Die Grenzen für „Paketverlust“ und „hohe Latenz“ stellst du in der Firewall ein (bei OPNsense *System → Gateways*).
+- **VPN-Tunnel:** IPsec (verbunden oder nicht), WireGuard (verbunden, solange der letzte Handshake höchstens 5 Minuten alt ist) und OpenVPN (Client verbunden; Server läuft, mit Zahl der Einwahlen).
+- **Firmware:** die Version; bei OPNsense auch, ob Updates oder eine neue Version warten (und ob sie einen Neustart brauchen). Das ist das Ergebnis der letzten Prüfung der Firewall selbst - hat sie noch nie nach Updates gesucht, sagt der Sensor genau das, statt „aktuell“ zu melden.
+
+| System | Was es braucht | Konto |
+|---|---|---|
+| **OPNsense** (aktuelle Versionen) | nichts, die REST-API ist eingebaut | eigener Benutzer mit API-Schlüssel; Rechte *Status: IPsec*, *Status: OpenVPN*, *VPN: WireGuard: Status*, *System: Gateways*, für die Updates *System: Firmware*. Schlüssel als Benutzer, Secret als Passwort eintragen |
+| **pfSense** (die Versionen, die das Paket unterstützt - Stand 12/2026 CE 2.8.1 bis 2.9.2, Plus 25.11.1 bis 26.07.2) | das Paket **pfSense-pkg-RESTAPI** v2 von pfrest.org | eigener Benutzer mit nur diesen Rechten: `api-v2-status-gateways-get`, `api-v2-status-ipsec-sas-get`, `api-v2-status-wireguard-peers-get`, `api-v2-status-openvpn-servers-get`, `api-v2-status-openvpn-clients-get`, `api-v2-system-version-get` |
+
+**Wichtig zu OPNsense:** OPNsense vergibt Rechte je Seite, reine Leserechte gibt es nicht. Mit *System: Gateways* könnte der Schlüssel auch Gateways ändern, mit *System: Firmware* auch Updates und einen Neustart auslösen, die Status-Rechte erlauben z. B. das Trennen eines Tunnels. WhatsOnMyNet schickt nur GET-Abfragen (ein Test stellt das sicher), der Schlüssel liegt verschlüsselt und geht nur an die eingetragene Adresse mit bestätigtem Zertifikat. Wer ein Recht nicht vergeben will, lässt es weg: Der Rest wird trotzdem gelesen, und die Seite sagt, welche Rechte fehlen.
+
+**pfSense:** Ohne das REST-API-Paket hat pfSense keine Schnittstelle zum Lesen. Es zeigt keine anstehenden Updates; IPsec-Tunnel erscheinen nur, solange sie aufgebaut sind (ein Sensor auf einen Tunnel meldet „nicht gefunden“, wenn er weg ist). Die Konfiguration der Tunnel wird bewusst nicht gelesen, denn sie enthält die Pre-Shared Keys; auch den Pre-Shared Key eines WireGuard-Peers, den die Statusabfrage mitliefert, verwirft WhatsOnMyNet sofort.
+
+**Sensoren:** „Leitung WAN“ (Zustand), „Latenz WAN“ (Alarm ab 150 ms), „Paketverlust WAN“ (ab 10 %), „VPN Filiale Nord“ und „Firmware-Updates“. Wird die Firewall automatisch überwacht, bekommen alle Leitungen, die Updates und die Tunnel, die gerade verbunden sind, einen Sensor - ein Tunnel, der absichtlich getrennt ist (z. B. ein WireGuard-Peer eines Laptops), also nicht.
 
 ## Server-Hardware: iDRAC, iLO, XClarity, Supermicro (Redfish)
 

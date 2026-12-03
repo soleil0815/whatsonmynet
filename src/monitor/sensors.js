@@ -390,6 +390,8 @@ export function proxmoxCheck(db, m, { staleMin = 30 } = {}) {
     return { ok: !!x.good, ms: null, message: `${label}: ${x.text || x.value}`, data: { state: x.good ? 'ok' : 'critical' } };
   }
   if (x.value === null || x.value === undefined) {
+    // the source says why there is no value (a firewall that has not looked for updates yet …)
+    if (x.why) return { ok: false, ms: null, message: `${label}: ${x.why}` };
     // missing rights only when the host said so; else the node just did not deliver the value this time
     const rights = (parse(h.data, {}).missing || []).length > 0;
     if (o.metric === 'poolScrub') return { ok: false, ms: null, message: `${label}: no scrub found - start one (zpool scrub) or set up a monthly one` };

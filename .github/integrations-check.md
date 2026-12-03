@@ -70,6 +70,6 @@ the open points and the suggestions. The next run looks at what appeared since t
 | Date | Suggestion | Benefit | Effort | Source |
 |---|---|---|---|---|
 | (earlier) | SNMPv3 traps; Wazuh forwarding of chosen messages; software inventory from the machine scripts | see `.github/integrations.md` section 9 | – | – |
-| 2026-12-03 | OPNsense/pfSense API: gateways/WAN state, VPN tunnels (IPsec, WireGuard, OpenVPN), pending firmware updates | the firewall and VPN are the single point of failure of a small office; today only recognised by its web interface | medium | https://docs.opnsense.org/development/api.html |
+| 2026-12-03 | **built (next release)** - OPNsense/pfSense API: gateways/WAN state, VPN tunnels (IPsec, WireGuard, OpenVPN), pending firmware updates | the firewall and VPN are the single point of failure of a small office; today only recognised by its web interface | medium | https://docs.opnsense.org/development/api.html |
 | 2026-12-03 | **built (next release)** - DICOM C-ECHO check for PACS, X-ray and ultrasound devices | medical practices: shows the imaging device accepts associations, not only an open port | small–medium | https://dicom.nema.org/medical/dicom/current/output/chtml/part04/sect_A.3.html |
 | 2026-12-03 | **built (next release)** - SIP OPTIONS check for phone systems, trunks and IP phones (3CX, Asterisk, Fritz!Box) | phones are critical in practices and offices; port 5060 open says little | small | https://www.rfc-editor.org/rfc/rfc3261#section-11 |

@@ -37,6 +37,8 @@ export function hostPicks(kind) {
   if (kind === 'pbs') return [['datastore', 3], ['tasksFailed', 1]];
   if (kind === 'redfish') return [['rfHealth', 1], ['rfTemp', 1]];
   if (['unifi', 'omada', 'mikrotik'].includes(kind)) return [['netOnline', 6]];
+  // Firewall: the internet lines, the tunnels that are up now (one that is down on purpose is not watched), updates
+  if (['opnsense', 'pfsense'].includes(kind)) return [['fwGateway', 4], ['fwTunnel', 10, (x) => x.value === 'up'], ['fwUpdates', 1]];
   // Cloud: what the provider itself reports as broken - its alarms, its checks of the VMs, the databases, the load balancers
   if (kind === 'veeam') return [['jobsFailed', 1], ['repoUsed', 3]];
   if (kind === 'truenas') return [['pool', 8], ['poolUsed', 8], ['nasAlertsCrit', 1], ['replication', 10]];
