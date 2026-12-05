@@ -84,3 +84,15 @@ test('a device deleted by mistake can be adopted again from the newest scan', as
   const again = await call('POST', `/api/scans/${scan}/adopt`, { ids: [rid] });
   assert.equal(again.data.created.length, 1, `adopted again: ${JSON.stringify(again.data)}`);
 });
+
+test('deleting several devices at once reopens their results in the newest scan as well', async () => {
+  const scan = Number(db.prepare("INSERT INTO scans(kind,status,targets,started_at,user) VALUES('network','running',?,?,'x')").run(JSON.stringify([{ cidr: '10.0.30.0/24', locationId: null }]), new Date().toISOString()).lastInsertRowid);
+  const rid = Number(db.prepare("INSERT INTO scan_results(scan_id,ip,mac,hostname,vendor,detected_type,confidence,facts,status) VALUES(?,'10.0.30.20','aa:bb:cc:00:30:20','PRN-0002','','printer',0.8,?,'pending')")
+    .run(scan, JSON.stringify({ ports: [9100], classification: { type: 'printer' } })).lastInsertRowid);
+  ctx.inventory.applyResult(rid);
+  db.prepare("UPDATE scans SET status='done', finished_at=? WHERE id=?").run(new Date().toISOString(), scan);
+  ctx.inventory.finishScan(scan);
+  const id = (await call('POST', `/api/scans/${scan}/adopt`, { ids: [rid] })).data.created[0];
+  assert.equal(ctx.inventory.bulkRemove([id]), 1);
+  assert.equal((await call('POST', `/api/scans/${scan}/adopt`, { ids: [rid] })).data.created.length, 1);
+});

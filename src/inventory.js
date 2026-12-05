@@ -188,15 +188,23 @@ export function createInventory(db) {
     return renamed ? { ...get(id), renamedMonitors: renamed } : get(id);
   }
 
+  /**
+   * Deletes one device (inside a transaction of the caller): its monitors and every list that names it, and its results
+   * in the newest scan of their subnet are open again (deleted by mistake: adopt it again right away, as for an ignored
+   * device brought back) - older ones stay as they were. False: there was no such device.
+   */
+  function deleteDevice(id) {
+    const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
+    const results = db.prepare('SELECT id, scan_id, ip, location_id FROM scan_results WHERE device_id=?').all(id).filter((r) => !isOutdated(r));
+    if (!db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) return false;
+    for (const r of results) db.prepare("UPDATE scan_results SET status='new', handled=NULL, device_id=NULL WHERE id=?").run(r.id);
+    forgetDevices(db, [id], mons);
+    return true;
+  }
+
   function remove(id) {
     db.transaction(() => {
-      const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
-      // its results in the newest scan of their subnet are open again (deleted by mistake: adopt it again right away,
-      // as for an ignored device brought back) - older ones stay as they were
-      const results = db.prepare('SELECT id, scan_id, ip, location_id FROM scan_results WHERE device_id=?').all(id).filter((r) => !isOutdated(r));
-      if (!db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) throw new HttpError(404, 'err.notFound');
-      for (const r of results) db.prepare("UPDATE scan_results SET status='new', handled=NULL, device_id=NULL WHERE id=?").run(r.id);
-      forgetDevices(db, [id], mons);
+      if (!deleteDevice(id)) throw new HttpError(404, 'err.notFound');
     })();
   }
 
@@ -595,12 +603,7 @@ export function createInventory(db) {
 
   function bulkRemove(deviceIds) {
     let n = 0;
-    db.transaction(() => {
-      for (const id of deviceIds) {
-        const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
-        if (db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) { n++; forgetDevices(db, [id], mons); }
-      }
-    })();
+    db.transaction(() => { for (const id of deviceIds) if (deleteDevice(id)) n++; })();
     return n;
   }
 

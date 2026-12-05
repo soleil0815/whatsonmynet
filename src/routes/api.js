@@ -941,7 +941,7 @@ export function createApi(ctx) {
   });
   r.post('/users/:id/password', admin, (req, res) => {
     const id = idParam(req);
-    // the own password only with the current one (/me/password): otherwise a stolen admin session could take the account
+    // the own password only with the current one (/me/password), as for everybody - the admin route is for others
     if (id === req.user.id) throw new HttpError(400, 'err.ownAccount');
     users.setPassword(id, req.body.password);
     sessions.destroyAllForUser(id, id === req.user.id ? req.sessionId : null);
