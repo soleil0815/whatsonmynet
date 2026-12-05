@@ -420,7 +420,9 @@ export function createMonitoringApi(ctx) {
   // Proxmox hosts: names and values for editors (monitor form), everything else for admins
   r.get('/proxmox', editor, (req, res) => {
     const list = ctx.proxmox.list();
-    res.json(req.user.role === 'admin' ? list : list.map((h) => ({ id: h.id, name: h.name, kind: h.kind, device_id: h.device_id, device_name: h.device_name })));
+    // the device a connection belongs to may be in another location: not for users limited to locations
+    res.json(req.user.role === 'admin' ? list : list.map((h) => ({ id: h.id, name: h.name, kind: h.kind,
+      device_id: req.scope ? null : h.device_id, device_name: req.scope ? null : h.device_name })));
   });
   // the device a connection belongs to (null: none) - chosen by someone, then no longer changed by its address
   r.put('/proxmox/:id/device', admin, (req, res) => {

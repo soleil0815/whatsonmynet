@@ -4,6 +4,8 @@ import { newSecret, verifyTotp, newRecoveryCodes, useRecoveryCode } from './totp
 import { HttpError, line, oneOf } from '../lib/http.js';
 import { ROLES } from './session.js';
 import { log } from '../lib/log.js';
+// a new account has never seen the old layout: the "what has moved" guide is not for it
+import { GUIDE } from '../../public/js/guideversion.js';
 
 export const MIN_PASSWORD = 10;
 export const LANGS = ['de', 'en'];
@@ -127,8 +129,8 @@ export function createUsers(db) {
       const cur = byName.get(info.username);
       if (cur && cur.source !== 'ldap') throw new HttpError(409, 'err.userExists');
       if (!cur) {
-        db.prepare("INSERT INTO users(username,display_name,email,password_hash,role,source,ext_dn,created_at,theme) VALUES(?,?,?,'',?,'ldap',?,?,'system')")
-          .run(info.username, info.display_name || '', info.email || '', info.role, info.dn, now);
+        db.prepare("INSERT INTO users(username,display_name,email,password_hash,role,source,ext_dn,created_at,theme,guide) VALUES(?,?,?,'',?,'ldap',?,?,'system',?)")
+          .run(info.username, info.display_name || '', info.email || '', info.role, info.dn, now, GUIDE);
       } else {
         // The directory must never leave the program without an active admin (wrong group change, renamed group):
         // the last one keeps the role until another admin exists
@@ -147,8 +149,8 @@ export function createUsers(db) {
       const pw = checkPassword(input.password, v.username);
       if (byName.get(v.username)) throw new HttpError(409, 'err.userExists', undefined, 'username');
       const now = new Date().toISOString();
-      const r = db.prepare('INSERT INTO users(username,display_name,email,password_hash,role,language,theme,created_at,password_changed_at) VALUES(?,?,?,?,?,?,?,?,?)')
-        .run(v.username, v.display_name, v.email, hashPassword(pw), v.role, v.language, v.theme || 'system', now, now);
+      const r = db.prepare('INSERT INTO users(username,display_name,email,password_hash,role,language,theme,created_at,password_changed_at,guide) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(v.username, v.display_name, v.email, hashPassword(pw), v.role, v.language, v.theme || 'system', now, now, GUIDE);
       if (v.role !== 'admin' && 'locations' in input) setLocations(Number(r.lastInsertRowid), input.locations);
       return this.get(r.lastInsertRowid);
     },

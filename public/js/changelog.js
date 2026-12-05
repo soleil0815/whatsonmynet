@@ -4,8 +4,26 @@
 export const CHANGELOG = [
   { version: 'next', de: [
     'Protokoll: Das Entfernen alter Meldungen steht höchstens einmal pro Stunde im Protokoll, mit der Zahl seit dem letzten Eintrag - bisher alle 10 Minuten, und während der Speicherplatz an die Festplatte zurückging sogar jede Sekunde. Ein großes Aufräumen (kürzere Aufbewahrung, kleinere Grenze) steht weiter sofort drin',
+    'Sicherheit: Eine Prüfung „Telefonanlage (SIP)“ über UDP an eine Broadcast-Adresse oder ein nicht erreichbares Netz beendete das ganze Programm (und nach jedem Neustart wieder) - jetzt ist sie einfach gestört, mit dem Grund',
+    'Sicherheit: Die Datenbank-Prüfung MariaDB/MySQL prüft mit eingeschalteter Zertifikatsprüfung jetzt auch den Namen im Zertifikat, bevor sie sich anmeldet - bisher reichte ein gültiges Zertifikat für einen anderen Namen',
+    'Sicherheit: Eine Sicherung einspielen bringt erneuerte Schlüssel von Hyper-V/KVM-Hosts, erneuerte Links von Statusseiten und den früheren Standort eines Scan-Agenten nicht mehr zurück',
+    'Sicherheit: Kennwort und Zwei-Faktor-Anmeldung des eigenen Kontos ändert ein Administrator nur noch unter „Mein Konto“ (mit seinem Kennwort), nicht mehr über die Benutzerliste',
+    'Ein Absturz genau beim Schreiben des Zertifikats konnte eine leere Schlüsseldatei hinterlassen, mit der HTTPS danach nicht mehr ging - solche Reste werden jetzt nicht mehr übernommen',
+    'Geräte zusammenführen löscht keine Prüfung eines anderen Geräts mehr, die zufällig dieselbe Adresse prüft, und nimmt die Anbindungen (Hypervisor, Firewall …) des zusammengeführten Eintrags mit',
+    'Ein versehentlich gelöschtes Gerät lässt sich aus dem letzten Scan gleich wieder übernehmen; ein gelöschter Server zeigt seine Hardware nicht mehr bei einem neuen Gerät',
+    'Port-Auslastung: Nach einer einzelnen ausgefallenen Abfrage zeigte der NAS-Port einmal die doppelte Last (Fehlalarm „Auslastung ≥ 80 %“) - jetzt gibt es dann einmal keinen Wert',
+    'Bedienung: Auf Standorte beschränkte Konten bekommen beim Gerät keinen Standort „Keiner“ mehr angeboten und auf der Scan-Seite einen klaren Hinweis, wenn ihre Standorte noch keine Subnetze haben; neue Konten sehen die Einführung „Was ist wo“ nicht mehr; Einzahl („1 Monitor gestört“), Texte und Übersetzungen verbessert',
   ], en: [
     'Log: removing old messages is written to the log at most once an hour, with the number since the last line - so far every 10 minutes, and while the space went back to the disk even every second. A large cleanup (shorter keeping, smaller limit) is still written at once',
+    'Security: a "Phone system (SIP)" check over UDP to a broadcast address or an unreachable network ended the whole program (and again after each restart) - now it is simply down, with the reason',
+    'Security: the MariaDB/MySQL database check now also checks the name in the certificate (with the certificate check switched on) before it signs in - so far a valid certificate for another name was enough',
+    'Security: restoring a backup no longer brings back renewed keys of Hyper-V/KVM hosts, renewed links of status pages or the former location of a scan agent',
+    'Security: an administrator changes the password and two-factor sign-in of the own account only under "My account" (with the password), no longer through the user list',
+    'A crash exactly while the certificate was written could leave an empty key file after which HTTPS no longer worked - such leftovers are no longer taken',
+    'Merging devices no longer deletes a check of another device that happens to check the same address, and takes the connections (hypervisor, firewall …) of the merged entry along',
+    'A device deleted by mistake can be adopted again from the last scan right away; a deleted server no longer shows its hardware on a new device',
+    'Port load: after a single failed poll a NAS port showed twice its load once (false alarm "load ≥ 80 %") - now there is no value that one time',
+    'Usability: accounts limited to locations are no longer offered the location "None" for a device and get a clear hint on the scan page when their locations have no subnets yet; new accounts no longer see the "what has moved" guide; singular ("1 monitor down"), texts and translations improved',
   ] },
   { version: '0.62.0', date: '2026-12-03', de: [
     'Neue Prüfung „Telefonanlage (SIP)“: fragt Anlage, Trunk oder Telefon mit SIP OPTIONS über UDP, TCP oder TLS - ohne Anmeldung, es klingelt nichts. Zeigt, dass der SIP-Dienst wirklich antwortet, nicht nur dass Port 5060 offen ist; über UDP wird bei Verlust wiederholt, mit TLS auch das Zertifikat überwacht',

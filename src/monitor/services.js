@@ -104,15 +104,21 @@ export const dockerError = (e) => netMessage(e);
 const shortVersion = (s) => String(s || '').split(/[\s,(]/).slice(0, 2).join(' ').slice(0, 60);
 
 // pin: { address, family } checked before (monitors of non-admins, see checks.js): the connection goes to exactly that
-// address, TLS still checks the certificate against the host name
+// address, TLS still checks the certificate against the host name (mysql2 checks the name only with verifyIdentity)
+// mysql2 sends no server name for an IP target, and Node then checks the certificate against "localhost" - unless the
+// socket carries the address it was opened for (as Node itself records it for names)
+function ipNamed(sock, host) {
+  if (net.isIP(host)) sock._host = host;
+  return sock;
+}
 export async function mysqlCheck({ host, port, user, password, database, tls: useTls, verify = false, pin = null }, timeoutS = 10) {
   const { default: mysql } = await import('mysql2/promise');
   const t0 = Date.now();
   let conn;
   try {
     conn = await withTimeout(mysql.createConnection({ host, port, user: user || undefined, password: password || undefined, database: database || undefined,
-      connectTimeout: timeoutS * 1000, ssl: useTls ? { rejectUnauthorized: !!verify } : undefined, multipleStatements: false,
-      ...(pin ? { stream: () => net.connect({ host: pin.address, port }) } : {}) }), timeoutS * 1000);
+      connectTimeout: timeoutS * 1000, ssl: useTls ? { rejectUnauthorized: !!verify, verifyIdentity: !!verify } : undefined, multipleStatements: false,
+      ...(pin || (useTls && verify && net.isIP(host)) ? { stream: () => ipNamed(net.connect({ host: pin ? pin.address : host, port }), host) } : {}) }), timeoutS * 1000);
     const [rows] = await withTimeout(conn.query('SELECT VERSION() AS v'), timeoutS * 1000);
     const ms = Date.now() - t0;
     const v = String(rows?.[0]?.v || '');

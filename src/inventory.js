@@ -8,7 +8,7 @@ import { HttpError, line, str, isoDate, oneOf } from './lib/http.js';
 import { normalizeMac, isIPv4, ipSortKey, cidrContains, parseCidr } from './lib/net.js';
 import { TYPES, isTelematik, suggestName } from './scan/classify.js';
 import { bestWebUrl } from './scan/engine.js';
-import { forgetDevices } from './lib/idlists.js';
+import { forgetDevices, replaceConnectionDevice } from './lib/idlists.js';
 import { csvCell } from './lib/csv.js';
 import { onDeviceChanged, followUrl } from './devicechange.js';
 import { inScope } from './auth/scope.js';
@@ -191,7 +191,11 @@ export function createInventory(db) {
   function remove(id) {
     db.transaction(() => {
       const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
+      // its results in the newest scan of their subnet are open again (deleted by mistake: adopt it again right away,
+      // as for an ignored device brought back) - older ones stay as they were
+      const results = db.prepare('SELECT id, scan_id, ip, location_id FROM scan_results WHERE device_id=?').all(id).filter((r) => !isOutdated(r));
       if (!db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) throw new HttpError(404, 'err.notFound');
+      for (const r of results) db.prepare("UPDATE scan_results SET status='new', handled=NULL, device_id=NULL WHERE id=?").run(r.id);
       forgetDevices(db, [id], mons);
     })();
   }
@@ -423,6 +427,10 @@ export function createInventory(db) {
       db.prepare('UPDATE events_in SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE event_senders SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare("UPDATE event_rules SET match=json_set(match, '$.deviceId', ?) WHERE json_extract(match, '$.deviceId') = ?").run(keepId, dropId);
+      // its connections (hypervisor, controller, firewall …) go with it - the delete below would leave them without a
+      // device, and one chosen by hand is then never linked again; the kept one's own connections stay as they are
+      db.prepare('UPDATE proxmox_hosts SET device_id=? WHERE device_id=?').run(keepId, dropId);
+      replaceConnectionDevice(db, dropId, keepId);
       for (const tbl of ['snmp_status', 'printer_status', 'host_reports']) {
         if (!db.prepare(`SELECT 1 FROM ${tbl} WHERE device_id=?`).get(keepId)) db.prepare(`UPDATE ${tbl} SET device_id=? WHERE device_id=?`).run(keepId, dropId);
       }

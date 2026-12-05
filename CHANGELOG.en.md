@@ -7,6 +7,15 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 ## Next version (not released yet)
 
 - Log: removing old messages is written to the log at most once an hour, with the number since the last line - so far every 10 minutes, and while the space went back to the disk even every second. A large cleanup (shorter keeping, smaller limit) is still written at once
+- Security: a "Phone system (SIP)" check over UDP to a broadcast address or an unreachable network ended the whole program (and again after each restart) - now it is simply down, with the reason
+- Security: the MariaDB/MySQL database check now also checks the name in the certificate (with the certificate check switched on) before it signs in - so far a valid certificate for another name was enough
+- Security: restoring a backup no longer brings back renewed keys of Hyper-V/KVM hosts, renewed links of status pages or the former location of a scan agent
+- Security: an administrator changes the password and two-factor sign-in of the own account only under "My account" (with the password), no longer through the user list
+- A crash exactly while the certificate was written could leave an empty key file after which HTTPS no longer worked - such leftovers are no longer taken
+- Merging devices no longer deletes a check of another device that happens to check the same address, and takes the connections (hypervisor, firewall …) of the merged entry along
+- A device deleted by mistake can be adopted again from the last scan right away; a deleted server no longer shows its hardware on a new device
+- Port load: after a single failed poll a NAS port showed twice its load once (false alarm "load ≥ 80 %") - now there is no value that one time
+- Usability: accounts limited to locations are no longer offered the location "None" for a device and get a clear hint on the scan page when their locations have no subnets yet; new accounts no longer see the "what has moved" guide; singular ("1 monitor down"), texts and translations improved
 
 ## 0.62.0 - 2026-12-03
 

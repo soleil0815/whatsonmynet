@@ -10,7 +10,8 @@
 #   - npm security fixes that need no version jump ("npm audit fix", never --force).
 # Checks: tests with the updated packages, build natively for amd64 and arm64 (no QEMU), smoke test per
 #   architecture, compare with the published image (nothing changed → nothing happens), Trivy on both platforms
-#   (fixable HIGH/CRITICAL blocks). Only if everything passed: tag v<version>-s<n>, image <version>-s<n> and
+#   (fixable HIGH/CRITICAL blocks when made public more than 14 days ago; newer ones are listed as time-limited
+#   exceptions, see .github/scripts/trivy-check.sh). Only if everything passed: tag v<version>-s<n>, image <version>-s<n> and
 #   latest, GitHub release with the changed packages, offline images and checksums. Published tags are never
 #   overwritten. A failure publishes nothing; GitHub sends an e-mail and the cause is shown on the run.
 name: Security update

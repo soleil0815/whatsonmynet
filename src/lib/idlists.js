@@ -88,9 +88,25 @@ export function replaceMonitorId(db, from, to) {
   for (const l of MONITOR_ID_LISTS) replaceId(db, l.table, l.column, from, to, l.idOf, l.withId);
 }
 
+/**
+ * A device id inside what a connection read (the server behind a management chip, the devices of a network controller)
+ * → another one (merge) or none (deleted). Ids are given again after a delete: a stale one would show this hardware on
+ * a new device - maybe of another location - until the next successful poll, which for a retired server never comes.
+ */
+export function replaceConnectionDevice(db, from, to = null) {
+  const rows = db.prepare("SELECT id, data FROM proxmox_hosts WHERE json_valid(data) AND (json_extract(data, '$.deviceId') = ? OR EXISTS (SELECT 1 FROM json_each(data, '$.netdevices') x WHERE json_extract(x.value, '$.deviceId') = ?))").all(Number(from), Number(from));
+  for (const r of rows) {
+    const d = JSON.parse(r.data);
+    if (Number(d.deviceId) === Number(from)) d.deviceId = to;
+    for (const x of Array.isArray(d.netdevices) ? d.netdevices : []) if (x && Number(x.deviceId) === Number(from)) x.deviceId = to;
+    db.prepare('UPDATE proxmox_hosts SET data=? WHERE id=?').run(JSON.stringify(d), r.id);
+  }
+}
+
 /** Devices deleted: out of reports, and their monitors out of everything above */
 export function forgetDevices(db, ids, monitorIds = []) {
   for (const id of ids) dropId(db, 'reports', 'device_ids', id, offReport(db));
+  for (const id of ids) replaceConnectionDevice(db, id, null);
   // an event rule for only this device is switched off (the id could be given to another device later); its messages
   // stay, without the device (they live in their own file - no foreign key does it there)
   for (const id of ids) {

@@ -475,7 +475,7 @@ async function users(body, _s, reload) {
         h('td', { class: 'hide-sm' }, fmtDate(u.last_login, getLang())),
         h('td', { class: 'min' }, h('div', { class: 'actions' },
           btn(t('edit'), { class: 'btn btn-sm', onclick: () => edit(u) }),
-          u.source === 'ldap' ? null : btn(t('users.resetPassword'), { class: 'btn btn-sm btn-ghost', onclick: () => setPw(u) }),
+          u.source === 'ldap' || u.id === state.user.id ? null : btn(t('users.resetPassword'), { class: 'btn btn-sm btn-ghost', onclick: () => setPw(u) }),
           u.totp_enabled && u.id !== state.user.id ? btn(t('tf.reset'), { class: 'btn btn-sm btn-ghost', onclick: async () => {
             if (!await confirmDialog(t('tf.reset'), t('tf.resetConfirm', { name: u.username }), t('tf.reset'), t('cancel'), { danger: true })) return;
             try { await del(`/users/${u.id}/2fa`); toast(t('saved')); reload(); } catch (ex) { fail(ex); }
@@ -1757,7 +1757,7 @@ async function ignored(body, _s, reload) {
       h('tbody', {}, list.map((x) => h('tr', {},
         h('td', { class: 'mono' }, x.mac || '–'), h('td', { class: 'mono' }, x.ip || '–'), h('td', {}, x.label || '–'),
         h('td', { class: 'min' }, btn(t('ign.remove'), { class: 'btn btn-sm', onclick: async () => {
-          try { await del(`/ignored/${x.id}`); reload(); } catch (ex) { fail(ex); }
+          try { await del(`/ignored/${x.id}`); toast(t('ign.restored')); reload(); } catch (ex) { fail(ex); }
         } }))))))) : h('p', { class: 'muted' }, t('ign.empty'))));
 }
 

@@ -102,7 +102,8 @@ export function inventoryTiles(active) {
 // ---------- the short guide after a change of the layout ----------
 
 // Which guide this version brings: someone who has seen it (or skipped it) does not get it again
-export const GUIDE = '0.60';
+import { GUIDE } from './guideversion.js';
+export { GUIDE };
 const older = (a, b) => { const x = String(a || '0').split('.').map(Number); const y = b.split('.').map(Number); for (let k = 0; k < 3; k++) { if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) < (y[k] || 0); } return false; };
 
 const STEPS = [

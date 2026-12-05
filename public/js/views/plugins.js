@@ -90,8 +90,8 @@ function formatHelp(choices) {
     h('h2', { class: 'section-title' }, t('plg.formatTitle')),
     h('p', { class: 'muted small', style: { marginTop: 0 } }, t('plg.formatLead')),
     h('div', { class: 'plg-formats' },
-      h('div', {}, h('b', { class: 'small' }, t('plg.formatValue')), h('pre', { class: 'code' }, 'Backup-Alter: 26 h\nOffene Tickets: 12\nFreier Speicher: 1,5 GB'), h('p', { class: 'muted small' }, t('plg.formatValueHint'))),
-      h('div', {}, h('b', { class: 'small' }, t('plg.formatCheck')), h('pre', { class: 'code' }, '0 Backup count=12 letzte Sicherung vor 2 h\n2 Lizenzserver - lic01 nicht erreichbar'), h('p', { class: 'muted small' }, t('plg.formatCheckHint')))),
+      h('div', {}, h('b', { class: 'small' }, t('plg.formatValue')), h('pre', { class: 'code' }, t('plg.exValue')), h('p', { class: 'muted small' }, t('plg.formatValueHint'))),
+      h('div', {}, h('b', { class: 'small' }, t('plg.formatCheck')), h('pre', { class: 'code' }, t('plg.exCheck')), h('p', { class: 'muted small' }, t('plg.formatCheckHint')))),
     h('p', { class: 'muted small', style: { margin: '8px 0 0' } }, t('plg.where', { win: choices.dirs.windows, linux: choices.dirs.linux })));
 }
 

@@ -18,6 +18,9 @@ const WORDS = {
   'no temperatures': 'keine Temperaturen', 'no faults': 'keine Störungen', 'system, fans, power supply normal': 'System, Lüfter und Netzteil in Ordnung',
   'switched off by hand': 'von Hand abgeschaltet', 'waiting for the first measurement': 'wartet auf die erste Messung', connected: 'verbunden', 'not connected': 'nicht verbunden',
   'not running': 'läuft nicht', 'no handshake yet': 'noch kein Handshake',
+  // states of IPsec (strongSwan) and OpenVPN tunnels as pfSense reports them
+  connecting: 'verbindet', reconnecting: 'verbindet neu', rekeying: 'erneuert Schlüssel', deleting: 'wird abgebaut', installed: 'eingerichtet',
+  established: 'verbunden', created: 'angelegt', wait: 'wartet', auth: 'Anmeldung', get_config: 'holt Einstellungen', assign_ip: 'bekommt Adresse', exiting: 'wird beendet',
   'the firewall has not checked for updates yet - check once under System → Firmware or turn on its daily check': 'die Firewall hat noch nicht nach Updates gesucht - einmal unter System → Firmware prüfen oder ihre tägliche Prüfung einschalten',
   'sign-in refused - API key, user or password wrong': 'Anmeldung abgelehnt - API-Schlüssel, Benutzer oder Passwort falsch',
   'no OPNsense API at this address - is it the address of the web interface of an OPNsense?': 'keine OPNsense-API unter dieser Adresse - ist das die Adresse der Weboberfläche einer OPNsense?',

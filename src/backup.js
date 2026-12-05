@@ -13,6 +13,7 @@ import { HttpError } from './lib/http.js';
 import { decrypt } from './lib/crypto.js';
 import { log } from './lib/log.js';
 import { backupDatabase, MIGRATIONS, migrate, tidyBackups } from './db.js';
+import { newLink } from './statuspages.js';
 import { gzipFileSync, gunzipFile, isGzip, freeName } from './lib/gz.js';
 import zlib from 'node:zlib';
 
@@ -77,9 +78,13 @@ function trialMigration(file) {
 // sign-in data are taken from the current database. Accounts, scan agents and host keys are the same ones only with
 // the same id AND the same creation time (ids may be given again after a delete). What a person may do counts as
 // sign-in data too: today's role and location limits (a user demoted or limited since must not get the old rights
-// back), and the SNMP access data a scan agent gets (narrowed since → not widened again by a restore).
+// back), and the SNMP access data a scan agent gets (narrowed since → not widened again by a restore) and its location
+// (moved since → not back to the old location's devices and SNMP data). The same holds for the keys of Hyper-V/KVM hosts
+// that send their values (push) and the secret links of status pages: renewed or deleted since → the old one stays dead.
+// hosts that send their values with a key of ours (virt.js PUSH_KINDS; not imported: virt.js and proxmox.js load each other)
+export const PUSH_KEY_KINDS = ['hyperv', 'libvirt'];
 const USER_CRED = ['password_hash', 'password_changed_at', 'active', 'role', 'totp_secret', 'totp_enabled', 'totp_last_step', 'recovery_codes'];
-const AGENT_CRED = ['token_hash', 'enabled', 'snmp_mode', 'snmp_communities', 'snmp_v3'];
+const AGENT_CRED = ['token_hash', 'enabled', 'location_id', 'snmp_mode', 'snmp_communities', 'snmp_v3'];
 const hasTable = (d, t) => !!d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t);
 const colsOf = (d, t) => (hasTable(d, t) ? d.prepare(`SELECT name FROM pragma_table_info('${t}')`).all().map((c) => c.name) : []);
 const keycheckOf = (d) => { try { return d.prepare("SELECT value FROM settings WHERE key='_keycheck'").get()?.value || ''; } catch { return ''; } };
@@ -106,6 +111,10 @@ function readCredentials(live) {
     scopes: hasTable(live, 'user_locations') ? live.prepare('SELECT ul.user_id, l.id, l.created_at FROM user_locations ul JOIN locations l ON l.id=ul.location_id').all()
       .reduce((m, r) => m.set(r.user_id, [...(m.get(r.user_id) || []), { id: r.id, created_at: r.created_at }]), new Map()) : null,
     hostTokens: rows('host_tokens', ['token_hash']),
+    pushHosts: rows('proxmox_hosts', ['kind', 'secret']),
+    statusPages: rows('status_pages', ['slug', 'access']),
+    // an agent's location is the same one only with its creation time (checked in the restored database)
+    locations: hasTable(live, 'locations') ? new Map(live.prepare('SELECT id, created_at FROM locations').all().map((l) => [l.id, l.created_at])) : null,
     apiTokens: live.prepare("SELECT value FROM settings WHERE key='api.tokens'").get()?.value ?? null,
   };
 }
@@ -160,7 +169,17 @@ function carryCredentials(r, cred) {
       const set = r.prepare(`UPDATE agents SET ${cols.map((c) => `${c}=?`).join(',')} WHERE id=?`);
       for (const a of list) {
         const now = cred.agents.get(a.id);
-        if (same(now, a)) set.run(...cols.map((c) => (c === 'enabled' ? now.enabled ?? 1 : now[c])), a.id);
+        if (!same(now, a)) continue;
+        // today's location must be the same one in the backup (id and creation time), otherwise the agent stays off
+        // (with the backup's location: today's key, but nothing it could do until an admin looks at it)
+        if (cols.includes('location_id') && (!cred.locations || !hasTable(r, 'locations')
+          || r.prepare('SELECT created_at FROM locations WHERE id=?').get(now.location_id)?.created_at !== cred.locations.get(now.location_id))) {
+          const keep = cols.filter((c) => c !== 'location_id' && c !== 'enabled');
+          r.prepare(`UPDATE agents SET ${keep.map((c) => `${c}=?,`).join('')} enabled=0 WHERE id=?`).run(...keep.map((c) => now[c]), a.id);
+          log.warn(`Restore: scan agent ${a.id} belongs today to a location the backup does not have - switched off`);
+          continue;
+        }
+        set.run(...cols.map((c) => (c === 'enabled' ? now.enabled ?? 1 : now[c])), a.id);
       }
     }
     if (cred.hostTokens && hasTable(r, 'host_tokens')) {
@@ -168,6 +187,23 @@ function carryCredentials(r, cred) {
         const now = cred.hostTokens.get(h.id);
         if (same(now, h)) r.prepare('UPDATE host_tokens SET token_hash=? WHERE id=?').run(now.token_hash, h.id);
         else r.prepare('DELETE FROM host_tokens WHERE id=?').run(h.id);
+      }
+    }
+    if (cred.pushHosts && hasTable(r, 'proxmox_hosts') && colsOf(r, 'proxmox_hosts').includes('secret')) {
+      // only the keys hosts use to send to us; the access data for asking a host (API kinds) are not a key of ours
+      for (const h of r.prepare('SELECT id, created_at, kind FROM proxmox_hosts').all()) {
+        if (!PUSH_KEY_KINDS.includes(h.kind)) continue;
+        const now = cred.pushHosts.get(h.id);
+        r.prepare('UPDATE proxmox_hosts SET secret=? WHERE id=?').run(same(now, h) && now.kind === h.kind ? now.secret : '', h.id);
+      }
+    }
+    if (cred.statusPages && hasTable(r, 'status_pages')) {
+      const pages = r.prepare('SELECT id, created_at FROM status_pages').all();
+      // first every link out of the way (slug is unique), then today's ones - deleted since: a new link nobody has
+      for (const p of pages) r.prepare('UPDATE status_pages SET slug=? WHERE id=?').run(`moved-${p.id}-${crypto.randomBytes(8).toString('hex')}`, p.id);
+      for (const p of pages) {
+        const now = cred.statusPages.get(p.id);
+        r.prepare('UPDATE status_pages SET slug=? WHERE id=?').run(same(now, p) ? now.slug : newLink(), p.id);
       }
     }
     r.prepare("DELETE FROM settings WHERE key='api.tokens'").run();

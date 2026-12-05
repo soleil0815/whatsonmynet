@@ -73,7 +73,7 @@ export async function renderDashboard(main) {
   const items = [];
   if (mon.down.length) {
     const shown = mon.down.slice(0, 4);
-    items.push(todo('bad', 'pulse', t('dash.monDown', { n: mon.down.length }), t('dash.monDownSince', { when: fmtAgo(mon.down[mon.down.length - 1].since, t) }),
+    items.push(todo('bad', 'pulse', t(mon.down.length === 1 ? 'dash.monDownOne' : 'dash.monDown', { n: mon.down.length }), t('dash.monDownSince', { when: fmtAgo(mon.down[mon.down.length - 1].since, t) }),
       { href: '/monitoring', label: t('dash.look') },
       h('div', { class: 'todo-chips' }, shown.map((m) => h('a', { href: `/monitoring/${m.id}`, 'data-link': true, title: m.message }, m.name)),
         mon.down.length > shown.length ? h('span', {}, t('dash.more', { n: mon.down.length - shown.length })) : null,
@@ -154,7 +154,7 @@ export async function renderDashboard(main) {
   mount(main, h('div', { class: 'page' },
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, state.boot.title && state.boot.title !== 'WhatsOnMyNet' ? state.boot.title : t('dash.title')),
-        empty ? null : h('p', { class: 'lead' }, n ? t(n === 1 ? 'dash.lead1' : 'dash.leadN', { n }) : mon.pending ? t('dash.leadPending', { n: mon.pending }) : t('dash.leadNone'))),
+        empty ? null : h('p', { class: 'lead' }, n ? t(n === 1 ? 'dash.lead1' : 'dash.leadN', { n }) : mon.pending ? t(mon.pending === 1 ? 'dash.leadPendingOne' : 'dash.leadPending', { n: mon.pending }) : t('dash.leadNone'))),
       canScan && !empty ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '/scan', 'data-link': true }, h('span', { html: icon('radar') }), t('dash.scanNow'))) : null),
     start,
     h('div', { class: 'dash' },
