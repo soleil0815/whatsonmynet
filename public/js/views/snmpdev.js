@@ -4,6 +4,9 @@ import { post, patch } from '../api.js';
 import { t, getLang } from '../i18n.js';
 import { icon } from '../icons.js';
 import { state, fail } from '../app.js';
+
+// the state of a port as the interface says it (a state without a text of ours: as the device reports it)
+const portState = (st) => { const k = `port.${st}`; const x = t(k); return x === k ? st : x; };
 import { btn } from './common.js';
 
 const fmtBytes = (n) => {
@@ -62,8 +65,8 @@ export function switchPanel(device) {
     const up = ports.filter((p) => p.status === 'up').length;
     const grid = h('div', { class: 'ports-grid', role: 'list' }, ports.filter((p) => !p.lag).map((p) => h('button', {
       type: 'button', role: 'listitem', class: `port-sq ${p.status === 'up' ? 'up' : p.admin === 'down' ? 'off' : 'down'}${p.macs.length ? ' has' : ''}${p.loadPct >= 80 ? ' busy' : ''}`,
-      title: `${p.name}${p.alias ? ` - ${p.alias}` : ''}: ${p.status}${p.macs.length ? ` · ${p.macs.length} MAC` : ''}${p.loadPct !== undefined && p.loadPct !== null ? ` · ${fmtPct(p.loadPct)}` : ''}`,
-      'aria-label': `${p.name}: ${p.status}`,
+      title: `${p.name}${p.alias ? ` - ${p.alias}` : ''}: ${portState(p.status)}${p.macs.length ? ` · ${p.macs.length} MAC` : ''}${p.loadPct !== undefined && p.loadPct !== null ? ` · ${fmtPct(p.loadPct)}` : ''}`,
+      'aria-label': `${p.name}: ${portState(p.status)}`,
       onclick: (e) => { box.querySelectorAll('.port-sq.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); showPort(p); },
     }, h('span', { class: 'num' }, p.name.replace(/^.*?(\d+(?:\/\d+)*)$/, '$1').slice(-5)), p.macs.length ? h('i', {}, p.macs.length) : null)));
     const known = ports.length > 0 || !!(s.model || s.firmware || s.serial || s.descr);
@@ -128,7 +131,7 @@ export function portsPanel(device) {
   }
   const grid = ports.length ? h('div', { class: 'ports-grid', role: 'list' }, ports.filter((p) => !p.lag).map((p) => h('button', {
     type: 'button', role: 'listitem', class: `port-sq wide ${p.status === 'up' ? 'up' : 'down'}${p.loadPct >= 80 || p.newErrors ? ' busy' : ''}`,
-    title: `${p.name}: ${p.status}${p.speed ? ` · ${fmtSpeed(p.speed)}bit/s` : ''}`, 'aria-label': `${p.name}: ${p.status}`,
+    title: `${p.name}: ${portState(p.status)}${p.speed ? ` · ${fmtSpeed(p.speed)}bit/s` : ''}`, 'aria-label': `${p.name}: ${portState(p.status)}`,
     onclick: (e) => { box.querySelectorAll('.port-sq.sel').forEach((x) => x.classList.remove('sel')); e.currentTarget.classList.add('sel'); showPort(p); },
   }, h('span', { class: 'num' }, p.name.slice(0, 14))))) : null;
   const why = viaHost ? (device.host.scriptOld ? 'ports.scriptOld' : 'ports.waitHost')

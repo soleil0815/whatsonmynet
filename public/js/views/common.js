@@ -138,3 +138,14 @@ export function channelPicker(chans, selectedIds = [], { hint = 'mon.f.channelsH
     : h('p', { class: 'muted small' }, t('mon.f.noChannelsAdmin'));
   return { el, value: () => boxes.filter(([, b]) => b.checked).map(([id]) => id) };
 }
+
+/**
+ * Choices for the location of a device: an account limited to locations cannot keep a device without one (it would
+ * then be out of its own reach - the server refuses it), so "none" is not offered there and its first location is the
+ * default. Returns [options, default value].
+ */
+export function locationChoices(locations, limited, current = '') {
+  const list = locations.map((l) => [String(l.id), l.name]);
+  if (!limited) return [[['', t('none')], ...list], current];
+  return [list, current || list[0]?.[0] || ''];
+}

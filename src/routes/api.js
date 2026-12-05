@@ -344,7 +344,7 @@ export function createApi(ctx) {
   r.post('/devices/bulk', editor, (req, res) => {
     const list = ids(req.body.ids, 2000).filter((id) => seeDeviceId(req, id));
     if (req.body.set !== undefined && (!req.body.set || typeof req.body.set !== 'object' || Array.isArray(req.body.set))) throw new HttpError(400, 'err.badRequest');
-    if (req.scope && req.body.set && 'location_id' in req.body.set && !inScope(req.scope, req.body.set.location_id)) throw new HttpError(403, 'err.scope');
+    if (req.scope && req.body.set && 'location_id' in req.body.set && !inScope(req.scope, req.body.set.location_id)) throw new HttpError(403, 'err.scope', undefined, 'location_id');
     const n = inventory.bulkUpdate(list, { set: req.body.set, tagsAdd: req.body.tagsAdd, tagsRemove: req.body.tagsRemove }, who(req));
     if (n) audit(req, 'device.bulkUpdate', `${n} device(s): ${Object.keys(req.body.set || {}).join(', ')}`);
     res.json({ updated: n });
@@ -376,7 +376,7 @@ export function createApi(ctx) {
     const name = inventory.get(dropId)?.name;
     const d = inventory.merge(keepId, dropId, who(req));
     // its monitors/sensors may watch the same things as the kept ones now
-    const merged = mergeDuplicates(db);
+    const merged = mergeDuplicates(db, { deviceId: keepId });
     audit(req, 'device.merge', `${name} → ${d.name}${merged.length ? ` (${merged.reduce((n, g) => n + g.removed.length, 0)} duplicate monitor(s) merged)` : ''}`);
     res.json({ device: d, monitorsMerged: merged.reduce((n, g) => n + g.removed.length, 0) });
   });
@@ -414,7 +414,7 @@ export function createApi(ctx) {
     }
   };
   r.post('/devices', editor, async (req, res) => {
-    if (req.scope && !inScope(req.scope, req.body.location_id)) throw new HttpError(403, 'err.scope');
+    if (req.scope && !inScope(req.scope, req.body.location_id)) throw new HttpError(403, 'err.scope', undefined, 'location_id');
     await deviceIpOk(req);
     const d = inventory.create(req.body, who(req));
     audit(req, 'device.create', d.name);
@@ -439,7 +439,7 @@ export function createApi(ctx) {
   });
   r.patch('/devices/:id', editor, async (req, res) => {
     visible(req, idParam(req));
-    if (req.scope && 'location_id' in req.body && !inScope(req.scope, req.body.location_id)) throw new HttpError(403, 'err.scope');
+    if (req.scope && 'location_id' in req.body && !inScope(req.scope, req.body.location_id)) throw new HttpError(403, 'err.scope', undefined, 'location_id');
     await deviceIpOk(req, db.prepare('SELECT ip, web_url FROM devices WHERE id=?').get(idParam(req)) || {});
     res.json(inventory.update(idParam(req), req.body, who(req)));
   });
@@ -924,8 +924,10 @@ export function createApi(ctx) {
     res.json(u);
   });
   // Admin: switch off the two-factor sign-in of an account (lost phone and codes)
+  // (not for the own account: there the password and code are asked again - a stolen session alone must not be enough)
   r.delete('/users/:id/2fa', admin, (req, res) => {
     const id = idParam(req);
+    if (id === req.user.id) throw new HttpError(400, 'err.ownAccount');
     users.disableTotp(id);
     sessions.destroyAllForUser(id);
     audit(req, '2fa.reset', String(id));
@@ -939,6 +941,8 @@ export function createApi(ctx) {
   });
   r.post('/users/:id/password', admin, (req, res) => {
     const id = idParam(req);
+    // the own password only with the current one (/me/password), as for everybody - the admin route is for others
+    if (id === req.user.id) throw new HttpError(400, 'err.ownAccount');
     users.setPassword(id, req.body.password);
     sessions.destroyAllForUser(id, id === req.user.id ? req.sessionId : null);
     audit(req, 'user.password', String(id));

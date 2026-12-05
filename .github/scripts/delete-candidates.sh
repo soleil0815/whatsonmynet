@@ -15,8 +15,9 @@
 #
 # The workflows do not call this when the publish job failed: that run keeps its candidates, so that "Re-run failed
 # jobs" still finds them (a run that is never re-run leaves them behind - they carry the run id and can be deleted by
-# hand). This includes a failed Trivy gate, which runs inside the publish job. After publishing, a skipped publish
-# (failed build), a publish with nothing to publish or a cancel they go.
+# hand). The Trivy gate runs in its own job (candidate-scan) before publish: when it fails, publish is skipped and the
+# candidates go - such a run needs "Re-run all jobs". After publishing, a skipped publish (failed build or scan), a
+# publish with nothing to publish or a cancel they go.
 # A token without access to the package (HTTP 403/404 from the API) is only a warning and exit 0 - the release itself
 # went fine and must not turn red because of the cleanup; every other error still ends with exit 1.
 #

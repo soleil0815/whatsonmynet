@@ -23,7 +23,7 @@ const GROUP_OF = "COALESCE(NULLIF(m.group_name, ''), l.name, '')";
 
 // 24 characters of a-z and 0-9, each drawn evenly (about 124 bits): cannot be guessed, readable in a URL
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-const newLink = () => Array.from({ length: 24 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+export const newLink = () => Array.from({ length: 24 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
 
 /** "10.0.10.0/24, 192.168.5.7" → ['10.0.10.0/24', '192.168.5.7/32'] (one per line or separated by commas) */
 export function parseNetworks(text) {

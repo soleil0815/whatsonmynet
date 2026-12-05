@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startApp } from './helpers.js';
+import { GUIDE } from '../public/js/guideversion.js';
 import { HOST_KINDS } from '../src/proxmox.js';
 
 test('guide: seen once per account (also on a standby), only a version number is stored', async () => {
@@ -10,6 +11,9 @@ test('guide: seen once per account (also on a standby), only a version number is
   try {
     const { call, db } = s;
     await call('POST', '/api/setup', { code: 'setup-123', username: 'testadmin', password: 'Admin-Passwort-1', email: 'a@firma.local' });
+    // a new account never saw the old layout: it starts with the guide of this version as seen (audit 2026-12)
+    assert.equal((await call('GET', '/api/me')).data.guide, GUIDE, 'new account: nothing to show');
+    db.prepare("UPDATE users SET guide=''").run();
     assert.equal((await call('GET', '/api/me')).data.guide, '', 'not seen yet');
     assert.equal((await call('PATCH', '/api/me', { guide: '0.60' })).data.guide, '0.60');
     assert.equal(db.prepare('SELECT guide FROM users').pluck().get(), '0.60');

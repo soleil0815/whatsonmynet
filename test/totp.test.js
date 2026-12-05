@@ -57,8 +57,8 @@ test('two-factor sign-in end to end', async () => {
     assert.equal((await call('POST', '/api/login', { username: 'admin2', password: 'Admin-Passwort-2' }, { who: 'a2' })).status, 200);
     assert.equal((await call('GET', '/api/devices', undefined, { who: 'a2' })).status, 403);
     assert.equal((await call('GET', '/api/me/2fa', undefined, { who: 'a2' })).data.required, true);
-    // admin resets the 2FA of another account
+    // the admin route does not reset the own 2FA (audit 2026-12: that needs password and code under "My account")
     const users = (await call('GET', '/api/users')).data;
-    assert.equal((await call('DELETE', `/api/users/${users.find((u) => u.username === 'admin').id}/2fa`)).status, 200);
+    assert.equal((await call('DELETE', `/api/users/${users.find((u) => u.username === 'admin').id}/2fa`)).status, 400);
   } finally { await app.close(); }
 });

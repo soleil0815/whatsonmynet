@@ -355,10 +355,18 @@ export async function sipCheck(host, port, { transport = 'udp', verify = false, 
         const r = parseSip(b.toString('latin1'), ids);
         if (r && r.code >= 200) end(sipResult(r, Date.now() - t0, null, 'udp'));
       });
-      sock.connect(p, to.address, () => {
-        const msg = Buffer.from(sipOptions(host, p, 'udp', sock.address(), ids), 'latin1');
+      // a failed connect (broadcast address: EACCES, no route) comes as the callback's error, not as an 'error' event;
+      // sending on the unconnected socket would then throw outside any handler and end the whole process
+      sock.connect(p, to.address, (ce) => {
+        if (ce) { end({ ok: false, ms: null, message: netMessage(ce) }); return; }
+        if (done) return;
+        let msg;
+        try { msg = Buffer.from(sipOptions(host, p, 'udp', sock.address(), ids), 'latin1'); } catch (e) { end({ ok: false, ms: null, message: netMessage(e) }); return; }
         // UDP may lose the packet: the same request again after 0.5 s, then after doubled waits (1, 2, 4 s: timer T1 of RFC 3261)
-        const send = () => sock.send(msg, (e) => { if (e) end({ ok: false, ms: null, message: netMessage(e) }); });
+        const send = () => {
+          if (done) return;
+          try { sock.send(msg, (e) => { if (e) end({ ok: false, ms: null, message: netMessage(e) }); }); } catch (e) { end({ ok: false, ms: null, message: netMessage(e) }); }
+        };
         send();
         for (let at = 500, wait = 500; at < timeoutMs; wait *= 2, at += wait) timers.push(setTimeout(() => { if (!done) send(); }, at));
       });

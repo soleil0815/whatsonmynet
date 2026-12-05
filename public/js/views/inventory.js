@@ -5,7 +5,7 @@ import { get, post } from '../api.js';
 import { t, getLang } from '../i18n.js';
 import { icon } from '../icons.js';
 import { state, navigate, fail } from '../app.js';
-import { pageHead, select, input, field, typeOptions, formData, btn, suggestionLists, wireModelAutofill } from './common.js';
+import { pageHead, select, input, field, typeOptions, formData, btn, suggestionLists, wireModelAutofill, locationChoices } from './common.js';
 import { maintBadge } from '../maint.js';
 import { inventoryTiles, takeAdd } from '../guide.js';
 
@@ -203,7 +203,7 @@ function addDevice(locations, types, sugg) {
   const form = h('form', { class: 'form-grid' },
     h('div', { class: 'full' }, field(t('f.name'), input('name', '', { required: true, maxlength: 120 }))),
     field(t('f.type'), select('type', typeOptions(types), 'unknown')),
-    field(t('f.location'), select('location_id', [['', t('none')], ...locations.map((l) => [String(l.id), l.name])], '')),
+    field(t('f.location'), select('location_id', ...locationChoices(locations, !!state.user?.locations?.length))),
     field(t('f.ip'), input('ip', '', { class: 'mono', placeholder: '192.168.1.10' })),
     field(t('f.mac'), input('mac', '', { class: 'mono', placeholder: 'aa:bb:cc:dd:ee:ff' })),
     field(t('f.vendor'), input('vendor', '', { list: 'dl-vendor', autocomplete: 'off' })),
@@ -230,7 +230,7 @@ function bulkEdit(deviceIds, locations, types, sugg, done) {
   const keep = t('inv.keep');
   const form = h('form', { class: 'form-grid' },
     h('p', { class: 'full muted', style: { margin: 0 } }, t('inv.bulkLead', { n: deviceIds.length })),
-    field(t('f.location'), select('location_id', [[KEEP, keep], ['', t('none')], ...locations.map((l) => [String(l.id), l.name])], KEEP)),
+    field(t('f.location'), select('location_id', [[KEEP, keep], ...locationChoices(locations, !!state.user?.locations?.length)[0]], KEEP)),
     field(t('f.type'), select('type', [[KEEP, keep], ...typeOptions(types)], KEEP)),
     field(t('f.vendor'), input('vendor', '', { list: 'dl-vendor', autocomplete: 'off', placeholder: keep })),
     field(t('f.model'), input('model', '', { list: 'dl-model', autocomplete: 'off', placeholder: keep })),

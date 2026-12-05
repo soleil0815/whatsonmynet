@@ -102,7 +102,8 @@ export async function renderScan(main, scanId) {
     usable.length ? usable.map((l, i) => h('label', { class: 'target' },
       h('input', { type: 'checkbox', name: 'loc', value: l.id, checked: i === 0 && usable.length === 1 }),
       h('div', {}, h('strong', {}, l.name), h('div', { class: 'cidrs' }, l.subnets.map((x) => x.cidr).join(', ')))))
-      : h('p', { class: 'muted' }, t(locations.length ? 'scan.noSubnets' : 'scan.noLocations')));
+      // an account limited to locations has no subnet field below and cannot add subnets itself
+      : h('p', { class: 'muted' }, t(state.user.locations ? 'scan.noSubnetsLimited' : locations.length ? 'scan.noSubnets' : 'scan.noLocations')));
   if (!usable.length && net.suggestions[0] && !state.user.locations) cidrs.value = net.suggestions[0];
 
   const radar = createRadar();
@@ -149,7 +150,7 @@ export async function renderScan(main, scanId) {
                 const cur = cidrs.value.split(/[\s,;]+/).filter(Boolean);
                 if (!cur.includes(c)) cidrs.value = [...cur, c].join(', ');
               } }, c))) : null],
-          h('div', { class: 'actions', style: { marginTop: '18px' } },
+          state.user.locations && !usable.length ? null : h('div', { class: 'actions', style: { marginTop: '18px' } },
             h('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: (e) => start(e.currentTarget) }, h('span', { html: icon('radar') }), t('scan.start')))),
         history),
       rp.el)));

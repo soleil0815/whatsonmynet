@@ -306,7 +306,7 @@ export async function renderEvents(main) {
     mount(list, h('span', { class: 'muted small', style: { padding: '8px 10px' } }, t('loading')));
     let saved = [];
     try { saved = await get('/events/searches'); } catch (e) { fail(e); }
-    const what = (x) => [x.q ? `„${x.q}“` : '', x.kind ? (x.kind === 'trap' ? 'Traps' : 'Syslog') : '', x.maxSeverity < 7 ? t({ 4: 'ev.f.warning', 3: 'ev.f.err', 2: 'ev.f.crit' }[x.maxSeverity] || 'ev.f.all') : '',
+    const what = (x) => [x.q ? t('ev.quoted', { q: x.q }) : '', x.kind ? (x.kind === 'trap' ? 'Traps' : 'Syslog') : '', x.maxSeverity < 7 ? t({ 4: 'ev.f.warning', 3: 'ev.f.err', 2: 'ev.f.crit' }[x.maxSeverity] || 'ev.f.all') : '',
       x.range ? t(`ev.range.${x.range}`) : '', x.part ? t('ev.savedPart') : ''].filter(Boolean).join(' · ');
     mount(list,
       saved.length ? saved.map((x) => h('div', { class: 'ev-saved-row' },
@@ -332,7 +332,7 @@ export async function renderEvents(main) {
     const name = input('name', cur.q.slice(0, 60), { required: true, maxlength: 60, autocomplete: 'off' });
     const shared = h('input', { type: 'checkbox', name: 'shared' });
     const form = h('form', { class: 'form' },
-      h('p', { class: 'muted', style: { margin: 0 } }, t('ev.savedWhat'), ' ', h('strong', {}, [cur.q ? `„${cur.q}“` : t('ev.savedNoText'), cur.kind ? (cur.kind === 'trap' ? 'Traps' : 'Syslog') : '',
+      h('p', { class: 'muted', style: { margin: 0 } }, t('ev.savedWhat'), ' ', h('strong', {}, [cur.q ? t('ev.quoted', { q: cur.q }) : t('ev.savedNoText'), cur.kind ? (cur.kind === 'trap' ? 'Traps' : 'Syslog') : '',
         cur.maxSeverity < 7 ? t({ 4: 'ev.f.warning', 3: 'ev.f.err', 2: 'ev.f.crit' }[cur.maxSeverity]) : '', cur.range ? t(`ev.range.${cur.range}`) : ''].filter(Boolean).join(' · ')),
         range === 'custom' ? h('span', { class: 'small' }, ` ${t('ev.savedNoCustom')}`) : null),
       field(t('ev.savedName'), name, saved.some((x) => x.mine) ? t('ev.savedNameHint') : ''),

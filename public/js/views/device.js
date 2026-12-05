@@ -10,7 +10,7 @@ import { systemPanel, openHostScript, helpLink } from './hostscripts.js';
 import { isReadOnly } from './failover.js';
 import { hardwarePanel } from './hardware.js';
 import { switchPanel, nasPanel, upsPanel, pluggedLine, portsPanel, portsPanelFor } from './snmpdev.js';
-import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn, confidenceBar, portList, TI, suggestionLists, wireModelAutofill, tagChips, notFoundPage } from './common.js';
+import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn, confidenceBar, portList, TI, suggestionLists, wireModelAutofill, tagChips, notFoundPage, locationChoices } from './common.js';
 import { maintBadge, untilText } from '../maint.js';
 import { deviceConnections } from './settings.js';
 
@@ -103,7 +103,7 @@ export async function renderDevice(main, id) {
   const form = h('form', { class: 'form-grid', onsubmit: (e) => { e.preventDefault(); save(); } },
     h('div', { class: 'full' }, field(t('f.name'), input('name', d.name, { required: true, maxlength: 120, ...ro }))),
     field(t('f.type'), select('type', typeOptions(types), d.type, ro)),
-    field(t('f.location'), select('location_id', [['', t('none')], ...locations.map((l) => [String(l.id), l.name])], d.location_id ? String(d.location_id) : '', ro)),
+    field(t('f.location'), select('location_id', ...locationChoices(locations, !!state.user?.locations?.length, d.location_id ? String(d.location_id) : ''), ro)),
     field(t('f.ip'), input('ip', d.ip || '', { class: 'mono', ...ro })),
     field(t('f.mac'), input('mac', d.mac || '', { class: 'mono', ...ro })),
     field(t('f.vendor'), input('vendor', d.vendor, { list: 'dl-vendor', autocomplete: 'off', ...ro })),

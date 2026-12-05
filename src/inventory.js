@@ -8,7 +8,7 @@ import { HttpError, line, str, isoDate, oneOf } from './lib/http.js';
 import { normalizeMac, isIPv4, ipSortKey, cidrContains, parseCidr } from './lib/net.js';
 import { TYPES, isTelematik, suggestName } from './scan/classify.js';
 import { bestWebUrl } from './scan/engine.js';
-import { forgetDevices } from './lib/idlists.js';
+import { forgetDevices, replaceConnectionDevice } from './lib/idlists.js';
 import { csvCell } from './lib/csv.js';
 import { onDeviceChanged, followUrl } from './devicechange.js';
 import { inScope } from './auth/scope.js';
@@ -188,11 +188,23 @@ export function createInventory(db) {
     return renamed ? { ...get(id), renamedMonitors: renamed } : get(id);
   }
 
+  /**
+   * Deletes one device (inside a transaction of the caller): its monitors and every list that names it, and its results
+   * in the newest scan of their subnet are open again (deleted by mistake: adopt it again right away, as for an ignored
+   * device brought back) - older ones stay as they were. False: there was no such device.
+   */
+  function deleteDevice(id) {
+    const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
+    const results = db.prepare('SELECT id, scan_id, ip, location_id FROM scan_results WHERE device_id=?').all(id).filter((r) => !isOutdated(r));
+    if (!db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) return false;
+    for (const r of results) db.prepare("UPDATE scan_results SET status='new', handled=NULL, device_id=NULL WHERE id=?").run(r.id);
+    forgetDevices(db, [id], mons);
+    return true;
+  }
+
   function remove(id) {
     db.transaction(() => {
-      const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
-      if (!db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) throw new HttpError(404, 'err.notFound');
-      forgetDevices(db, [id], mons);
+      if (!deleteDevice(id)) throw new HttpError(404, 'err.notFound');
     })();
   }
 
@@ -423,6 +435,10 @@ export function createInventory(db) {
       db.prepare('UPDATE events_in SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE event_senders SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare("UPDATE event_rules SET match=json_set(match, '$.deviceId', ?) WHERE json_extract(match, '$.deviceId') = ?").run(keepId, dropId);
+      // its connections (hypervisor, controller, firewall …) go with it - the delete below would leave them without a
+      // device, and one chosen by hand is then never linked again; the kept one's own connections stay as they are
+      db.prepare('UPDATE proxmox_hosts SET device_id=? WHERE device_id=?').run(keepId, dropId);
+      replaceConnectionDevice(db, dropId, keepId);
       for (const tbl of ['snmp_status', 'printer_status', 'host_reports']) {
         if (!db.prepare(`SELECT 1 FROM ${tbl} WHERE device_id=?`).get(keepId)) db.prepare(`UPDATE ${tbl} SET device_id=? WHERE device_id=?`).run(keepId, dropId);
       }
@@ -587,12 +603,7 @@ export function createInventory(db) {
 
   function bulkRemove(deviceIds) {
     let n = 0;
-    db.transaction(() => {
-      for (const id of deviceIds) {
-        const mons = db.prepare('SELECT id FROM monitors WHERE device_id=?').all(id).map((m) => m.id);
-        if (db.prepare('DELETE FROM devices WHERE id=?').run(id).changes) { n++; forgetDevices(db, [id], mons); }
-      }
-    })();
+    db.transaction(() => { for (const id of deviceIds) if (deleteDevice(id)) n++; })();
     return n;
   }
 

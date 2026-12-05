@@ -79,8 +79,19 @@ export function createTls(dir = paths.tlsDir) {
     }
   }
 
+  /**
+   * Throws unless cert is a certificate and key its private key. createSecureContext alone is not enough: it skips
+   * an empty cert or key without a word (a file cut short by a crash or a partial restore would pass).
+   */
+  function checkPair(cert, key) {
+    const leaf = splitPem(cert)[0];
+    if (!leaf) throw new Error('no certificate in cert.pem');
+    if (!String(key || '').trim()) throw new Error('key.pem is empty');
+    if (!new crypto.X509Certificate(leaf).checkPrivateKey(crypto.createPrivateKey(key))) throw new Error('the key does not fit the certificate');
+    tls.createSecureContext({ cert, key });
+  }
   const fits = (cert, key) => {
-    try { tls.createSecureContext({ cert, key }); return true; } catch { return false; }
+    try { checkPair(cert, key); return true; } catch { return false; }
   };
 
   /** A crash between the renames of writeFiles(): finish it when the new certificate and key fit together */
@@ -167,7 +178,7 @@ export function createTls(dir = paths.tlsDir) {
       const source = sourceOf(cert);
       try {
         const info = describePem(cert);
-        tls.createSecureContext({ cert, key });
+        checkPair(cert, key);
         const daysLeft = (Date.parse(info.validTo) - Date.now()) / 86400000;
         if (source === 'custom') {
           if (daysLeft < 0) log.warn('The uploaded certificate has expired - upload a new one under Settings → HTTPS.');

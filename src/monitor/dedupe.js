@@ -72,12 +72,17 @@ export function findSame(db, m, exceptId = null) {
   return null;
 }
 
-/** Merges duplicates: returns [{ kept, removed: [ids], name }] */
-export function mergeDuplicates(db) {
+/**
+ * Merges duplicates: returns [{ kept, removed: [ids], name }]. With deviceId only the monitors of that device (after
+ * two entries of a device were merged): a monitor of another device that happens to watch the same address (an IP
+ * given to another device since) is none of this merge's business and is never removed by it.
+ */
+export function mergeDuplicates(db, { deviceId = null } = {}) {
   const index = hostIndex(db);
   const groups = new Map();
   const all = db.prepare(`SELECT m.id, m.name, m.type, m.target, m.port, m.device_id, m.options, m.http_keyword, m.docker_host_id, m.enabled,
-    (SELECT COUNT(*) FROM checks c WHERE c.monitor_id=m.id) checks FROM monitors m ORDER BY m.id`).all();
+    (SELECT COUNT(*) FROM checks c WHERE c.monitor_id=m.id) checks FROM monitors m ${deviceId === null ? '' : 'WHERE m.device_id=?'} ORDER BY m.id`)
+    .all(...(deviceId === null ? [] : [Number(deviceId)]));
   for (const m of all) {
     const fp = fingerprint(m, index);
     if (!groups.has(fp)) groups.set(fp, []);
