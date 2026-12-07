@@ -259,7 +259,7 @@ function backupFiles(dir) {
   } catch { return null; }
 }
 
-export function createDiagnostics({ db, settings, failover = null, dbFile = paths.db, backupsDir = paths.backups }) {
+export function createDiagnostics({ db, settings, failover = null, tls = null, dbFile = paths.db, backupsDir = paths.backups }) {
   const insert = db.prepare('INSERT INTO server_log(at, level, message) VALUES(?,?,?)');
   // made after the diagnostics (app.js): the receivers of the messages, the event rules, the keys for /metrics
   const src = { events: null, eventRules: null, apiTokens: null };
@@ -317,7 +317,21 @@ export function createDiagnostics({ db, settings, failover = null, dbFile = path
         // (the number from the counts per hour and the messages not counted yet - COUNT(*) read the whole file)
         events: { size: sizeOf(eventsFile(dbFile)), wal: sizeOf(`${eventsFile(dbFile)}-wal`), rows: messageRows() } },
       failover: fo,
+      // the HTTPS certificate: kind, expiry and key id - and a prepared one (switch pending; no names: they may be internal)
+      tls: certState(an),
     };
+  }
+
+  function certState(an) {
+    try {
+      const d = tls?.describe();
+      const st = tls?.staged?.();
+      const keys = tls?.trustedKeys?.() || [];
+      return {
+        inUse: d ? { source: d.source, validTo: d.validTo || null, key: keys[0]?.id || null } : null,
+        staged: st ? { source: st.source, validTo: st.validTo, stagedAt: st.stagedAt, key: st.key.id } : null,
+      };
+    } catch (e) { return { error: an.anon(e.message) }; }
   }
 
   /** Messages kept: the counts per hour and those not counted yet (not COUNT(*) over a file of millions of messages) */

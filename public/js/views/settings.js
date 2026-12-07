@@ -364,8 +364,49 @@ const readFile = (file, asText) => new Promise((resolve, reject) => {
   if (asText) r.readAsText(file); else r.readAsDataURL(file);
 });
 
+/** Is there anything that trusts the key of the current certificate (and needs to learn a new one first)? */
+const hasDependents = (d) => !!(d && (d.hostScripts || d.pushHosts || d.scanAgents || d.standby));
+
+/** The prepared certificate: who knows its key already, switch or discard */
+function stagedPanel(st, reload) {
+  const s = st.staged;
+  const r = st.ready;
+  const line = (text, missing) => h('li', {}, text, missing?.length ? h('div', { class: 'muted small' }, t('tls.staged.missing', { names: missing.join(', ') })) : null);
+  const items = [
+    r.scripts.total || r.scripts.silent ? line(t('tls.staged.scripts', r.scripts), r.scripts.missing) : null,
+    r.scripts.silent ? h('li', { class: 'muted' }, t('tls.staged.silent', { n: r.scripts.silent })) : null,
+    r.push.total ? line(t('tls.staged.push', r.push), r.push.missing) : null,
+    r.agents.total ? line(t('tls.staged.agents', r.agents), r.agents.missing) : null,
+    r.standby ? h('li', {}, t(r.standby.known ? 'tls.staged.standbyYes' : 'tls.staged.standbyNo')) : null,
+  ].filter(Boolean);
+  const allReady = r.scripts.ready === r.scripts.total && r.push.ready === r.push.total && r.agents.ready === r.agents.total && (!r.standby || r.standby.known);
+  const missing = [...r.scripts.missing, ...r.push.missing, ...r.agents.missing, ...(r.standby && !r.standby.known ? [t('tls.staged.standby')] : [])];
+  return panel(t('tls.staged.title'),
+    h('p', {}, t('tls.staged.lead')),
+    h('dl', { class: 'kv' },
+      h('dt', {}, t('tls.staged.kind')), h('dd', {}, h('span', { class: `badge${s.source === 'custom' ? ' badge-ok' : ' badge-new'}` }, t(`tls.source.${s.source}`))),
+      h('dt', {}, t('tls.subject')), h('dd', {}, s.subject),
+      h('dt', {}, t('tls.issuer')), h('dd', {}, s.issuer),
+      h('dt', {}, t('tls.names')), h('dd', { class: 'mono' }, (s.names || []).join(', ')),
+      h('dt', {}, t('tls.validTo')), h('dd', {}, fmtDate(s.validTo, getLang())),
+      h('dt', {}, t('tls.fingerprint')), h('dd', { class: 'mono small' }, s.fingerprint)),
+    items.length ? h('ul', {}, items) : null,
+    h('div', { class: `note${allReady ? '' : ' warn'}` }, t(!items.length ? 'tls.staged.nobody' : allReady ? 'tls.staged.allReady' : 'tls.staged.waiting')),
+    h('div', { class: 'actions', style: { marginTop: '14px' } },
+      btn(t('tls.staged.discard'), { onclick: async () => {
+        if (!await confirmDialog(t('tls.staged.discard'), t('tls.staged.discardConfirm'), t('tls.staged.discard'), t('cancel'))) return;
+        try { await del('/tls/staged'); reload(); } catch (ex) { fail(ex); }
+      } }),
+      btn(t('tls.staged.commit'), { class: 'btn btn-primary', onclick: async () => {
+        const text = allReady ? t('tls.staged.commitConfirm')
+          : h('div', {}, h('p', {}, t('tls.staged.commitEarly')), h('p', { class: 'muted small' }, missing.slice(0, 30).join(', ')));
+        if (!await confirmDialog(t('tls.staged.commit'), text, t('tls.staged.commit'), t('cancel'), { danger: !allReady })) return;
+        try { await post('/tls/staged/commit'); toast(t('tls.installed')); reload(); } catch (ex) { fail(ex); }
+      } })));
+}
+
 async function https(body, _s, reload) {
-  const c = await get('/tls');
+  const [c, deps, st] = await Promise.all([get('/tls'), get('/tls/dependents'), get('/tls/staged')]);
   const info = c ? h('dl', { class: 'kv' },
     h('dt', {}, t('tls.current')), h('dd', {}, h('span', { class: `badge${c.source === 'custom' ? ' badge-ok' : ' badge-new'}` }, t(`tls.source.${c.source}`))),
     h('dt', {}, t('tls.subject')), h('dd', {}, c.subject),
@@ -373,6 +414,8 @@ async function https(body, _s, reload) {
     h('dt', {}, t('tls.names')), h('dd', { class: 'mono' }, (c.names || []).join(', ')),
     h('dt', {}, t('tls.validTo')), h('dd', {}, fmtDate(c.validTo, getLang())),
     h('dt', {}, t('tls.fingerprint')), h('dd', { class: 'mono small' }, c.fingerprint)) : null;
+  // A new key while scripts, scan agents or the standby trust the current one: prepared first, its key announced to them
+  const prepare = hasDependents(deps);
 
   let mode = 'pem';
   const certFile = h('input', { type: 'file', accept: '.pem,.crt,.cer,.txt' });
@@ -397,20 +440,33 @@ async function https(body, _s, reload) {
         if (!pfxFile.files[0]) throw new Error(t('tls.pfxFile'));
         payload.pfx = await readFile(pfxFile.files[0], false);
       }
-      await post('/tls', payload);
-      toast(t('tls.installed'));
+      // the same key (e.g. the old key signed again by the CA), or nothing trusts it: used right away
+      if (prepare && !(await post('/tls', { ...payload, check: true })).sameKey) {
+        await post('/tls', { ...payload, stage: true });
+        toast(t('tls.staged.done'));
+      } else {
+        await post('/tls', payload);
+        toast(t('tls.installed'));
+      }
       reload();
     } catch (ex) { fail(ex); b.disabled = false; }
   } }, seg, pemBox, pfxBox, field(t('tls.passphrase'), pass, t('tls.passphraseHint')),
-  h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, h('span', { html: icon('lock') }), t('tls.install'))));
+  prepare && !st.staged ? h('p', { class: 'muted small' }, t('tls.prepareHint')) : null,
+  h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', type: 'submit' }, h('span', { html: icon('lock') }), t(prepare ? 'tls.prepare' : 'tls.install'))));
 
   mount(body,
+    st.staged ? stagedPanel(st, reload) : null,
     panel(t('set.https'), c?.source !== 'custom' ? h('div', { class: 'note warn' }, t('tls.selfHint')) : null, info,
       c?.source === 'custom' ? h('div', { class: 'actions', style: { marginTop: '14px' } }, btn(t('tls.reset'), { onclick: async () => {
-        if (!await confirmDialog(t('tls.reset'), t('tls.resetConfirm'), t('tls.reset'), t('cancel'))) return;
-        try { await post('/tls/self-signed'); toast(t('tls.installed')); reload(); } catch (ex) { fail(ex); }
+        // a self-signed certificate always gets a new key: prepared first when anything trusts the current one
+        if (!await confirmDialog(t('tls.reset'), prepare ? t('tls.resetPrepare') : t('tls.resetConfirm'), t('tls.reset'), t('cancel'))) return;
+        try {
+          await post('/tls/self-signed', prepare ? { stage: true } : undefined);
+          toast(t(prepare ? 'tls.staged.done' : 'tls.installed'));
+          reload();
+        } catch (ex) { fail(ex); }
       } })) : null),
-    panel(t('tls.upload'), form));
+    panel(st.staged ? t('tls.uploadOther') : t('tls.upload'), form));
 }
 
 async function users(body, _s, reload) {

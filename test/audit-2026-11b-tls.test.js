@@ -81,10 +81,14 @@ test('tls: uploading a new certificate keeps the previous uploaded one as *.bak'
   const tls = createTls(dir);
   await tls.ensure();
   await tls.installCustom({ certPem: a.cert, keyPem: a.key });
-  assert.deepEqual(baks(dir), [], 'replacing the self-signed certificate needs no backup');
+  // the self-signed one is kept too (since 0.63: scripts and agents set up with its key only work with it)
+  const self = (f) => baks(dir).filter((x) => x.startsWith(f)).map((x) => fs.readFileSync(path.join(dir, x), 'utf8').trim());
+  assert.equal(self('cert.pem.').length, 1, 'replacing the self-signed certificate keeps it');
   await tls.installCustom({ certPem: b.cert, keyPem: b.key });
-  assert.equal(readBak(dir, 'cert.pem.'), a.cert.trim());
-  assert.equal(readBak(dir, 'key.pem.'), a.key.trim());
+  // within the same second: both copies there, none overwritten
+  assert.equal(self('cert.pem.').length, 2);
+  assert.ok(self('cert.pem.').includes(a.cert.trim()));
+  assert.ok(self('key.pem.').includes(a.key.trim()));
   assert.equal(readPem(dir, 'cert.pem'), b.cert.trim());
 });
 

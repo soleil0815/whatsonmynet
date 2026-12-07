@@ -144,7 +144,8 @@ export async function busy(button, fn) {
 export function confirmDialog(title, text, okLabel, cancelLabel, { danger = false } = {}) {
   return new Promise((resolve) => {
     let result = false;
-    const m = modal(title, h('p', {}, text), {
+    // text, or a ready element (e.g. a list of what follows)
+    const m = modal(title, typeof text === 'string' ? h('p', {}, text) : text, {
       onClose: () => resolve(result),
       onSubmit: () => { result = true; m.close(); },
       actions: [

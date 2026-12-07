@@ -3,6 +3,17 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'HTTPS-Zertifikat wechseln, ohne Skripte neu zu verteilen: Hat das neue Zertifikat einen anderen Schlüssel, wird es erst vorbereitet. WhatsOnMyNet teilt den neuen Schlüssel vorab allen mit, die dem jetzigen vertrauen - Rechner-Skripte, Hyper-V-/libvirt-Skripte, Scan-Agenten und dem Standby. Einstellungen → HTTPS zeigt, wer ihn schon kennt; dann wechselst du per Klick. Bisher hörten sie nach einem Wechsel ohne Hinweis auf zu senden',
+    'Neue Rechner-Skripte vertrauen immer dem Schlüssel des Zertifikats, auch bei einem hochgeladenen - auf Linux muss keine eigene Zertifizierungsstelle mehr installiert werden. Windows-Skripte vertrauen bei einem hochgeladenen Zertifikat zusätzlich wie bisher allem, was Windows vertraut (z. B. die Firmen-CA per Gruppenrichtlinie). Ältere Skripte bekommen das mit ihrem Selbst-Update',
+    'Scan-Agenten und Hyper-V-Skripte arbeiten weiter, wenn sich das selbstsignierte Zertifikat mit demselben Schlüssel erneuert (z. B. nach einer neuen IP-Adresse des Servers) - bisher brachen sie dann ab. Hyper-V-Skripte: gilt für neu erzeugte',
+    'Beim Wechsel des Zertifikats wird jetzt auch ein selbstsigniertes aufgehoben (*.bak im Ordner tls), nicht nur ein hochgeladenes',
+  ], en: [
+    'Change the HTTPS certificate without rolling out scripts again: if the new certificate has another key, it is prepared first. WhatsOnMyNet tells the new key in advance to everything that trusts the current one - machine scripts, Hyper-V/libvirt scripts, scan agents and the standby. Settings → HTTPS shows who knows it already; then you switch with a click. So far they stopped sending after a change without any hint',
+    'New machine scripts always trust the key of the certificate, also of an uploaded one - on Linux no own certificate authority has to be installed any more. With an uploaded certificate, Windows scripts also trust what Windows trusts, as before (e.g. the company CA by group policy). Older scripts get this with their self-update',
+    'Scan agents and Hyper-V scripts go on working when the self-signed certificate is renewed with the same key (e.g. after a new IP address of the server) - so far they stopped. Hyper-V scripts: applies to newly created ones',
+    'When the certificate is changed, a self-signed one is now kept too (*.bak in the tls folder), not only an uploaded one',
+  ] },
+  { version: '0.62.3', date: '2026-12-07', de: [
     'Ausfallsicherung: Auf dem Standby lässt sich jetzt sein eigenes HTTPS-Zertifikat setzen (Einstellungen → HTTPS) - bisher war die Seite dort gesperrt. Jeder Server braucht eines für seinen eigenen Namen; es wird nie vom Master übernommen, die Kopplung bleibt bestehen',
   ], en: [
     'Failover: the standby\'s own HTTPS certificate can now be set there (Settings → HTTPS) - so far the page was locked. Every server needs one for its own name; it is never taken over from the master, the pairing stays',

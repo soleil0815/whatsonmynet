@@ -47,6 +47,19 @@ for p in $($VIRSH pool-list --name); do
 done
 
 body="{\"nodes\":[{\"name\":\"$(esc "$name")\",\"online\":true,\"cpu\":${cpu:-0},\"memUsed\":$memused,\"memTotal\":$memtotal,\"uptime\":$uptime}],\"guests\":[$guests],\"storages\":[$storages]}"
-if [ -n "$PIN" ]; then TLS="-k --pinnedpubkey $PIN"; else TLS=""; fi
+# Which server to trust: the key of its certificate (PIN) and the keys WhatsOnMyNet named in its last answer - the one
+# in use and, before it changes its certificate, the coming one: so a new certificate needs no new script
+if [ "$(id -u)" = 0 ]; then CACHE=/var/cache/whatsonmynet; else CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/whatsonmynet; fi
+mkdir -p "$CACHE" 2>/dev/null && chmod 700 "$CACHE" 2>/dev/null
+KEYS="$CACHE/libvirt-keys"
+TRUST_RE='\([0-9a-f]\{16\}=sha256//[A-Za-z0-9+/]\{43\}=,\{0,1\}\)\{1,3\}'
+tk=""; [ -s "$KEYS" ] && tk=$(sed -n "s|^\($TRUST_RE\)\$|\1|p" "$KEYS" | head -n 1)
+pins=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ";") substr($i, 18) } END { print o }')
+tids=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ",") substr($i, 1, 16) } END { print o }')
+ALLPIN=$PIN; [ -n "$pins" ] && ALLPIN="${ALLPIN:+$ALLPIN;}$pins"
+if [ -n "$ALLPIN" ]; then TLS="-k --pinnedpubkey $ALLPIN"; else TLS=""; fi
 # shellcheck disable=SC2086
-printf '%s' "$body" | curl -fsS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' -H 'Content-Type: application/json' --data-binary @- "$URL" >/dev/null
+answer=$(printf '%s' "$body" | curl -fsS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' ${tids:+-H "X-WOMN-Trust: $tids"} -H 'Content-Type: application/json' --data-binary @- "$URL") || exit 1
+# the keys to trust from the next run on - only from this answer, over the connection checked above
+tnew=$(printf '%s' "$answer" | sed -n "s|.*\"trust\":\"\($TRUST_RE\)\".*|\1|p" | head -n 1)
+if [ -n "$tnew" ]; then printf '%s\n' "$tnew" > "$KEYS"; fi

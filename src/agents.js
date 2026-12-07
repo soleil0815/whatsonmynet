@@ -18,7 +18,7 @@ const MAX_RESULTS = 4096;
 export const SNMP_MODES = ['none', 'own', 'all'];
 const open = (blob) => { try { return decrypt(blob); } catch { return ''; } };
 
-export function createAgents({ db, settings, inventory, scanner }) {
+export function createAgents({ db, settings, inventory, scanner, trustedKeys = () => [] }) {
   // What the admin page sees of an agent: the mode, whether communities are stored and the v3 users without keys
   const shown = (a) => {
     if (!a) return a;
@@ -70,8 +70,10 @@ export function createAgents({ db, settings, inventory, scanner }) {
   }
 
   /** What the agent needs: its subnets, the scan settings, the nightly time and open jobs (taken now) */
-  function poll(agent) {
+  function poll(agent, trust = '') {
     const ts = new Date().toISOString();
+    // the keys of the HTTPS certificate the agent holds (trust.js) - for switching to a prepared certificate
+    if (trust !== agent.trust) db.prepare('UPDATE agents SET trust=? WHERE id=?').run(trust, agent.id);
     const jobs = db.prepare('SELECT id, kind FROM agent_jobs WHERE agent_id=? AND taken_at IS NULL ORDER BY id LIMIT 5').all(agent.id);
     for (const j of jobs) db.prepare('UPDATE agent_jobs SET taken_at=? WHERE id=?').run(ts, j.id);
     const cred = credentialsFor(agent);
@@ -81,6 +83,8 @@ export function createAgents({ db, settings, inventory, scanner }) {
       scan: { ping: !!settings.get('scan.ping'), snmp: !!settings.get('scan.snmp'), httpTitles: !!settings.get('scan.httpTitles'), rate: settings.get('scan.rate'), snmpCommunities: cred.communities, snmpV3: cred.v3 },
       nightly: { enabled: !!settings.get('lightscan.enabled'), time: settings.get('lightscan.time') },
       jobs,
+      // the keys of the HTTPS certificate to trust besides WOMN_AGENT_CA (in use + prepared) - kept by the agent
+      trust: trustedKeys().map((k) => ({ id: k.id, pin: k.pin })),
     };
   }
 

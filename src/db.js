@@ -833,6 +833,12 @@ export const MIGRATIONS = [
   // 50: the short guide after a change of the layout ("Monitoring is here now …") - which one someone has seen (or
   // skipped), so that it comes once per account and not on every device and browser again
   { sql: "ALTER TABLE users ADD COLUMN guide TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('users') WHERE name = 'guide'" },
+  // 51: which keys of the HTTPS certificate a Hyper-V/libvirt script or scan agent trusts (short ids, as it reported
+  // them last; machine scripts: in their report) - a prepared certificate is switched to once they know its key (tls.js)
+  // (each column on its own step: a restored backup may have one of them already)
+  { sql: "ALTER TABLE proxmox_hosts ADD COLUMN trust TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('proxmox_hosts') WHERE name = 'trust'" },
+  // 52: the same for scan agents
+  { sql: "ALTER TABLE agents ADD COLUMN trust TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('agents') WHERE name = 'trust'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

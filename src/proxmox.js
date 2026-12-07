@@ -15,6 +15,7 @@ import { NET_KINDS, NET_READERS } from './netctl.js';
 import { fillDevice } from './devicefill.js';
 import { serverBase, nodeTempsInto, nodeScriptsInto } from './hosts.js';
 import { readRedfish, redfishMetrics, labelSerial } from './redfish.js';
+import { trustAnswer } from './trust.js';
 import { READERS, API_KINDS, PUSH_KINDS, newPushToken, pushTokenOk, cleanPush, mergePush, markStale, pushScript } from './virt.js';
 import { CLOUD_KINDS, CLOUD_READERS, cloudMetrics, cleanCloud } from './cloud.js';
 import { readVeeam, veeamMetrics } from './veeam.js';
@@ -371,7 +372,7 @@ export function backupAgeHours(data, vmid) {
   return b ? Math.round((Date.now() / 1000 - (b.end || b.start)) / 3600) : null;
 }
 
-export function createProxmox({ db }) {
+export function createProxmox({ db, trustedKeys = () => [] }) {
   let timer = null;
   let polling = false;
   const rowOf = (id) => db.prepare('SELECT * FROM proxmox_hosts WHERE id=?').get(id);
@@ -550,15 +551,16 @@ export function createProxmox({ db }) {
   }
 
   /** Data a host script sends (Bearer token of this host) */
-  function push(id, token, body) {
+  function push(id, token, body, trust = '') {
     const h = rowOf(id);
     if (!h || !PUSH_KINDS.includes(h.kind) || !pushTokenOk(h.secret, token)) throw new HttpError(401, 'err.unauthorized');
     let incoming;
     try { incoming = cleanPush(body); } catch (e) { throw new HttpError(400, 'err.badRequest', e.message); }
     const at = new Date().toISOString();
     const data = mergePush(h.kind, parse(h.data, {}), incoming, at);
-    db.prepare("UPDATE proxmox_hosts SET last_at=?, last_ok=1, last_error='', data=? WHERE id=?").run(at, JSON.stringify(data), id);
-    return { ok: true, nodes: incoming.nodes.length, guests: incoming.guests.length };
+    // trust: the keys of the HTTPS certificate the script holds (trust.js) - for switching to a prepared certificate
+    db.prepare("UPDATE proxmox_hosts SET last_at=?, last_ok=1, last_error='', data=?, trust=? WHERE id=?").run(at, JSON.stringify(data), trust, id);
+    return { ok: true, nodes: incoming.nodes.length, guests: incoming.guests.length, trust: trustAnswer(trustedKeys(), h.kind === 'hyperv' ? 'win' : 'pin') };
   }
 
   /** New token for a push host and the script with it (the token is shown only now) */

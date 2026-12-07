@@ -72,7 +72,7 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 - **Deep check** - for single unclear devices, started by hand: about 110 ports and all web interfaces.
 - **Locations** - group subnets. Before a scan you just tick them; devices found get their location automatically.
 - **Users and roles** - administrator, editor, read only; sign-in with Active Directory too, rights can be limited to locations (from 0.3).
-- **HTTPS from the first start** - generated certificate, own certificate (PEM or PFX) uploadable in the interface, HTTP redirects to HTTPS (except for a trusted reverse proxy, see below).
+- **HTTPS from the first start** - generated certificate, own certificate (PEM or PFX) uploadable in the interface, HTTP redirects to HTTPS (except for a trusted reverse proxy, see below). A certificate with a new key is prepared first: machine scripts, scan agents and the standby learn its key in advance, then you switch - nothing has to be rolled out again, and no certificate authority has to be installed on the machines.
 - **German and English**, light and dark, usable on a phone.
 
 ![Inventory](public/help/img/inventory-en.png)
