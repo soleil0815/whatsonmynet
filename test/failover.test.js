@@ -118,6 +118,13 @@ test('standby: pairs, takes the data of the master, only reads, alarms nothing',
   assert.notEqual(me.data.display_name, 'Anders');
   assert.notEqual(me.data.email, 'anders@example.com');
   assert.equal((await B.call('PUT', '/api/failover/delay', { delayMin: 10 })).status, 200);
+  // its own HTTPS certificate: each server has one for its own name - settable on the standby too (reported: greyed out)
+  const certBefore = tlsB.current().cert;
+  const own = await B.call('POST', '/api/tls/self-signed');
+  assert.equal(own.status, 200, JSON.stringify(own.data));
+  assert.notEqual(tlsB.current().cert, certBefore);
+  // other settings of the HTTPS page stay with the master
+  assert.equal((await B.call('PUT', '/api/settings/general', { title: 'y' })).status, 409);
 
   // the secret is stored only encrypted
   assert.ok(!fs.readFileSync(path.join(dirB, 'failover.json'), 'utf8').includes(parseCode(code).secret));
