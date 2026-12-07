@@ -6,6 +6,13 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Change the HTTPS certificate without rolling out scripts again: if the new certificate has another key, it is prepared first. WhatsOnMyNet tells the new key in advance to everything that trusts the current one - machine scripts, Hyper-V/libvirt scripts, scan agents and the standby. Settings → HTTPS shows who knows it already; then you switch with a click. So far they stopped sending after a change without any hint
+- New machine scripts always trust the key of the certificate, also of an uploaded one - on Linux no own certificate authority has to be installed any more. With an uploaded certificate, Windows scripts also trust what Windows trusts, as before (e.g. the company CA by group policy). Older scripts get this with their self-update
+- Scan agents and Hyper-V scripts go on working when the self-signed certificate is renewed with the same key (e.g. after a new IP address of the server) - so far they stopped. Hyper-V scripts: applies to newly created ones
+- When the certificate is changed, a self-signed one is now kept too (*.bak in the tls folder), not only an uploaded one
+
+## 0.62.3 - 2026-12-07
+
 - Failover: the standby's own HTTPS certificate can now be set there (Settings → HTTPS) - so far the page was locked. Every server needs one for its own name; it is never taken over from the master, the pairing stays
 
 ## 0.62.2 - 2026-12-05

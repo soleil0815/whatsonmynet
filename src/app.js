@@ -95,7 +95,8 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const dockerHosts = createDockerHosts(db);
   const snmpDevices = createSnmpDevices({ db, settings, channels });
   const plugins = createPlugins({ db });
-  const hosts = createHosts({ db, plugins, settings });
+  const trustedKeys = () => tls?.trustedKeys?.() || [];
+  const hosts = createHosts({ db, plugins, settings, trustedKeys });
   // Serial numbers etc. already polled before this version knew how to take them over
   try { const n = syncStoredFacts(db); if (n) log.info(`Device details taken over from earlier polls: ${n} device(s)`); } catch (e) { log.warn(`Device details: ${e.message}`); }
   // Monitors/sensors that watch the same thing twice: merged once (the one that runs stays)
@@ -103,10 +104,10 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   // Sensors named after their value (once, after the update that brought it)
   try { const n = nameSensorsOnce(db, settings); if (n) log.info(`Sensors named after their value: ${n}`); } catch (e) { log.warn(`Sensor names: ${e.message}`); }
   const directory = createDirectory(settings);
-  const agents = createAgents({ db, settings, inventory, scanner });
+  const agents = createAgents({ db, settings, inventory, scanner, trustedKeys });
   const reports = createReports({ db, settings, mailer });
   const statusPages = createStatusPages({ db, shownStatus: (m) => monitoring.shownStatus(m) });
-  const proxmox = createProxmox({ db, settings });
+  const proxmox = createProxmox({ db, settings, trustedKeys });
   // Restart after a restore: the normal shutdown (Docker starts the container again)
   const backups = createBackups({ db, settings, dbFile: paths.db, backupsDir: paths.backups, restart: () => setTimeout(() => process.kill(process.pid, 'SIGTERM'), 800).unref() });
 
@@ -132,13 +133,14 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
     engines: [monitoring, nightly, printers, snmpDevices, reports, proxmox, autoWatch, eventRules, updateCheck],
     notify: (ev) => channels.notifyIds([], { ...ev, at: new Date().toISOString() }),
     certPem: () => tls?.current()?.cert || '',
+    trustedKeys,
     snapshot: () => backups.snapshot(), discard: (f) => backups.discard(f),
     // the messages: created further down (they need the TLS of this server) - reached when used
     onSynced: () => events.refresh(),
     events: { exportSince: (...a) => events.exportSince(...a), importCopies: (...a) => events.importCopies(...a) },
     audit: (action, detail) => { try { db.prepare('INSERT INTO audit(at,user,action,detail) VALUES(?,?,?,?)').run(new Date().toISOString(), 'system', action, String(detail ?? '').slice(0, 500)); } catch { /* never stops */ } } });
   // Diagnostic package: the program's own log (server.js attaches it), versions, placeholders
-  const diagnostics = createDiagnostics({ db, settings, failover, dbFile: path.join(dataDir, 'whatsonmynet.sqlite'), backupsDir: path.join(dataDir, 'backups') });
+  const diagnostics = createDiagnostics({ db, settings, failover, tls, dbFile: path.join(dataDir, 'whatsonmynet.sqlite'), backupsDir: path.join(dataDir, 'backups') });
   // A message came in: the event monitors it matches are checked right away (not only at their next turn)
   // (the event monitors read again every 5 seconds - not for each of thousands of messages a second)
   let eventMonitors = null; let eventMonitorsAt = 0;

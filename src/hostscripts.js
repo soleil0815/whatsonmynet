@@ -16,7 +16,7 @@ export const SCRIPT_KINDS = Object.keys(KINDS);
 // that an update of WhatsOnMyNet does not make every machine "outdated". Written into the script (first line, registry
 // HKLM\SOFTWARE\WhatsOnMyNet) and sent with every report. test/hostscriptversion.test.js fails when a script changes
 // and its number stays.
-export const SCRIPT_VERSIONS = { windows: '0.59.0', hyperv: '0.59.0', linux: '0.59.0' };
+export const SCRIPT_VERSIONS = { windows: '0.63.0', hyperv: '0.63.0', linux: '0.63.0' };
 // the value under HKLM\SOFTWARE\WhatsOnMyNet (software distribution and inventory tools filter on it)
 const REG_NAMES = { windows: 'HostScript', hyperv: 'HyperVScript' };
 
@@ -82,7 +82,7 @@ export function uninstallScript(kind) {
   const k = KINDS[kind];
   if (!k) throw new Error(`unknown script kind ${kind}`);
   const text = k.ps
-    ? read('uninstall.ps1').replace('@TASKS@', () => psList([k.task, ...k.old])).replace('@FILES@', () => psList([k.file, k.file.replace(/\.ps1$/, '-send.json'), ...(k.extra || [])]))
+    ? read('uninstall.ps1').replace('@TASKS@', () => psList([k.task, ...k.old])).replace('@FILES@', () => psList([k.file, k.file.replace(/\.ps1$/, '-send.json'), k.file.replace(/\.ps1$/, '-keys.txt'), ...(k.extra || [])]))
       .replace(/@REGNAME@/g, () => psQuote(REG_NAMES[kind]))
     : read('uninstall.sh').replace('@FILES@', () => shList([k.file])).replace('@CRONS@', () => shList([k.cron, ...k.old]));
   return { file: uninstallName(k.file), text };

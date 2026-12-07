@@ -3,7 +3,6 @@ import { searchAll } from '../search.js';
 import { parseV3, v3FromForm, communitiesFromForm, snmpCredentials } from '../snmpcreds.js';
 import { snmpSystem } from '../scan/probes.js';
 import net from 'node:net';
-import crypto from 'node:crypto';
 import express from 'express';
 import { SCRIPT_KINDS, uninstallScript } from '../hostscripts.js';
 import os from 'node:os';
@@ -26,7 +25,8 @@ import { SERVICE_NAMES, GENTLE_PORTS } from '../scan/ports.js';
 import { toCsv } from '../inventory.js';
 import { t } from '../i18n.js';
 import { log } from '../lib/log.js';
-import { keyPin } from '../tls.js';
+import { scriptPin } from '../tls.js';
+import { trustIds, knows } from '../trust.js';
 
 const parse = (s, def = {}) => { try { return JSON.parse(s); } catch { return def; } };
 
@@ -138,7 +138,7 @@ export function createApi(ctx) {
   r.post('/hosts/push', (req, res) => {
     const m = /^Bearer\s+(\S{20,200})$/.exec(String(req.get('authorization') || ''));
     if (!m) throw new HttpError(401, 'err.unauthorized');
-    res.json(ctx.hosts.push(m[1], req.body, req.ip));
+    res.json(ctx.hosts.push(m[1], req.body, req.ip, trustIds(req.get('x-womn-trust'))));
   });
   // Self-update of a machine script: the template of its newer version (its key; the answer to its report named it)
   r.get('/hosts/script', (req, res) => {
@@ -154,9 +154,9 @@ export function createApi(ctx) {
     if (!m) throw new HttpError(401, 'err.unauthorized');
     const id = int(req.params.id);
     if (!id || id < 1) throw new HttpError(401, 'err.unauthorized');
-    res.json(ctx.proxmox.push(id, m[1], req.body));
+    res.json(ctx.proxmox.push(id, m[1], req.body, trustIds(req.get('x-womn-trust'))));
   });
-  r.get('/agent/poll', (req, res) => res.json(ctx.agents.poll(ctx.agents.authenticate(req))));
+  r.get('/agent/poll', (req, res) => res.json(ctx.agents.poll(ctx.agents.authenticate(req), trustIds(req.get('x-womn-trust')))));
   r.post('/agent/results', express.json({ limit: '16mb' }), async (req, res) => {
     const agent = ctx.agents.authenticate(req);
     const out = ctx.agents.report(agent, req.body || {});
@@ -689,17 +689,7 @@ export function createApi(ctx) {
     res.status(202).json({ ok: true });
   });
   // Host scripts (Windows/Linux): keys and scripts for admins; the uninstall scripts hold no secret
-  const pinOf = () => {
-    const pin = {};
-    const pem = String(tls?.current()?.cert || '').match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/)?.[0];
-    if (pem && tls?.describe()?.source !== 'custom') {
-      const c = new crypto.X509Certificate(pem);
-      pin.sha1 = c.fingerprint.replace(/:/g, '');
-      pin.spki = crypto.createHash('sha256').update(c.publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-      pin.key = keyPin(c.publicKey);
-    }
-    return pin;
-  };
+  const pinOf = () => scriptPin(tls);
   r.get('/hosts/devices', editor, (req, res) => res.json(ctx.hosts.deviceIds().filter((id) => seeDeviceId(req, id))));
   r.get('/hosts', admin, (_req, res) => res.json({ tokens: ctx.hosts.list(), unmatched: ctx.hosts.unmatched(), scripts: ctx.hosts.scripts() }));
   r.post('/hosts', admin, (req, res) => {
@@ -890,6 +880,59 @@ export function createApi(ctx) {
 
   // HTTPS certificate
   r.get('/tls', admin, (_req, res) => res.json(tls.describe()));
+  // What trusts the key of the current certificate and has to be set up again when it changes (shown before the
+  // change): host scripts and Hyper-V/libvirt scripts (pinned while the certificate is self-signed), scan agents and the
+  // standby. A standby itself is trusted by nothing - the scripts and agents send to the master.
+  r.get('/tls/dependents', admin, (_req, res) => {
+    const standbyHere = ctx.failover?.status().role === 'standby';
+    const count = (sql) => (standbyHere ? 0 : db.prepare(sql).get().n);
+    res.json({
+      source: tls.describe()?.source || '',
+      hostScripts: count("SELECT COUNT(*) n FROM host_tokens WHERE token_hash <> ''"),
+      pushHosts: count("SELECT COUNT(*) n FROM proxmox_hosts WHERE kind IN ('hyperv','libvirt') AND secret <> ''"),
+      scanAgents: count('SELECT COUNT(*) n FROM agents'),
+      standby: !standbyHere && ctx.failover?.status().role === 'master' && !!ctx.failover.status().master?.peer,
+    });
+  });
+  // The prepared certificate and who knows its key already (from their last report / poll / contact)
+  r.get('/tls/staged', admin, (_req, res) => {
+    const st = tls.staged();
+    if (!st) return res.json({ staged: null });
+    const { key, ...info } = st;
+    res.json({ staged: info, ready: stagedReadiness(key.id) });
+  });
+  r.post('/tls/staged/commit', admin, async (req, res) => {
+    const info = await tls.commitStaged();
+    ctx.applyTls();
+    audit(req, 'tls.commit', info.subject);
+    res.json(info);
+  });
+  r.delete('/tls/staged', admin, async (req, res) => {
+    await tls.discardStaged();
+    audit(req, 'tls.discard');
+    res.json({ ok: true });
+  });
+  /**
+   * Per kind: how many know the key (id) and the names of those that do not yet (at most 20). Machines count when they
+   * reported in the last 2 days - those that have been silent longer are counted apart (they learn it with their
+   * next report, if it comes before the switch).
+   */
+  function stagedReadiness(id) {
+    const since = new Date(Date.now() - 2 * 86400000).toISOString();
+    const group = (rows) => {
+      const missing = rows.filter((x) => !knows(x.trust, id)).map((x) => x.name);
+      return { total: rows.length, ready: rows.length - missing.length, missing: missing.slice(0, 20) };
+    };
+    const machines = db.prepare(`SELECT d.name, r.at, json_extract(r.data, '$.trust') trust FROM host_reports r JOIN devices d ON d.id = r.device_id
+      ORDER BY d.name`).all();
+    const peer = ctx.failover?.status().role === 'master' ? ctx.failover.status().master?.peer : null;
+    return {
+      scripts: { ...group(machines.filter((x) => x.at >= since)), silent: machines.filter((x) => x.at < since).length },
+      push: group(db.prepare("SELECT name, trust FROM proxmox_hosts WHERE kind IN ('hyperv','libvirt') AND secret <> '' ORDER BY name").all()),
+      agents: group(db.prepare('SELECT name, trust FROM agents WHERE enabled = 1 ORDER BY name').all()),
+      standby: peer ? { known: knows(peer.trust, id), at: peer.at } : null,
+    };
+  }
   r.post('/tls', admin, express.json({ limit: '1mb' }), async (req, res) => {
     const b = req.body || {};
     let pfx = null;
@@ -897,12 +940,26 @@ export function createApi(ctx) {
       pfx = Buffer.from(b.pfx, 'base64');
       if (!pfx.length || pfx.length > 512 * 1024) throw new HttpError(400, 'err.tlsBadPfx');
     }
-    const info = await tls.installCustom({ certPem: str(b.cert, 200000), keyPem: str(b.key, 100000), pfx, passphrase: str(b.passphrase, 512) });
+    const input = { certPem: str(b.cert, 200000), keyPem: str(b.key, 100000), pfx, passphrase: str(b.passphrase, 512) };
+    // Only checked, not installed: whether the key stays (the page prepares a certificate with a new key first)
+    if (b.check === true) return res.json(await tls.checkCustom(input));
+    // Prepared, not in use yet: its key is announced first (see /tls/staged)
+    if (b.stage === true) {
+      const st = await tls.stage(input);
+      audit(req, 'tls.stage', st?.subject || '');
+      return res.json(st);
+    }
+    const info = await tls.installCustom(input);
     ctx.applyTls();
     audit(req, 'tls.upload', info.subject);
     res.json(info);
   });
   r.post('/tls/self-signed', admin, async (req, res) => {
+    if (req.body?.stage === true) {
+      const st = await tls.stage('self-signed');
+      audit(req, 'tls.stage', 'self-signed');
+      return res.json(st);
+    }
     const info = await tls.resetToSelfSigned();
     ctx.applyTls();
     audit(req, 'tls.selfsigned');

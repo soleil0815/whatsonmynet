@@ -38,7 +38,7 @@ test('device key: report stored for that device, OS filled in, sensors on CPU, d
 
   assert.throws(() => hosts.push('x'.repeat(43), report()), { code: 'err.unauthorized' });
   // The device key wins over name/MAC: even another host name lands on this device
-  assert.deepEqual(hosts.push(t.token, report({ hostname: 'renamed' })), { ok: true, device: dev, plugins: '', nics: false });
+  assert.deepEqual(hosts.push(t.token, report({ hostname: 'renamed' })), { ok: true, device: dev, plugins: '', nics: false, trust: '' });
   const r = hosts.report(dev);
   assert.deepEqual([r.cpu, r.mem, r.stale, r.disks[0].pct, r.macs[0]], [12, 38, false, 90, '00:15:5d:01:02:03']);
   assert.equal(db.prepare('SELECT os FROM devices WHERE id=?').get(dev).os, 'Microsoft Windows Server 2022 Standard 10.0.20348');
@@ -229,7 +229,7 @@ test('Windows script: reports hardware, disks, updates, protection, events and c
   assert.ok(fs.existsSync(path.join(home, 'womn-updates.json')));
   r = run();
   assert.deepEqual([r.updates.pending, r.updates.security, r.updates.lastInstalled], [3, 2, '2026-11-01T03:00:00.000Z']);
-  assert.ok(uninstallScript('windows').text.includes("@('womn-host.ps1', 'womn-host-send.json', 'womn-updates.json', 'womn-plugins.txt', 'womn-plugin-*.out', 'womn-nics.txt', 'womn-host-update.json', 'womn-host.ps1.download', 'womn-host.ps1.new', 'womn-host.ps1.old')"), 'uninstall removes the update, send status, plugin list, network card request and self-update files too');
+  assert.ok(uninstallScript('windows').text.includes("@('womn-host.ps1', 'womn-host-send.json', 'womn-host-keys.txt', 'womn-updates.json', 'womn-plugins.txt', 'womn-plugin-*.out', 'womn-nics.txt', 'womn-host-update.json', 'womn-host.ps1.download', 'womn-host.ps1.new', 'womn-host.ps1.old')"), 'uninstall removes the update, send status, plugin list, network card request and self-update files too');
   // the version of the script goes with the report (WhatsOnMyNet shows machines with an older script)
   assert.equal(JSON.parse(fs.readFileSync(body, 'utf8')).script, SCRIPT_VERSIONS.windows);
   assert.equal(r.script, SCRIPT_VERSIONS.windows);
@@ -327,10 +327,12 @@ test('Windows script pins the self-signed certificate by its key or fingerprint 
   const renewed = cert('b.pem', 'k1');       // renewed with the same key
   const other = cert('c.pem', 'k2');         // another key: an impostor
   const x = new crypto.X509Certificate(fs.readFileSync(a));
-  const ask = (pin) => {
+  const ask = (pin, keys = null) => {
     const s = hostScript('windows', { url: 'https://womn:8443/api/hosts/push', token: 'tok', pin });
     const home = path.join(dir, `h${Math.random().toString(36).slice(2)}`, 'WhatsOnMyNet');
     fs.mkdirSync(home, { recursive: true });
+    // the keys WhatsOnMyNet named in its last answer (the one in use, a prepared one)
+    if (keys) fs.writeFileSync(path.join(home, 'womn-host-keys.txt'), keys);
     const file = path.join(home, s.file);
     fs.writeFileSync(file, s.text);
     const res = path.join(dir, 'pin.txt');
@@ -340,14 +342,21 @@ test('Windows script pins the self-signed certificate by its key or fingerprint 
   };
   assert.equal(ask({ sha1: x.fingerprint.replace(/:/g, ''), key: keyPin(x.publicKey) }), 'True,True,False', 'key pin: also the renewed certificate, never another key');
   assert.equal(ask({ sha1: x.fingerprint.replace(/:/g, ''), key: '' }), 'True,False,False', 'fingerprint only: exactly this certificate');
-  assert.equal(ask({}), 'none,none,none', 'public CA: no own check, Windows checks as usual');
+  // made with an uploaded certificate (no fingerprint): the key, and what Windows trusts - here Windows says
+  // "chain errors" (the mock), so only the key decides
+  assert.equal(ask({ key: keyPin(x.publicKey) }), 'True,True,False', 'uploaded certificate: its key');
+  assert.equal(ask({}), 'False,False,False', 'no key known (old script, public CA): Windows decides - here chain errors');
+  // a key named in the last answer: trusted besides the own one - so a prepared certificate needs no new script
+  const y = new crypto.X509Certificate(fs.readFileSync(other));
+  assert.equal(ask({ sha1: x.fingerprint.replace(/:/g, ''), key: keyPin(x.publicKey) }, `0123456789abcdef=${keyPin(y.publicKey)}`), 'True,True,True', 'announced key: trusted too');
+  assert.equal(ask({}, `0123456789abcdef=${keyPin(y.publicKey)},zz=${keyPin(x.publicKey)}`), 'False,False,True', 'only well-formed entries count');
 });
 
 test('Windows scripts: set up / remove the scheduled task, also the one of version 0.6.0 (Hyper-V)', () => {
   const h = hostScript('hyperv', { url: 'https://w/api/proxmox/1/push', token: 't' });
   assert.ok(h.text.includes("$Task = 'WhatsOnMyNet-HyperV'") && h.text.includes("foreach ($old in @('WhatsOnMyNet'))"));
   const u = uninstallScript('hyperv').text;
-  assert.ok(u.includes("foreach ($task in @('WhatsOnMyNet-HyperV', 'WhatsOnMyNet'))") && u.includes("@('womn-hyperv.ps1', 'womn-hyperv-send.json')") && u.includes("-Name 'HyperVScript'"));
+  assert.ok(u.includes("foreach ($task in @('WhatsOnMyNet-HyperV', 'WhatsOnMyNet'))") && u.includes("@('womn-hyperv.ps1', 'womn-hyperv-send.json', 'womn-hyperv-keys.txt')") && u.includes("-Name 'HyperVScript'"));
   assert.ok(uninstallScript('libvirt').text.includes("for c in 'whatsonmynet-kvm' 'whatsonmynet'; do"));
   assert.ok(!/@[A-Z]+@/.test(hostScript('windows', { url: 'u', token: 't' }).text), 'no placeholder left');
   assert.throws(() => hostScript('beos', {}), /unknown/);
@@ -401,9 +410,11 @@ test('Windows scripts: a refused or failed report goes to the status file, not i
   const srv = http.createServer((req, res) => {
     let b = ''; req.on('data', (d) => { b += d; });
     req.on('end', () => {
-      got = { auth: req.headers.authorization, xr: req.headers['x-womn-request'], type: req.headers['content-type'], body: b };
+      got = { auth: req.headers.authorization, xr: req.headers['x-womn-request'], type: req.headers['content-type'], trust: req.headers['x-womn-trust'], body: b };
       res.writeHead(answer, { 'Content-Type': 'application/json' });
-      res.end(answer === 200 ? '{"ok":true}' : JSON.stringify({ error: { code: 'err.unauthorized', message: 'Bitte melde dich an.' } }));
+      // the keys to trust (in use + prepared) - kept for the next run
+      res.end(answer === 200 ? '{"ok":true,"trust":"0123456789abcdef=04AB12,fedcba9876543210=04CD34"}'.replace(/04AB12/, `04${'AB'.repeat(32)}`).replace(/04CD34/, `04${'CD'.repeat(32)}`)
+        : JSON.stringify({ error: { code: 'err.unauthorized', message: 'Bitte melde dich an.' } }));
     });
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -420,6 +431,10 @@ test('Windows scripts: a refused or failed report goes to the status file, not i
     assert.deepEqual([r.code, r.stderr], [0, '']);
     assert.deepEqual([got.auth, got.xr, got.type, JSON.parse(got.body).text], ['Bearer tok-123', '1', 'application/json; charset=utf-8', 'Grüße']);
     assert.deepEqual([state().ok, state().status, state().version], [true, 200, '0.42.0']);
+    assert.equal(got.trust, undefined, 'no keys known yet');
+    assert.equal(fs.readFileSync(path.join(dir, 'womn-host-keys.txt'), 'utf8'), `0123456789abcdef=04${'AB'.repeat(32)},fedcba9876543210=04${'CD'.repeat(32)}`);
+    r = await run(url);
+    assert.equal(got.trust, '0123456789abcdef,fedcba9876543210', 'the kept keys are reported');
     answer = 401;
     r = await run(url);
     assert.deepEqual([r.code, r.stderr], [2, ''], 'no error, exit code 2');

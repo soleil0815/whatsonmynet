@@ -374,10 +374,22 @@ done
 # (only a complete status file: a cut-off one would make every report invalid - and the next try never come)
 suj=null; [ -s "$CACHE/update.json" ] && suj=$(head -c 600 "$CACHE/update.json") && case "$suj" in '{'*'}') ;; *) suj=null ;; esac
 body="{\"hostname\":\"$(esc "$name")\",\"os\":\"$(esc "$os")\",\"cpu\":${cpu:-0},\"memTotalKb\":${memkb:-0},\"memAvailKb\":${availkb:-0},\"uptime\":${uptime:-0},\"disks\":[$dj],\"services\":[$sj],\"macs\":[$macs],\"ips\":[$ips],\"ups\":$uj,\"hw\":$hw,\"pdisks\":[$pj],\"updates\":$updj,\"firewall\":$fwj,\"events\":$ej,\"temps\":[$tj],\"checks\":[$cj],\"plugins\":[$plj],\"nics\":[$nj],\"selfUpdate\":$suj,\"zfs\":$zj,\"mdstat\":\"$(escn "$md")\",\"script\":\"$SCRIPT_VERSION\"}"
-if [ -n "$PIN" ]; then TLS="-k --pinnedpubkey $PIN"; else TLS=""; fi
+# Which server to trust: the key of its certificate (PIN, it stays when the self-signed certificate is renewed) and the
+# keys WhatsOnMyNet named in its last answer - the one in use and, before it changes its certificate, the coming one:
+# so a new certificate needs no new script and no certificate authority on this machine
+KEYS="$CACHE/keys"
+TRUST_RE='\([0-9a-f]\{16\}=sha256//[A-Za-z0-9+/]\{43\}=,\{0,1\}\)\{1,3\}'
+tk=""; [ -s "$KEYS" ] && tk=$(sed -n "s|^\($TRUST_RE\)\$|\1|p" "$KEYS" | head -n 1)
+pins=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ";") substr($i, 18) } END { print o }')
+tids=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ",") substr($i, 1, 16) } END { print o }')
+ALLPIN=$PIN; [ -n "$pins" ] && ALLPIN="${ALLPIN:+$ALLPIN;}$pins"
+if [ -n "$ALLPIN" ]; then TLS="-k --pinnedpubkey $ALLPIN"; else TLS=""; fi
 # The answer names the plugins this machine may run ("id:version:sha256:timeout …") - kept for the next run
 # shellcheck disable=SC2086
-if printf '%s' "$body" | curl -fsS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' -H 'Content-Type: application/json' --data-binary @- "$URL" > "$CACHE/answer.json"; then
+if printf '%s' "$body" | curl -fsS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' ${tids:+-H "X-WOMN-Trust: $tids"} -H 'Content-Type: application/json' --data-binary @- "$URL" > "$CACHE/answer.json"; then
+  # … the keys to trust from the next run on (see above) - only from this answer, over the connection checked above
+  tnew=$(sed -n "s|.*\"trust\":\"\($TRUST_RE\)\".*|\1|p" "$CACHE/answer.json" | head -n 1)
+  [ -n "$tnew" ] && printf '%s\n' "$tnew" > "$KEYS"
   if grep -q '"plugins":"' "$CACHE/answer.json" 2>/dev/null; then
     sed -n 's/.*"plugins":"\([0-9a-f: ]*\)".*/\1/p' "$CACHE/answer.json" | head -c 20000 > "$ALLOW"
   fi

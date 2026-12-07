@@ -30,6 +30,7 @@ import { log } from './lib/log.js';
 import { config } from './config.js';
 import { MIGRATIONS } from './db.js';
 import { fetchTlsChain, toPem } from './auth/dccert.js';
+import { trustIds } from './trust.js';
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest();
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -98,13 +99,14 @@ const CHAIN_ERRORS = new Set(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_I
  * The certificate of the other installation, fetched (openssl s_client) and accepted only when its public key is the
  * one in the pairing code. It is then the only trusted certificate for the connection.
  */
-export async function fetchPinnedPem({ address, pin }) {
+export async function fetchPinnedPem({ address, pin, trust = [] }) {
   const u = new URL(`${address}/`);
   const host = u.hostname.replace(/^\[|\]$/g, '');
   let chain;
   try { chain = await fetchTlsChain({ host, port: Number(u.port || 443) }); } catch (e) { throw Object.assign(new Error(e.message), { code: e.code || 'ECONNREFUSED' }); }
   const leaf = chain.certs[0];
-  if (!leaf || spkiPin(leaf.publicKey) !== pin) throw Object.assign(new Error('the certificate of the other server does not match the pairing code'), { code: 'EPIN' });
+  // the key from the pairing code, or one the master announced before switching to a new certificate (hello: trust)
+  if (!leaf || ![pin, ...trust].includes(spkiPin(leaf.publicKey))) throw Object.assign(new Error('the certificate of the other server does not match the pairing code'), { code: 'EPIN' });
   return toPem([leaf]);
 }
 
@@ -125,11 +127,14 @@ export async function pinnedRequest(peer, method, p, opts = {}) {
     const fresh = await fetchPinnedPem(peer);
     if (fresh === pem) throw e;
     peer.pem = fresh; peer.onPem?.(fresh);
+    // a new certificate with a key the master announced: that key is the one from now on
+    const now = spkiPin(fresh);
+    if (now !== peer.pin) { peer.pin = now; peer.onPin?.(now); }
     return requestOnce(peer, fresh, method, p, opts);
   }
 }
 
-function requestOnce({ address, pin, secret }, pem, method, p, { body = null, toFile = null, timeoutMs = 20000, maxBytes = 2 * 1024 * 1024 } = {}) {
+function requestOnce({ address, pin, secret, trust = [] }, pem, method, p, { body = null, toFile = null, timeoutMs = 20000, maxBytes = 2 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(p, `${address}/`);
     const host = u.hostname.replace(/^\[|\]$/g, '');
@@ -154,6 +159,8 @@ function requestOnce({ address, pin, secret }, pem, method, p, { body = null, to
       const req = http.request({ host: u.hostname, port: u.port, path: `${u.pathname}${u.search}`, method, createConnection: () => socket, headers: {
         Host: u.host,
         Authorization: `Bearer ${secret}`, Accept: toFile ? 'application/octet-stream' : 'application/json', 'X-WOMN-Request': '1',
+        // the keys this side trusts (short ids) - the master shows whether its standby knows a prepared certificate
+        'X-WOMN-Trust': [...new Set([pin, ...trust])].slice(0, 4).map((k) => Buffer.from(k, 'base64url').toString('hex').slice(0, 16)).join(','),
         'User-Agent': `WhatsOnMyNet-Failover/${config.version}`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) } }, (res) => {
         if (toFile && res.statusCode === 200) {
           let size = 0;
@@ -192,7 +199,7 @@ export function whyText(e) {
  * @param notify (ev) => Promise - alarm to the default channels (takeover / handing back)
  * @param certPem () => PEM of the own HTTPS certificate (for the pin in the pairing code)
  */
-export function createFailover({ db, settings, dataDir, engines = [], notify = async () => {}, certPem = () => '', snapshot, discard, audit = () => {}, onSynced = () => {}, events = null }) {
+export function createFailover({ db, settings, dataDir, engines = [], notify = async () => {}, certPem = () => '', trustedKeys = () => [], snapshot, discard, audit = () => {}, onSynced = () => {}, events = null }) {
   const file = path.join(dataDir, 'failover.json');
   let st = load();
   let timer = null;
@@ -226,7 +233,8 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
     // compared in constant time; without a master role a hash of nothing that never fits
     const got = sha256(m ? m[1] : crypto.randomBytes(16));
     if (!m || !want || want.length !== got.length || !crypto.timingSafeEqual(want, got)) throw new HttpError(401, 'err.unauthorized');
-    st.master.peer = { ip: String(req.ip || '').slice(0, 64), version: line(req.get('x-womn-version') || req.get('user-agent')?.split('/')[1], 40), at: nowIso() };
+    st.master.peer = { ip: String(req.ip || '').slice(0, 64), version: line(req.get('x-womn-version') || req.get('user-agent')?.split('/')[1], 40), at: nowIso(),
+      trust: trustIds(req.get('x-womn-trust')) };
     try { save(); } catch { /* the next contact writes it */ }
   }
 
@@ -241,7 +249,8 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
   // ---------------------------------------------------------------------------------------------- standby side
   // the certificate of the master as fetched last (a renewed one with the same key is taken over by itself)
   const peer = () => ({ address: st.standby.address, pin: st.standby.pin, pem: st.standby.pem || null, secret: decrypt(st.standby.token),
-    onPem: (pem) => { st.standby.pem = pem; } });
+    trust: st.standby.trust || [], onPem: (pem) => { st.standby.pem = pem; },
+    onPin: (pin) => { st.standby.pin = pin; log.info('Failover: the master uses a new certificate it announced before - trusted from now on'); } });
 
   /** Takes over a copy of the master: checks it, then replaces every table but the local ones in one transaction */
   function importSnapshot(snapFile, key) {
@@ -349,6 +358,8 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
       s.lastContact = nowIso();
       s.lastError = '';
       s.masterVersion = line(hello.version, 40);
+      // the keys of the master's certificate (in use + prepared): kept, so a new certificate needs no new pairing
+      if (Array.isArray(hello.trust)) s.trust = hello.trust.filter((k) => /^[A-Za-z0-9_-]{43}$/.test(k)).slice(0, 3);
       if (s.state === 'active') {
         endTakeover('back');
         notify({ kind: 'failover', what: 'back', master: s.address }).catch(() => {});
@@ -761,6 +772,7 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
     hello(req) {
       masterAuth(req);
       return { ok: true, role: st.role, version: config.version, schema: db.pragma('user_version', { simple: true }), at: nowIso(),
+        trust: trustedKeys().map((k) => k.spki),
         ...(req.query.key === '1' ? { key: currentKey().toString('base64') } : {}) };
     },
     async sendSnapshot(req, res) {

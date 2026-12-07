@@ -261,7 +261,7 @@ test('push route: reachable without a session, only with the token of the host',
     assert.equal((await send('x'.repeat(43))).status, 401);
     const ok = await send(token);
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { ok: true, nodes: 1, guests: 0 });
+    assert.deepEqual(await ok.json(), { ok: true, nodes: 1, guests: 0, trust: '' });
     assert.equal(app.ctx.proxmox.get(h.id).data.nodes[0].mem, 25);
     assert.equal((await send(token, { nodes: [] })).status, 400);
   } finally { await app.close(); }

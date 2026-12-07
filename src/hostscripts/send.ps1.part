@@ -3,12 +3,39 @@
 # logs as event 4100 "system error" in the PowerShell log - even when caught, on every run. Here the answer is read
 # without an error: what came back goes to the status file next to the script and into the exit code of the task.
 $SendFile = Join-Path $Dir ([IO.Path]::GetFileNameWithoutExtension($Dest) + '-send.json')
+# Which server to trust. The key of its certificate (it stays the same when the self-signed certificate is renewed) or
+# this one certificate; besides, the keys WhatsOnMyNet named in its last answer - the one in use and, before it changes
+# its certificate, the coming one: so a new certificate needs no new script. A script made while WhatsOnMyNet had an
+# uploaded certificate (no fingerprint in it) also trusts what Windows trusts (e.g. the company CA by group policy).
+# Checked by PowerShell itself, not by compiled C#: script block logging marks every script that compiles code as
+# suspicious (event 4104, warning) - on every run.
+$KeysFile = Join-Path $Dir ([IO.Path]::GetFileNameWithoutExtension($Dest) + '-keys.txt')
+$TrustKeys = @(); $TrustIds = @()
+try {
+  if (Test-Path -LiteralPath $KeysFile) {
+    foreach ($e in ([IO.File]::ReadAllText($KeysFile).Trim() -split ',')) {
+      if ($TrustIds.Count -lt 3 -and $e -match '^([0-9a-f]{16})=([0-9A-F]{40,2400})$') { $TrustIds += $Matches[1]; $TrustKeys += $Matches[2] }
+    }
+  }
+} catch { $TrustKeys = @(); $TrustIds = @() }
+$pinThumb = ([string]$Thumb).Replace(':', '').ToUpper()
+$pinKey = ([string]$PublicKey).ToUpper()
+$pinSystem = -not $pinThumb
+[Net.ServicePointManager]::ServerCertificateValidationCallback = {
+  param($s, $cert, $chain, $errors)
+  if ($null -eq $cert) { return $false }
+  if ($pinThumb -and $cert.GetCertHashString() -eq $pinThumb) { return $true }
+  $k = $cert.GetPublicKeyString()
+  if (($pinKey -and $k -eq $pinKey) -or ($TrustKeys -contains $k)) { return $true }
+  return [bool]($pinSystem -and [string]$errors -eq 'None')
+}.GetNewClosure()
 function Send-Report([string]$Json) {
   $bytes = [Text.Encoding]::UTF8.GetBytes($Json)
   $code = 0; $msg = ''
   $req = [Net.HttpWebRequest]::Create($Url)
   $req.Method = 'POST'; $req.ContentType = 'application/json; charset=utf-8'; $req.Timeout = 30000; $req.ReadWriteTimeout = 30000
   $req.Headers.Add('Authorization', "Bearer $Token"); $req.Headers.Add('X-WOMN-Request', '1')
+  if ($TrustIds.Count) { $req.Headers.Add('X-WOMN-Trust', ($TrustIds -join ',')) }
   $req.ContentLength = $bytes.Length
   $resp = $null
   try {
@@ -27,6 +54,8 @@ function Send-Report([string]$Json) {
       try { $r = New-Object IO.StreamReader($resp.GetResponseStream(), [Text.Encoding]::UTF8); $text = $r.ReadToEnd(); $r.Close() } catch { $text = '' }
       # the whole answer for what the script does after the report (self-update)
       $script:Answer = $text
+      # the keys to trust from the next run on (see above) - only from this answer, over the connection checked above
+      if ($text -match '"trust"\s*:\s*"((?:[0-9a-f]{16}=[0-9A-F]{40,2400},?){1,3})"') { try { [IO.File]::WriteAllText($KeysFile, $Matches[1]) } catch { $null = $_ } }
       if ($AllowFile -and $text -match '"plugins"\s*:\s*"([0-9a-f: ]{0,20000})"') { try { [IO.File]::WriteAllText($AllowFile, $Matches[1]) } catch { $null = $_ } }
       # … and whether it wants the network cards (only when their ports are watched there): read from the next run on
       if ($NicsFile) { try { if ($text -match '"nics"\s*:\s*true') { [IO.File]::WriteAllText($NicsFile, '1') } elseif (Test-Path -LiteralPath $NicsFile) { Remove-Item -LiteralPath $NicsFile -Force } } catch { $null = $_ } }

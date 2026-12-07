@@ -9,6 +9,7 @@
 //   WOMN_AGENT_INTERVAL     seconds between two questions to the server (default 60)
 import fs from 'node:fs';
 import https from 'node:https';
+import tls from 'node:tls';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
@@ -30,6 +31,7 @@ export function agentConfig(env = process.env) {
   let ca = '';
   let fingerprint = '';
   let isCa = false;
+  let pin = '';
   const raw = String(env.WOMN_AGENT_CA || '').trim();
   if (raw) {
     try {
@@ -37,14 +39,18 @@ export function agentConfig(env = process.env) {
       const x = new crypto.X509Certificate(ca);
       fingerprint = x.fingerprint256;
       isCa = x.ca;
+      pin = isCa ? '' : spkiOf(x.publicKey);
     } catch { throw new Error('WOMN_AGENT_CA is not a certificate - copy it again from the central server (Settings → Scan agents)'); }
   }
-  return { server, token, ca, fingerprint, isCa, interval: Math.max(15, Math.min(3600, Number(env.WOMN_AGENT_INTERVAL) || 60)) };
+  return { server, token, ca, fingerprint, isCa, pin, interval: Math.max(15, Math.min(3600, Number(env.WOMN_AGENT_INTERVAL) || 60)) };
 }
+
+/** SHA-256 of a public key (SubjectPublicKeyInfo), base64 */
+const spkiOf = (publicKey) => crypto.createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
 
 /**
  * HTTPS agent. With WOMN_AGENT_CA the central certificate is the only trusted one (pinned): the chain is checked
- * against it and the server must present exactly this certificate - then the name in it does not matter (the agent
+ * against it and the server must present a certificate with its key - then the name in it does not matter (the agent
  * may use an IP address). Without, the normal check against public CAs applies. The TLS check always happens
  * before anything - the token included - is sent.
  */
@@ -56,19 +62,82 @@ export function makeHttpsAgent(cfg) {
   return new https.Agent({
     keepAlive: false,
     ca: [cfg.ca],
-    checkServerIdentity: (_host, cert) => (cert?.fingerprint256 === cfg.fingerprint ? undefined
-      : new Error('the server presents another certificate than WOMN_AGENT_CA')),
+    checkServerIdentity: (_host, cert) => {
+      let ok = false;
+      try { ok = !!cert?.raw && spkiOf(new crypto.X509Certificate(cert.raw).publicKey) === cfg.pin; } catch { ok = false; }
+      return ok ? undefined : new Error('the server presents another certificate than WOMN_AGENT_CA');
+    },
   });
 }
 
+// TLS errors that mean "the server presents another certificate than the trusted one" - e.g. the self-signed
+// certificate of the central server was renewed (new names, expiry) with the same key
+const CHAIN_ERRORS = new Set(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_SIGNATURE_FAILURE', 'CERT_UNTRUSTED', 'CERT_HAS_EXPIRED']);
+
+/**
+ * The certificate the server presents now, accepted only when it has the pinned key; nothing is sent over this
+ * connection (closed right after the handshake). Then it is the only trusted certificate - as WOMN_AGENT_CA was.
+ */
+export function fetchRenewed(cfg, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(`${cfg.server}/`);
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    const socket = tls.connect({ host, port: Number(u.port || 443), servername: /^[\d.]+$/.test(host) || host.includes(':') ? undefined : host,
+      rejectUnauthorized: false, minVersion: 'TLSv1.2' });
+    const done = (fn) => { socket.destroy(); fn(); };
+    socket.setTimeout(timeoutMs, () => done(() => reject(new Error('timeout'))));
+    socket.once('error', (e) => done(() => reject(e)));
+    socket.once('secureConnect', () => {
+      const raw = socket.getPeerCertificate()?.raw;
+      done(() => {
+        let x = null;
+        try { x = raw ? new crypto.X509Certificate(raw) : null; } catch { x = null; }
+        const pin = x ? spkiOf(x.publicKey) : '';
+        if (!pin || !trustedPins(cfg).includes(pin)) reject(new Error('the server presents another certificate than WOMN_AGENT_CA'));
+        else resolve(x);
+      });
+    });
+  });
+}
+
+/** The keys the agent trusts: the one of WOMN_AGENT_CA and those the central server announced (cfg.trust) */
+const trustedPins = (cfg) => [...new Set([cfg.pin, ...(cfg.trust || []).map((k) => k.pin)].filter(Boolean))];
+const pinId = (pin) => Buffer.from(pin, 'base64').toString('hex').slice(0, 16);
+
+/** The keys announced in the answer to a poll ([{ id, pin }]), checked; null when the answer has none */
+export function cleanTrust(list) {
+  if (!Array.isArray(list)) return null;
+  return list.filter((k) => /^[0-9a-f]{16}$/.test(k?.id) && /^[A-Za-z0-9+/]{43}=$/.test(k?.pin)).slice(0, 3).map((k) => ({ id: k.id, pin: k.pin }));
+}
+
 export function createClient(cfg) {
-  const agent = makeHttpsAgent(cfg);
-  function request(method, p, body) {
+  let agent = makeHttpsAgent(cfg);
+  // The central server presents another certificate than the trusted one: taken over when its key is trusted - the
+  // one of WOMN_AGENT_CA (renewed self-signed certificate) or one the server announced before (new certificate)
+  async function request(method, p, body) {
+    try {
+      return await requestOnce(method, p, body);
+    } catch (e) {
+      if (!trustedPins(cfg).length || !CHAIN_ERRORS.has(e.code)) throw e;
+      const x = await fetchRenewed(cfg);
+      if (x.fingerprint256 === cfg.fingerprint) throw e;
+      cfg.ca = x.toString();
+      cfg.fingerprint = x.fingerprint256;
+      cfg.isCa = false;
+      cfg.pin = spkiOf(x.publicKey);
+      agent = makeHttpsAgent(cfg);
+      log.info('The central server presents a new certificate with a key it announced before (or a renewed one) - trusted from now on, WOMN_AGENT_CA can stay');
+      return requestOnce(method, p, body);
+    }
+  }
+  function requestOnce(method, p, body) {
     return new Promise((resolve, reject) => {
       const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
       const u = new URL(p, `${cfg.server}/`);
       const req = https.request(u, { method, agent, timeout: 60000, headers: {
         Authorization: `Bearer ${cfg.token}`, Accept: 'application/json', 'X-WOMN-Request': '1', 'X-WOMN-Agent-Version': config.version,
+        'X-WOMN-Trust': trustedPins(cfg).slice(0, 4).map(pinId).join(','),
         'User-Agent': `WhatsOnMyNet-Agent/${config.version}`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) } }, (res) => {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
@@ -115,10 +184,12 @@ export async function scanLocally(kind, subnets, scanSettings) {
 async function main() {
   const cfg = agentConfig();
   useEphemeralKey();
-  const client = createClient(cfg);
   const stateFile = path.join(config.dataDir, 'agent-state.json');
   let state = {};
   try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { /* first start */ }
+  // the keys the central server announced (kept over a restart: a certificate change may come while the agent is off)
+  cfg.trust = cleanTrust(state.trust) || [];
+  const client = createClient(cfg);
   const save = () => { try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }); } catch (e) { log.warn(`State file: ${e.message}`); } };
   log.info(`WhatsOnMyNet scan agent ${config.version} - server ${cfg.server}${cfg.ca ? ' (certificate pinned)' : ''}`);
 
@@ -136,6 +207,8 @@ async function main() {
     try {
       const info = await client.poll();
       fs.writeFileSync(ALIVE, new Date().toISOString());
+      const trust = cleanTrust(info.trust);
+      if (trust && JSON.stringify(trust) !== JSON.stringify(cfg.trust)) { cfg.trust = trust; state.trust = trust; save(); }
       for (const j of info.jobs || []) await run(j.kind, info, j.id);
       const nightlyDay = info.nightly?.enabled ? dueDay(new Date(), info.nightly.time, state.lastNightly) : null;
       if (nightlyDay) {

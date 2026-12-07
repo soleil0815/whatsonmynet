@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startApp, tmp } from './helpers.js';
-import { agentConfig, createClient } from '../src/agent.js';
+import crypto from 'node:crypto';
+import { agentConfig, createClient, cleanTrust } from '../src/agent.js';
 
 test('agent configuration is checked', () => {
   assert.throws(() => agentConfig({ WOMN_AGENT_SERVER: 'http://x', WOMN_AGENT_TOKEN: 'a'.repeat(30) }), /https/);
@@ -87,4 +88,49 @@ test('agent client trusts exactly the pinned certificate of the central server',
     await assert.rejects(noPin.poll(), /self.signed|certificate/i);
     assert.equal(sawToken, 1, 'the token never reached an unverified server');
   } finally { srv.close(); }
+});
+
+test('agent client takes over a renewed certificate of the central server with the same key - never another key', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'renew-'));
+  const k = path.join(dir, 'k.pem');
+  execFileSync('openssl', ['ecparam', '-genkey', '-name', 'prime256v1', '-noout', '-out', k], { stdio: 'ignore' });
+  // like the self-signed certificate of WhatsOnMyNet: renewed (new names) with the same key
+  const mk = (name, san, key = k) => execFileSync('openssl', ['req', '-x509', '-key', key, '-nodes', '-days', '30', '-subj', '/CN=central/O=WhatsOnMyNet (self-signed)',
+    '-addext', `subjectAltName=${san}`, '-addext', 'basicConstraints=critical,CA:FALSE', '-out', path.join(dir, name)], { stdio: 'ignore' });
+  mk('old.pem', 'DNS:central.firma.local,IP:10.0.10.5');
+  mk('new.pem', 'DNS:central.firma.local,IP:10.0.10.6');
+  const k2 = path.join(dir, 'k2.pem');
+  execFileSync('openssl', ['ecparam', '-genkey', '-name', 'prime256v1', '-noout', '-out', k2], { stdio: 'ignore' });
+  mk('other.pem', 'DNS:central.firma.local,IP:10.0.10.6', k2);
+  let sawToken = 0;
+  const serve = (cert, key) => https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(path.join(dir, cert)) }, (req, res) => {
+    if (req.headers.authorization) sawToken++;
+    res.setHeader('Content-Type', 'application/json'); res.end('{"jobs":[],"subnets":[]}');
+  });
+  const pinned = fs.readFileSync(path.join(dir, 'old.pem')).toString('base64');
+  const token = 't'.repeat(40);
+  const renewed = serve('new.pem', k);
+  await new Promise((r) => renewed.listen(0, '127.0.0.1', r));
+  try {
+    const cfg = agentConfig({ WOMN_AGENT_SERVER: `https://127.0.0.1:${renewed.address().port}`, WOMN_AGENT_TOKEN: token, WOMN_AGENT_CA: pinned });
+    const client = createClient(cfg);
+    assert.deepEqual((await client.poll()).jobs, []);
+    assert.deepEqual((await client.poll()).jobs, [], 'kept for the next questions');
+    assert.equal(sawToken, 2);
+  } finally { renewed.close(); }
+  // another key (new certificate, not renewed): refused before the token is sent
+  const other = serve('other.pem', k2);
+  await new Promise((r) => other.listen(0, '127.0.0.1', r));
+  try {
+    const client = createClient(agentConfig({ WOMN_AGENT_SERVER: `https://127.0.0.1:${other.address().port}`, WOMN_AGENT_TOKEN: token, WOMN_AGENT_CA: pinned }));
+    await assert.rejects(client.poll(), /another certificate/);
+    assert.equal(sawToken, 2, 'the token never reached the server with another key');
+    // … unless the central server announced that key before (prepared certificate): then it is taken over
+    const pin = crypto.createHash('sha256').update(new crypto.X509Certificate(fs.readFileSync(path.join(dir, 'other.pem'))).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
+    const cfg = agentConfig({ WOMN_AGENT_SERVER: `https://127.0.0.1:${other.address().port}`, WOMN_AGENT_TOKEN: token, WOMN_AGENT_CA: pinned });
+    cfg.trust = cleanTrust([{ id: '0123456789abcdef', pin }, { id: 'kaputt', pin: 'x' }]);
+    assert.equal(cfg.trust.length, 1, 'only well-formed keys');
+    assert.deepEqual((await createClient(cfg).poll()).jobs, []);
+    assert.equal(sawToken, 3);
+  } finally { other.close(); }
 });

@@ -61,7 +61,9 @@ export function createTls(dir = paths.tlsDir) {
    * just thrown away. Each file on its own: a missing key must not stop the certificate from being kept.
    */
   function backup() {
-    const stamp = new Date().toISOString().replace(/[:T]/g, '-').replace(/\..*$/, '');
+    let stamp = new Date().toISOString().replace(/[:T]/g, '-').replace(/\..*$/, '');
+    // two changes within one second: the earlier copy is not overwritten
+    for (let i = 1; fs.existsSync(`${certFile}.${stamp}.bak`) || fs.existsSync(`${keyFile}.${stamp}.bak`); i++) stamp = `${stamp.replace(/_\d+$/, '')}_${i}`;
     for (const file of [certFile, keyFile, `${certFile}.tmp`, `${keyFile}.tmp`]) {
       try {
         fs.copyFileSync(file, `${file}.${stamp}.bak`);
@@ -124,7 +126,7 @@ export function createTls(dir = paths.tlsDir) {
     return { dns: [...dns], ips: [...ips] };
   }
 
-  async function generateSelfSigned(keepKey = null) {
+  async function generateSelfSigned(keepKey = null, write = writeFiles) {
     const { dns, ips } = wantedNames();
     const san = [...dns.map((d) => `DNS:${d}`), ...ips.map((i) => `IP:${i}`)].join(',');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'womn-tls-'));
@@ -141,8 +143,8 @@ export function createTls(dir = paths.tlsDir) {
         '-addext', 'basicConstraints=critical,CA:FALSE',
         '-addext', 'keyUsage=critical,digitalSignature',
         '-addext', 'extendedKeyUsage=serverAuth'], { timeout: 30_000 });
-      writeFiles(fs.readFileSync(c, 'utf8'), fs.readFileSync(k, 'utf8'), { source: 'self-signed', names: { dns, ips }, installedAt: new Date().toISOString() });
-      log.info(`Self-signed certificate created for ${[...dns, ...ips].join(', ')}`);
+      write(fs.readFileSync(c, 'utf8'), fs.readFileSync(k, 'utf8'), { source: 'self-signed', names: { dns, ips }, installedAt: new Date().toISOString() });
+      log.info(`Self-signed certificate created for ${[...dns, ...ips].join(', ')}${write === writeFiles ? '' : ' (prepared, not in use yet)'}`);
     } catch (e) {
       if (e.code === 'ENOENT') throw new Error('OpenSSL is missing - it is needed to create the certificate.');
       throw new Error(`Could not create the certificate: ${e.stderr || e.message}`);
@@ -214,7 +216,27 @@ export function createTls(dir = paths.tlsDir) {
    * encrypted with `passphrase`) or a PKCS#12 file (`pfx` as Buffer + `passphrase`).
    */
   const installCustom = (input) => serial(() => install(input));
-  async function install({ certPem, keyPem, pfx, passphrase = '' }) {
+  async function install(input) {
+    const { chain, plainKey, leaf } = await parseUpload(input);
+    // Replacing a certificate: keep it (the admin may want it back - a self-signed one too: scripts and agents set up
+    // with its key only work with it)
+    if (fs.existsSync(certFile)) backup();
+    writeFiles(chain, plainKey, { source: 'custom', installedAt: new Date().toISOString() });
+    log.info(`Own certificate installed: ${leaf.subject.replace(/\n/g, ', ')}`);
+    return describe();
+  }
+
+  /**
+   * Checks an upload like installCustom without installing it: does it keep the key of the current certificate? Host
+   * scripts, scan agents and the standby trust that key - a new one means setting them up again (shown before the change).
+   */
+  async function checkCustom(input) {
+    const { leaf } = await parseUpload(input);
+    const cur = describe()?.x509;
+    return { sameKey: !!cur && keyId(cur.publicKey) === keyId(leaf.publicKey) };
+  }
+
+  async function parseUpload({ certPem, keyPem, pfx, passphrase = '' }) {
     let cert = String(certPem || '');
     let key = String(keyPem || '');
     if (pfx && pfx.length) ({ cert, key } = await pfxToPem(pfx, passphrase));
@@ -236,16 +258,13 @@ export function createTls(dir = paths.tlsDir) {
     const plainKey = privateKey.export({ type: 'pkcs8', format: 'pem' });
     const chain = [certs[at], ...certs.filter((_, i) => i !== at)].join('\n');
     try { tls.createSecureContext({ cert: chain, key: plainKey }); } catch (e) { throw new HttpError(400, 'err.tlsUnusable', e.message); }
-    // Replacing an uploaded certificate: keep it (the admin may want it back)
-    if (certIsCustom()) backup();
-    writeFiles(chain, plainKey, { source: 'custom', installedAt: new Date().toISOString() });
-    log.info(`Own certificate installed: ${leaf.subject.replace(/\n/g, ', ')}`);
-    return describe();
+    return { chain, plainKey, leaf };
   }
 
   const resetToSelfSigned = () => serial(async () => {
-    // Replacing an uploaded certificate: keep it (the admin may want it back)
-    if (certIsCustom()) backup();
+    // Replacing a certificate: keep it (the admin may want it back - a self-signed one too: scripts and agents set up
+    // with its key only work with it)
+    if (fs.existsSync(certFile)) backup();
     await generateSelfSigned();
     return describe();
   });
@@ -264,7 +283,104 @@ export function createTls(dir = paths.tlsDir) {
     return cached;
   }
 
-  return { ensure, current, installCustom, resetToSelfSigned, describe };
+  // ---- A prepared certificate (<dir>/next): its key is announced first to everything that trusts the current key
+  // (machine scripts, Hyper-V/libvirt scripts, scan agents, the standby - they keep it as a second trusted key), then
+  // it is switched to - nothing has to be set up again. Prepared, it is not used for HTTPS.
+  const nextDir = path.join(dir, 'next');
+  const nextCert = path.join(nextDir, 'cert.pem');
+  const nextKey = path.join(nextDir, 'key.pem');
+  const nextMeta = path.join(nextDir, 'meta.json');
+  let stagedCache; // staged() result; undefined = read again
+
+  function writeNext(certPem, keyPem, meta) {
+    fs.mkdirSync(nextDir, { recursive: true, mode: 0o700 });
+    for (const [file, data, mode] of [[nextKey, keyPem, 0o600], [nextCert, certPem, 0o644], [nextMeta, JSON.stringify({ ...meta, stagedAt: new Date().toISOString() }, null, 2), 0o644]]) {
+      const fd = fs.openSync(`${file}.tmp`, 'w', mode);
+      try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      fs.renameSync(`${file}.tmp`, file);
+    }
+    stagedCache = undefined;
+  }
+
+  /** An uploaded certificate (checked like installCustom) or a new self-signed one ('self-signed') is prepared */
+  const stage = (input) => serial(async () => {
+    if (input === 'self-signed') await generateSelfSigned(null, writeNext);
+    else {
+      const { chain, plainKey, leaf } = await parseUpload(input);
+      writeNext(chain, plainKey, { source: 'custom' });
+      log.info(`Own certificate prepared (not in use yet): ${leaf.subject.replace(/\n/g, ', ')}`);
+    }
+    return staged();
+  });
+
+  /** The prepared certificate: what it is and its key (keyInfo), null if none */
+  function staged() {
+    if (stagedCache !== undefined) return stagedCache;
+    let cert;
+    try { cert = fs.readFileSync(nextCert, 'utf8'); } catch { stagedCache = null; return null; }
+    try {
+      let meta = {};
+      try { meta = JSON.parse(fs.readFileSync(nextMeta, 'utf8')); } catch { /* without */ }
+      const x = new crypto.X509Certificate(splitPem(cert)[0]);
+      stagedCache = { ...describePem(cert), source: sourceOf(cert), stagedAt: meta.stagedAt || null, key: keyInfo(x.publicKey) };
+    } catch { stagedCache = null; }
+    return stagedCache;
+  }
+
+  /** Switch to the prepared certificate (checked again: key fits, not expired) */
+  const commitStaged = () => serial(async () => {
+    const cert = readIfThere(nextCert);
+    const key = readIfThere(nextKey);
+    if (cert === null || key === null) throw new HttpError(409, 'err.tlsNothingStaged');
+    try { checkPair(cert, key); } catch (e) { throw new HttpError(400, 'err.tlsUnusable', e.message); }
+    if (Date.parse(new crypto.X509Certificate(splitPem(cert)[0]).validTo) < Date.now()) throw new HttpError(400, 'err.tlsExpired');
+    if (fs.existsSync(certFile)) backup();
+    let meta = {};
+    try { meta = JSON.parse(fs.readFileSync(nextMeta, 'utf8')); } catch { /* without */ }
+    writeFiles(cert, key, { ...meta, stagedAt: undefined, installedAt: new Date().toISOString() });
+    fs.rmSync(nextDir, { recursive: true, force: true });
+    stagedCache = undefined;
+    log.info('The prepared certificate is in use now');
+    return describe();
+  });
+
+  const discardStaged = () => serial(async () => { fs.rmSync(nextDir, { recursive: true, force: true }); stagedCache = undefined; });
+
+  /** The keys to trust: the one in use and, if there is one, the prepared one */
+  function trustedKeys() {
+    const out = [];
+    const cur = describe()?.x509;
+    if (cur) out.push(keyInfo(cur.publicKey));
+    const next = staged();
+    if (next && !out.some((k) => k.id === next.key.id)) out.push(next.key);
+    return out;
+  }
+
+  return { ensure, current, installCustom, checkCustom, resetToSelfSigned, describe, stage, staged, commitStaged, discardStaged, trustedKeys };
+}
+
+/**
+ * What a new machine script, Hyper-V or libvirt script trusts: always the key of the certificate in use (key: Windows,
+ * spki: curl) - it stays when the self-signed certificate is renewed, and a new one is announced before (trust.js), so
+ * no certificate authority has to be installed on the machines. The fingerprint (sha1) only for the self-signed one:
+ * without it a Windows script also trusts what Windows trusts (an uploaded certificate of the company CA).
+ */
+export function scriptPin(t) {
+  const pem = splitPem(t?.current()?.cert)[0];
+  if (!pem) return {};
+  const c = new crypto.X509Certificate(pem);
+  const k = keyInfo(c.publicKey);
+  return { ...(t.describe()?.source === 'custom' ? {} : { sha1: c.fingerprint.replace(/:/g, '') }), spki: k.pin, key: k.win };
+}
+
+/**
+ * A public key in the forms the others compare: id (short, reported back), win (Windows scripts, keyPin), pin (curl
+ * --pinnedpubkey, scan agents: SHA-256 of the SubjectPublicKeyInfo, base64), spki (failover: the same, base64url).
+ */
+export function keyInfo(publicKey) {
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const h = crypto.createHash('sha256').update(der).digest();
+  return { id: h.toString('hex').slice(0, 16), win: keyPin(publicKey), pin: h.toString('base64'), spki: h.toString('base64url') };
 }
 
 /**
@@ -323,6 +439,9 @@ async function pfxToPem(pfx, passphrase) {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }
+
+/** The public key (SubjectPublicKeyInfo) as text - to tell whether two certificates share their key */
+const keyId = (publicKey) => publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
 
 /**
  * A public key as Windows reads it (X509Certificate.GetPublicKeyString(): for EC the point 04|x|y, for RSA the

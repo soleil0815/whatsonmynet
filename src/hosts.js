@@ -14,6 +14,7 @@ import { cleanUps } from './scan/ups.js';
 import { cleanPluginReport } from './plugins.js';
 import { cleanHw, cleanPdisks, cleanUpdates, cleanSecurity, cleanEvents, cleanCerts, cleanTemps, cleanChecks, cleanNics } from './hostfacts.js';
 import { portRates } from './portrates.js';
+import { trustAnswer } from './trust.js';
 
 // devices whose ports come by SNMP even when a host script runs on them
 const SNMP_PORT_TYPES = ['switch', 'nas', 'ups'];
@@ -120,7 +121,7 @@ export function scriptState(x, now, selfUpdate, at = Date.now()) {
   return { manual, error, late, action: manual || !!error || late || !selfUpdate };
 }
 
-export function createHosts({ db, plugins = null, settings = null }) {
+export function createHosts({ db, plugins = null, settings = null, trustedKeys = () => [] }) {
   const now = () => new Date().toISOString();
   const tokenRow = (id) => db.prepare('SELECT * FROM host_tokens WHERE id=?').get(id);
   const shapeToken = (t) => (t ? { id: t.id, name: t.name, os: t.os, device_id: t.device_id, device_name: t.device_id ? db.prepare('SELECT name FROM devices WHERE id=?').get(t.device_id)?.name || '' : null,
@@ -179,7 +180,7 @@ export function createHosts({ db, plugins = null, settings = null }) {
     return null;
   }
 
-  function push(token, body, remoteIp = '') {
+  function push(token, body, remoteIp = '', trust = '') {
     if (!/^[A-Za-z0-9_-]{20,200}$/.test(String(token))) throw new HttpError(401, 'err.unauthorized');
     const t = db.prepare('SELECT * FROM host_tokens WHERE token_hash=?').get(sha(token));
     if (!t) throw new HttpError(401, 'err.unauthorized');
@@ -219,6 +220,8 @@ export function createHosts({ db, plugins = null, settings = null }) {
       const was = parse(db.prepare('SELECT data FROM host_reports WHERE device_id=?').get(deviceId)?.data, {}).updateOffered;
       r.updateOffered = { version: tpl.version, at: was?.version === tpl.version && was.at ? was.at : at };
     }
+    // the keys of the HTTPS certificate this machine trusts (ids, see trust.js) - for switching to a prepared certificate
+    r.trust = trust;
     db.prepare('INSERT INTO host_reports(device_id,at,data) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET at=excluded.at, data=excluded.data')
       .run(deviceId, at, JSON.stringify(r));
     db.prepare('DELETE FROM host_unmatched WHERE lower(hostname)=lower(?)').run(r.hostname);
@@ -230,7 +233,9 @@ export function createHosts({ db, plugins = null, settings = null }) {
     // which plugins this machine may run (id, version, fingerprint) - the script keeps the list for its next run
     const allowed = plugins ? plugins.allowedFor(deviceId, hostOs(r.os)) : [];
     // nics: whether the script should read the network cards from its next run on (nothing is read unless asked)
-    return { ok: true, device: deviceId, plugins: plugins ? plugins.allowString(allowed) : '', nics: wantNics, ...(tpl ? { update: `${tpl.version}:${tpl.sha256}` } : {}) };
+    // trust: the keys of the HTTPS certificate to trust (in use + prepared) - kept by the script (from 0.63 on)
+    return { ok: true, device: deviceId, plugins: plugins ? plugins.allowString(allowed) : '', nics: wantNics, ...(tpl ? { update: `${tpl.version}:${tpl.sha256}` } : {}),
+      trust: trustAnswer(trustedKeys(), kind === 'windows' ? 'win' : 'pin') };
   }
 
   /** The template for the self-update of a script - for its own key only (host scripts, not Hyper-V/KVM) */

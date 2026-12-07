@@ -6,6 +6,13 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- HTTPS-Zertifikat wechseln, ohne Skripte neu zu verteilen: Hat das neue Zertifikat einen anderen Schlüssel, wird es erst vorbereitet. WhatsOnMyNet teilt den neuen Schlüssel vorab allen mit, die dem jetzigen vertrauen - Rechner-Skripte, Hyper-V-/libvirt-Skripte, Scan-Agenten und dem Standby. Einstellungen → HTTPS zeigt, wer ihn schon kennt; dann wechselst du per Klick. Bisher hörten sie nach einem Wechsel ohne Hinweis auf zu senden
+- Neue Rechner-Skripte vertrauen immer dem Schlüssel des Zertifikats, auch bei einem hochgeladenen - auf Linux muss keine eigene Zertifizierungsstelle mehr installiert werden. Windows-Skripte vertrauen bei einem hochgeladenen Zertifikat zusätzlich wie bisher allem, was Windows vertraut (z. B. die Firmen-CA per Gruppenrichtlinie). Ältere Skripte bekommen das mit ihrem Selbst-Update
+- Scan-Agenten und Hyper-V-Skripte arbeiten weiter, wenn sich das selbstsignierte Zertifikat mit demselben Schlüssel erneuert (z. B. nach einer neuen IP-Adresse des Servers) - bisher brachen sie dann ab. Hyper-V-Skripte: gilt für neu erzeugte
+- Beim Wechsel des Zertifikats wird jetzt auch ein selbstsigniertes aufgehoben (*.bak im Ordner tls), nicht nur ein hochgeladenes
+
+## 0.62.3 - 2026-12-07
+
 - Ausfallsicherung: Auf dem Standby lässt sich jetzt sein eigenes HTTPS-Zertifikat setzen (Einstellungen → HTTPS) - bisher war die Seite dort gesperrt. Jeder Server braucht eines für seinen eigenen Namen; es wird nie vom Master übernommen, die Kopplung bleibt bestehen
 
 ## 0.62.2 - 2026-12-05

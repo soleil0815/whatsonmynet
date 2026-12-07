@@ -72,7 +72,7 @@ Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scan
 - **Tiefenprüfung** - für einzelne unklare Geräte, von Hand gestartet: rund 110 Ports und alle Weboberflächen.
 - **Standorte** - fassen Subnetze zusammen. Vor dem Scan nur noch Häkchen setzen, gefundene Geräte bekommen ihren Standort automatisch.
 - **Benutzer und Rollen** - Administrator, Bearbeiter, Nur lesen; Anmeldung auch über Active Directory, Rechte auf Standorte beschränkbar (ab 0.3).
-- **HTTPS ab dem ersten Start** - selbst erzeugtes Zertifikat, eigenes Zertifikat (PEM oder PFX) in der Oberfläche hochladbar, HTTP leitet auf HTTPS um (außer für einen vertrauten Reverse Proxy, siehe unten).
+- **HTTPS ab dem ersten Start** - selbst erzeugtes Zertifikat, eigenes Zertifikat (PEM oder PFX) in der Oberfläche hochladbar, HTTP leitet auf HTTPS um (außer für einen vertrauten Reverse Proxy, siehe unten). Ein Zertifikat mit neuem Schlüssel wird erst vorbereitet: Rechner-Skripte, Scan-Agenten und der Standby lernen seinen Schlüssel vorab, dann wechselst du - nichts muss neu verteilt werden, und auf den Rechnern muss keine Zertifizierungsstelle installiert sein.
 - **Deutsch und Englisch**, hell und dunkel, auch am Handy bedienbar.
 
 ![Inventar](public/help/img/inventory-de.png)
