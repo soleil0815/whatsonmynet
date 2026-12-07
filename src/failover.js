@@ -61,8 +61,10 @@ const hourOf = (iso) => `${String(iso).slice(0, 13)}:00`;
 export const LOCAL_TABLES = new Set(['sessions', 'server_log', 'version_history', 'diag_alias']);
 // While standby, the interface may only read - apart from signing in/out and the failover itself
 // What a standby lets through: signing in and out, its own failover controls (unpair, promote, takeover time, check -
-// and the answer to a promoted partner), and the look of one's own account (theme, language - the route allows no more)
-const WRITE_OK = [/^\/api\/(login|logout)$/, /^\/api\/failover\/(unpair|promote|delay|check|yield)$/, /^\/api\/me$/];
+// and the answer to a promoted partner), the look of one's own account (theme, language - the route allows no more) and
+// its own HTTPS certificate: every server has one for its own name, kept in its data folder and never copied from the
+// master (reported: on the second server the certificate could not be set)
+const WRITE_OK = [/^\/api\/(login|logout)$/, /^\/api\/failover\/(unpair|promote|delay|check|yield)$/, /^\/api\/me$/, /^\/api\/tls(\/self-signed)?$/];
 
 /** SHA-256 of the public key of a certificate (as curl --pinnedpubkey does), base64url */
 export function spkiPin(certOrPem) {

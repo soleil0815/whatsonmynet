@@ -6,7 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
-- Protokoll: Das Entfernen alter Meldungen steht höchstens einmal pro Stunde im Protokoll, mit der Zahl seit dem letzten Eintrag - bisher alle 10 Minuten, und während der Speicherplatz an die Festplatte zurückging sogar jede Sekunde. Ein großes Aufräumen (kürzere Aufbewahrung, kleinere Grenze) steht weiter sofort drin
+- Ausfallsicherung: Auf dem Standby lässt sich jetzt sein eigenes HTTPS-Zertifikat setzen (Einstellungen → HTTPS) - bisher war die Seite dort gesperrt. Jeder Server braucht eines für seinen eigenen Namen; es wird nie vom Master übernommen, die Kopplung bleibt bestehen
+
+## 0.62.2 - 2026-12-05
+
 - Sicherheit: Eine Prüfung „Telefonanlage (SIP)“ über UDP an eine Broadcast-Adresse oder ein nicht erreichbares Netz beendete das ganze Programm (und nach jedem Neustart wieder) - jetzt ist sie einfach gestört, mit dem Grund
 - Sicherheit: Die Datenbank-Prüfung MariaDB/MySQL prüft mit eingeschalteter Zertifikatsprüfung jetzt auch den Namen im Zertifikat, bevor sie sich anmeldet - bisher reichte ein gültiges Zertifikat für einen anderen Namen
 - Sicherheit: Eine Sicherung einspielen bringt erneuerte Schlüssel von Hyper-V/KVM-Hosts, erneuerte Links von Statusseiten und den früheren Standort eines Scan-Agenten nicht mehr zurück (gibt es seinen heutigen Standort in der Sicherung nicht, bleibt er ausgeschaltet)
@@ -16,6 +19,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 - Ein versehentlich gelöschtes Gerät lässt sich aus dem letzten Scan gleich wieder übernehmen; ein gelöschter Server zeigt seine Hardware nicht mehr bei einem neuen Gerät
 - Port-Auslastung: Nach einer einzelnen ausgefallenen Abfrage zeigte der NAS-Port einmal die doppelte Last (Fehlalarm „Auslastung ≥ 80 %“) - jetzt gibt es dann einmal keinen Wert
 - Bedienung: Auf Standorte beschränkte Konten bekommen beim Gerät keinen Standort „Keiner“ mehr angeboten und auf der Scan-Seite einen klaren Hinweis, wenn ihre Standorte noch keine Subnetze haben; neue Konten sehen die Einführung „Was ist wo“ nicht mehr; Einzahl („1 Monitor gestört“), Texte und Übersetzungen verbessert
+
+## 0.62.1 - 2026-12-03
+
+- Protokoll: Das Entfernen alter Meldungen steht höchstens einmal pro Stunde im Protokoll, mit der Zahl seit dem letzten Eintrag - bisher alle 10 Minuten, und während der Speicherplatz an die Festplatte zurückging sogar jede Sekunde. Ein großes Aufräumen (kürzere Aufbewahrung, kleinere Grenze) steht weiter sofort drin
 
 ## 0.62.0 - 2026-12-03
 

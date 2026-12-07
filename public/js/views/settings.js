@@ -37,8 +37,9 @@ export async function renderSettings(main, section = 'general') {
   // what this section is for, in plain words, above everything else
   const help = sectionHelp(section);
   if (help) body.prepend(help);
-  // a standby only shows its settings - except its own failover controls and what only reads (about, log, diagnostics)
-  if (!['failover', 'about', 'audit', 'diag'].includes(section)) lockForEditing(body);
+  // a standby only shows its settings - except its own failover controls, its own HTTPS certificate (each server has
+  // one for its own name) and what only reads (about, log, diagnostics)
+  if (!['failover', 'https', 'about', 'audit', 'diag'].includes(section)) lockForEditing(body);
 }
 
 /**
