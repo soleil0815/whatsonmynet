@@ -9,7 +9,6 @@
 //   WOMN_AGENT_INTERVAL     seconds between two questions to the server (default 60)
 import fs from 'node:fs';
 import https from 'node:https';
-import tls from 'node:tls';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { config } from './config.js';
@@ -20,6 +19,7 @@ import { createSettings } from './settings.js';
 import { createInventory } from './inventory.js';
 import { createScanner } from './scan/engine.js';
 import { dueDay } from './scan/nightly.js';
+import { fetchTlsChain } from './auth/dccert.js';
 
 const ALIVE = '/tmp/womn-agent.ok';
 
@@ -76,29 +76,15 @@ const CHAIN_ERRORS = new Set(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_I
   'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'CERT_SIGNATURE_FAILURE', 'CERT_UNTRUSTED', 'CERT_HAS_EXPIRED']);
 
 /**
- * The certificate the server presents now, accepted only when it has the pinned key; nothing is sent over this
- * connection (closed right after the handshake). Then it is the only trusted certificate - as WOMN_AGENT_CA was.
+ * The certificate the server presents now (openssl s_client, as the failover does - nothing is sent), accepted only
+ * when it has a trusted key. Then it is the only trusted certificate - as WOMN_AGENT_CA was.
  */
-export function fetchRenewed(cfg, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const u = new URL(`${cfg.server}/`);
-    const host = u.hostname.replace(/^\[|\]$/g, '');
-    const socket = tls.connect({ host, port: Number(u.port || 443), servername: /^[\d.]+$/.test(host) || host.includes(':') ? undefined : host,
-      rejectUnauthorized: false, minVersion: 'TLSv1.2' });
-    const done = (fn) => { socket.destroy(); fn(); };
-    socket.setTimeout(timeoutMs, () => done(() => reject(new Error('timeout'))));
-    socket.once('error', (e) => done(() => reject(e)));
-    socket.once('secureConnect', () => {
-      const raw = socket.getPeerCertificate()?.raw;
-      done(() => {
-        let x = null;
-        try { x = raw ? new crypto.X509Certificate(raw) : null; } catch { x = null; }
-        const pin = x ? spkiOf(x.publicKey) : '';
-        if (!pin || !trustedPins(cfg).includes(pin)) reject(new Error('the server presents another certificate than WOMN_AGENT_CA'));
-        else resolve(x);
-      });
-    });
-  });
+export async function fetchRenewed(cfg) {
+  const u = new URL(`${cfg.server}/`);
+  const { certs } = await fetchTlsChain({ host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port || 443) });
+  const x = certs[0];
+  if (!x || !trustedPins(cfg).includes(spkiOf(x.publicKey))) throw new Error('the server presents another certificate than WOMN_AGENT_CA');
+  return x;
 }
 
 /** The keys the agent trusts: the one of WOMN_AGENT_CA and those the central server announced (cfg.trust) */
