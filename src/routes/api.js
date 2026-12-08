@@ -26,7 +26,7 @@ import { toCsv } from '../inventory.js';
 import { t } from '../i18n.js';
 import { log } from '../lib/log.js';
 import { scriptPin } from '../tls.js';
-import { trustIds, knows } from '../trust.js';
+import { trustIds, knows, originOf } from '../trust.js';
 
 const parse = (s, def = {}) => { try { return JSON.parse(s); } catch { return def; } };
 
@@ -133,12 +133,22 @@ export function createApi(ctx) {
     res.json({ user: userOut(u) });
   });
 
+  /**
+   * The servers a script or agent should send to, the one in charge first: this one (by the address it used) and the
+   * other of a master/standby pair. '' when this one is not in charge or the address it used is unusual.
+   */
+  const serversFor = (req) => {
+    if (ctx.failover && !ctx.failover.inCharge()) return '';
+    const self = originOf(req);
+    if (!self) return '';
+    return [...new Set([self, ...(ctx.failover?.peers() || []).map((x) => x.address)])].slice(0, 3).join(',');
+  };
   // --- Scan agents (own token, no session) -----------------------------------------------------------------
   // Windows/Linux machines with the host script (key of the device or the shared key, no session)
   r.post('/hosts/push', (req, res) => {
     const m = /^Bearer\s+(\S{20,200})$/.exec(String(req.get('authorization') || ''));
     if (!m) throw new HttpError(401, 'err.unauthorized');
-    res.json(ctx.hosts.push(m[1], req.body, req.ip, trustIds(req.get('x-womn-trust'))));
+    res.json({ ...ctx.hosts.push(m[1], req.body, req.ip, trustIds(req.get('x-womn-trust'))), servers: serversFor(req) });
   });
   // Self-update of a machine script: the template of its newer version (its key; the answer to its report named it)
   r.get('/hosts/script', (req, res) => {
@@ -154,9 +164,14 @@ export function createApi(ctx) {
     if (!m) throw new HttpError(401, 'err.unauthorized');
     const id = int(req.params.id);
     if (!id || id < 1) throw new HttpError(401, 'err.unauthorized');
-    res.json(ctx.proxmox.push(id, m[1], req.body, trustIds(req.get('x-womn-trust'))));
+    res.json({ ...ctx.proxmox.push(id, m[1], req.body, trustIds(req.get('x-womn-trust'))), servers: serversFor(req) });
   });
-  r.get('/agent/poll', (req, res) => res.json(ctx.agents.poll(ctx.agents.authenticate(req), trustIds(req.get('x-womn-trust')))));
+  r.get('/agent/poll', (req, res) => {
+    // a standby that has not taken over hands out no jobs (the agent asks the master, or tries again)
+    if (ctx.failover && !ctx.failover.inCharge()) throw new HttpError(409, 'err.foStandby');
+    const servers = serversFor(req);
+    res.json({ ...ctx.agents.poll(ctx.agents.authenticate(req), trustIds(req.get('x-womn-trust'))), servers: servers ? servers.split(',') : [] });
+  });
   r.post('/agent/results', express.json({ limit: '16mb' }), async (req, res) => {
     const agent = ctx.agents.authenticate(req);
     const out = ctx.agents.report(agent, req.body || {});

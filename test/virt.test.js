@@ -215,7 +215,8 @@ case "$*" in
   *"pool-info empty --bytes"*) printf 'Capacity:       0\\n' ;;
 esac
 `, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\nprintf '%s\\n' "$*" > "${dir}/args"\ncat > "${dir}/body"\n`, { mode: 0o755 });
+  // (like curl: the answer into the file of -o, the HTTP status for -w)
+  fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/sh\nprintf '%s\\n' "$*" > "${dir}/args"\ncat > "${dir}/body"\nout=""; w=""; prev=""\nfor a in "$@"; do [ "$prev" = -o ] && out=$a; [ "$prev" = -w ] && w=1; prev=$a; done\n[ -n "$out" ] && printf '{"ok":true}' > "$out"\n[ -n "$w" ] && printf 200\nexit 0\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'hostname'), '#!/bin/sh\necho kvm-host\n', { mode: 0o755 });
   // no root here, and cron is a stand-in too: the setup on the first call must not touch the real machine
   fs.writeFileSync(path.join(bin, 'id'), '#!/bin/sh\necho 1000\n', { mode: 0o755 });
@@ -261,7 +262,7 @@ test('push route: reachable without a session, only with the token of the host',
     assert.equal((await send('x'.repeat(43))).status, 401);
     const ok = await send(token);
     assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), { ok: true, nodes: 1, guests: 0, trust: '' });
+    assert.deepEqual(await ok.json(), { ok: true, nodes: 1, guests: 0, trust: '', servers: `http://${new URL(app.url).host}` });
     assert.equal(app.ctx.proxmox.get(h.id).data.nodes[0].mem, 25);
     assert.equal((await send(token, { nodes: [] })).status, 400);
   } finally { await app.close(); }

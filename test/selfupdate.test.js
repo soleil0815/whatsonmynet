@@ -59,7 +59,7 @@ function linuxMachine(answer, { url = 'https://w.firma.local/api/hosts/push', bi
   fs.writeFileSync(tplFile, scriptTemplate('linux').bytes);
   // stand-in curl: the report gets the answer, the download gets the template (to the file after -o)
   w('curl', `out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done
-case "$*" in *"/api/hosts/script"*) cp "${tplFile}" "$out" ;; *) cat > "${dir}/body"; printf '%s' '${JSON.stringify(answer)}' ;; esac`);
+case "$*" in *"/api/hosts/script"*) cp "${tplFile}" "$out" ;; *) cat > "${dir}/body"; printf '%s' '${JSON.stringify(answer)}' > "$out"; printf 200 ;; esac`);
   // the copy cron runs: an older version of the script, with its own address, key and pin
   const s = hostScript('linux', { url, token: "tok-1234567890'x", pin: { spki: 'AbC+/9=' } });
   const old = s.text.replace(/^SCRIPT_VERSION=.*$/m, 'SCRIPT_VERSION=0.58.0');
@@ -152,7 +152,7 @@ async function winRun(server, env = {}) {
   // PowerShell 7 on Linux cannot run the certificate check of the script (a script block) on the thread of a web
   // request ("no Runspace"), Windows PowerShell 5.1 can: to try the update itself, the old copy here has no HTTPS guard
   // and talks plain HTTP (the guard itself: the next test; the certificate check: hosts.test.js)
-  if (env.noGuard) { const g = "    if ($Url -notlike 'https://*') { throw 'self-update only over https' }\n"; assert.ok(old.includes(g)); old = old.replace(g, ''); }
+  if (env.noGuard) { const g = "    if ($Url -notlike 'https://*' -or $script:SentTo -notlike 'https://*') { throw 'self-update only over https' }\n"; assert.ok(old.includes(g)); old = old.replace(g, ''); }
   fs.writeFileSync(file, old);
   const answer = JSON.stringify({ ok: true, device: 1, plugins: '', nics: false, update: `${server.tpl.version}:${server.tpl.sha256}` });
   await run(pwsh, ['-NoProfile', '-NonInteractive', '-File', path.resolve('test/fixtures/winmock.ps1'), '-Script', file],

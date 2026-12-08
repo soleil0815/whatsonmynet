@@ -11,7 +11,7 @@ import { keyPin } from '../src/tls.js';
 import { memoryDb, tmp, startApp } from './helpers.js';
 import { createHosts, cleanReport } from '../src/hosts.js';
 import { hostScript, uninstallScript, SCRIPT_VERSIONS } from '../src/hostscripts.js';
-import { metricsFor, sensorCheck } from '../src/monitor/sensors.js';
+import { metricsFor, sensorCheck, monitoringStarted } from '../src/monitor/sensors.js';
 import { cleanPdisks, cleanHw } from '../src/hostfacts.js';
 import { createInventory } from '../src/inventory.js';
 
@@ -52,9 +52,13 @@ test('device key: report stored for that device, OS filled in, sensors on CPU, d
   assert.equal(check('service', 'DNS').ok, false);
   assert.equal(check('servicesFailed', '', 'gt', '0').message, 'servicesFailed: DNS Server', 'a stopped trigger service is no failure');
   assert.equal(check('hostOnline').data.state, 'online');
-  // 20 minutes without a report: offline
+  // 20 minutes without a report: offline - when this server has been monitoring for longer
   db.prepare('UPDATE host_reports SET at=? WHERE device_id=?').run(new Date(Date.now() - 20 * 60000).toISOString(), dev);
-  assert.deepEqual([check('hostOnline').ok, check('hostOnline').message], [false, 'no report for 20 min']);
+  monitoringStarted(Date.now() - 5 * 60000);
+  assert.equal(check('hostOnline').ok, true, 'just started (or taken over): the scripts could not report here yet');
+  monitoringStarted(Date.now() - 16 * 60000);
+  assert.deepEqual([check('hostOnline').ok, check('hostOnline').message], [false, 'no report for 20 min'], 'the message names the real age');
+  monitoringStarted(0);
   assert.equal(hosts.report(dev).stale, true);
   // A new script for the same device replaces the key
   const t2 = hosts.create({ os: 'linux', device_id: dev }, { server: 'https://w' });
@@ -229,7 +233,7 @@ test('Windows script: reports hardware, disks, updates, protection, events and c
   assert.ok(fs.existsSync(path.join(home, 'womn-updates.json')));
   r = run();
   assert.deepEqual([r.updates.pending, r.updates.security, r.updates.lastInstalled], [3, 2, '2026-11-01T03:00:00.000Z']);
-  assert.ok(uninstallScript('windows').text.includes("@('womn-host.ps1', 'womn-host-send.json', 'womn-host-keys.txt', 'womn-updates.json', 'womn-plugins.txt', 'womn-plugin-*.out', 'womn-nics.txt', 'womn-host-update.json', 'womn-host.ps1.download', 'womn-host.ps1.new', 'womn-host.ps1.old')"), 'uninstall removes the update, send status, plugin list, network card request and self-update files too');
+  assert.ok(uninstallScript('windows').text.includes("@('womn-host.ps1', 'womn-host-send.json', 'womn-host-keys.txt', 'womn-host-servers.txt', 'womn-updates.json', 'womn-plugins.txt', 'womn-plugin-*.out', 'womn-nics.txt', 'womn-host-update.json', 'womn-host.ps1.download', 'womn-host.ps1.new', 'womn-host.ps1.old')"), 'uninstall removes the update, send status, plugin list, network card request and self-update files too');
   // the version of the script goes with the report (WhatsOnMyNet shows machines with an older script)
   assert.equal(JSON.parse(fs.readFileSync(body, 'utf8')).script, SCRIPT_VERSIONS.windows);
   assert.equal(r.script, SCRIPT_VERSIONS.windows);
@@ -356,7 +360,7 @@ test('Windows scripts: set up / remove the scheduled task, also the one of versi
   const h = hostScript('hyperv', { url: 'https://w/api/proxmox/1/push', token: 't' });
   assert.ok(h.text.includes("$Task = 'WhatsOnMyNet-HyperV'") && h.text.includes("foreach ($old in @('WhatsOnMyNet'))"));
   const u = uninstallScript('hyperv').text;
-  assert.ok(u.includes("foreach ($task in @('WhatsOnMyNet-HyperV', 'WhatsOnMyNet'))") && u.includes("@('womn-hyperv.ps1', 'womn-hyperv-send.json', 'womn-hyperv-keys.txt')") && u.includes("-Name 'HyperVScript'"));
+  assert.ok(u.includes("foreach ($task in @('WhatsOnMyNet-HyperV', 'WhatsOnMyNet'))") && u.includes("@('womn-hyperv.ps1', 'womn-hyperv-send.json', 'womn-hyperv-keys.txt', 'womn-hyperv-servers.txt')") && u.includes("-Name 'HyperVScript'"));
   assert.ok(uninstallScript('libvirt').text.includes("for c in 'whatsonmynet-kvm' 'whatsonmynet'; do"));
   assert.ok(!/@[A-Z]+@/.test(hostScript('windows', { url: 'u', token: 't' }).text), 'no placeholder left');
   assert.throws(() => hostScript('beos', {}), /unknown/);

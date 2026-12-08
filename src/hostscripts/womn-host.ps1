@@ -329,8 +329,9 @@ if (-not $Setup -and -not $SendFailed -and [string]$script:Answer -match '"updat
   $newVer = $Matches[1]; $newSha = $Matches[2]; $updMsg = ''; $updOk = $false; $bytes = $null
   $tmp = "$Dest.download"; $new = "$Dest.new"; $old = "$Dest.old"
   try {
-    if ($Url -notlike 'https://*') { throw 'self-update only over https' }
-    $req = [Net.HttpWebRequest]::Create(($Url -replace '/push$', '/script'))
+    if ($Url -notlike 'https://*' -or $script:SentTo -notlike 'https://*') { throw 'self-update only over https' }
+    # from the server that took the report (after a takeover the standby)
+    $req = [Net.HttpWebRequest]::Create(($script:SentTo -replace '/push$', '/script'))
     $req.Method = 'GET'; $req.Timeout = 60000; $req.ReadWriteTimeout = 60000
     $req.Headers.Add('Authorization', "Bearer $Token"); $req.Headers.Add('X-WOMN-Request', '1')
     $resp = $null

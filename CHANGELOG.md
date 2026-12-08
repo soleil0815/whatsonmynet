@@ -6,6 +6,11 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Ausfallsicherung: Rechner-Skripte, Hyper-V-/libvirt-Skripte und Scan-Agenten kennen jetzt auch den Standby (Adresse und Schlüssel nennt ihnen der Master). Ist der Master nicht erreichbar, senden sie an den Standby, sobald er übernommen hat - bisher meldete er nach 15 Minuten jeden Rechner als „keine Meldung“. Wird der Standby zum Master gemacht, muss nichts neu verteilt werden. Am Master zeigt Einstellungen → Ausfallsicherung, unter welcher Adresse sie den Standby erreichen
+- Nach dem Start oder einer Übernahme zählt das Schweigen von Rechner-Skripten und Hyper-V-/libvirt-Skripten erst ab dann - bisher meldete ein Server, der länger aus war, sofort alle Rechner als „keine Meldung“
+
+## 0.63.0 - 2026-12-08
+
 - HTTPS-Zertifikat wechseln, ohne Skripte neu zu verteilen: Hat das neue Zertifikat einen anderen Schlüssel, wird es erst vorbereitet. WhatsOnMyNet teilt den neuen Schlüssel vorab allen mit, die dem jetzigen vertrauen - Rechner-Skripte, Hyper-V-/libvirt-Skripte, Scan-Agenten und dem Standby. Einstellungen → HTTPS zeigt, wer ihn schon kennt; dann wechselst du per Klick. Bisher hörten sie nach einem Wechsel ohne Hinweis auf zu senden
 - Neue Rechner-Skripte vertrauen immer dem Schlüssel des Zertifikats, auch bei einem hochgeladenen - auf Linux muss keine eigene Zertifizierungsstelle mehr installiert werden. Windows-Skripte vertrauen bei einem hochgeladenen Zertifikat zusätzlich wie bisher allem, was Windows vertraut (z. B. die Firmen-CA per Gruppenrichtlinie). Ältere Skripte bekommen das mit ihrem Selbst-Update
 - Scan-Agenten und Hyper-V-Skripte arbeiten weiter, wenn sich das selbstsignierte Zertifikat mit demselben Schlüssel erneuert (z. B. nach einer neuen IP-Adresse des Servers) - bisher brachen sie dann ab. Hyper-V-Skripte: gilt für neu erzeugte

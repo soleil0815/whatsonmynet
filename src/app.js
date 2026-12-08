@@ -38,6 +38,7 @@ import { httpPortMiddleware, proxyHttpsMiddleware, directHstsMiddleware, createH
 import { createSensorChoices } from './monitor/choices.js';
 import { nameSensorsOnce } from './monitor/sensornames.js';
 import { createFailover } from './failover.js';
+import { uniqueKeys } from './trust.js';
 import { createAutoWatch } from './monitor/autowatch.js';
 import { createDiagnostics } from './diagnostics.js';
 import { createEvents, eventMatches } from './events.js';
@@ -95,7 +96,9 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const dockerHosts = createDockerHosts(db);
   const snmpDevices = createSnmpDevices({ db, settings, channels });
   const plugins = createPlugins({ db });
-  const trustedKeys = () => tls?.trustedKeys?.() || [];
+  // the keys the machine scripts, Hyper-V/libvirt scripts and scan agents are told to trust: those of this server and
+  // those of the other server of a master/standby pair (they send there when this one is down) - failover comes later
+  const trustedKeys = () => uniqueKeys([...(tls?.trustedKeys?.() || []), ...(failover?.peers?.() || []).flatMap((x) => x.keys)]);
   const hosts = createHosts({ db, plugins, settings, trustedKeys });
   // Serial numbers etc. already polled before this version knew how to take them over
   try { const n = syncStoredFacts(db); if (n) log.info(`Device details taken over from earlier polls: ${n} device(s)`); } catch (e) { log.warn(`Device details: ${e.message}`); }
@@ -133,7 +136,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
     engines: [monitoring, nightly, printers, snmpDevices, reports, proxmox, autoWatch, eventRules, updateCheck],
     notify: (ev) => channels.notifyIds([], { ...ev, at: new Date().toISOString() }),
     certPem: () => tls?.current()?.cert || '',
-    trustedKeys,
+    trustedKeys: () => tls?.trustedKeys?.() || [],
     snapshot: () => backups.snapshot(), discard: (f) => backups.discard(f),
     // the messages: created further down (they need the TLS of this server) - reached when used
     onSynced: () => events.refresh(),
