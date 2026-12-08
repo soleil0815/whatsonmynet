@@ -88,7 +88,7 @@ export async function fetchRenewed(cfg) {
 }
 
 /** The keys the agent trusts: the one of WOMN_AGENT_CA and those the central server announced (cfg.trust) */
-const trustedPins = (cfg) => [...new Set([cfg.pin, ...(cfg.trust || []).map((k) => k.pin)].filter(Boolean))];
+const trustedPins = (cfg) => [...new Set([cfg.pin, ...((cfg.root || cfg).trust || []).map((k) => k.pin)].filter(Boolean))];
 const pinId = (pin) => Buffer.from(pin, 'base64').toString('hex').slice(0, 16);
 
 /** The keys announced in the answer to a poll ([{ id, pin }]), checked; null when the answer has none */
@@ -97,36 +97,71 @@ export function cleanTrust(list) {
   return list.filter((k) => /^[0-9a-f]{16}$/.test(k?.id) && /^[A-Za-z0-9+/]{43}=$/.test(k?.pin)).slice(0, 3).map((k) => ({ id: k.id, pin: k.pin }));
 }
 
+/** The servers named in the answer to a poll (["https://host:port", …]), checked; null when the answer has none */
+export function cleanServers(list) {
+  if (!Array.isArray(list)) return null;
+  return [...new Set(list.filter((x) => typeof x === 'string' && x.length <= 270 && /^https:\/\/(\[[0-9a-f:]{2,45}\]|[a-z0-9.-]{1,253})(:\d{1,5})?$/i.test(x)))].slice(0, 3);
+}
+
+/**
+ * The connection to the central server. It asks the servers in turn: the one that answered last, those the central
+ * server named (the one in charge first, then the other of a master/standby pair: cfg.servers) and WOMN_AGENT_SERVER -
+ * the next one when one cannot be reached or is not in charge (409) or has a problem of its own (5xx). The results of
+ * a scan go to the server that handed out the job.
+ */
 export function createClient(cfg) {
-  let agent = makeHttpsAgent(cfg);
-  // The central server presents another certificate than the trusted one: taken over when its key is trusted - the
-  // one of WOMN_AGENT_CA (renewed self-signed certificate) or one the server announced before (new certificate)
-  async function request(method, p, body) {
+  const conns = new Map();
+  let current = cfg.server;
+  // one connection per server, each with its own trusted certificate; the keys to trust are shared (cfg.trust)
+  const connFor = (server) => {
+    if (!conns.has(server)) {
+      const own = server === cfg.server ? cfg : { ...cfg, server, ca: '', fingerprint: '', isCa: false, pin: '', root: cfg };
+      conns.set(server, { cfg: own, agent: makeHttpsAgent(own) });
+    }
+    return conns.get(server);
+  };
+  const order = () => [...new Set([current, ...(cfg.servers || []), cfg.server])];
+  const nextOne = (e) => !e.status || e.status === 409 || e.status >= 500;
+  async function request(method, p, body, { sticky = false } = {}) {
+    let last;
+    for (const server of sticky ? [current] : order()) {
+      try {
+        const out = await viaServer(connFor(server), method, p, body);
+        if (server !== current) log.info(`Central server: ${server} answers${server === cfg.server ? '' : ' (named by the central server - e.g. the standby after a takeover)'}`);
+        current = server;
+        return out;
+      } catch (e) {
+        last = e;
+        if (!nextOne(e)) throw e;
+      }
+    }
+    throw last;
+  }
+  // The server presents another certificate than the trusted one: taken over when its key is trusted - the one of
+  // WOMN_AGENT_CA (renewed self-signed certificate) or one the central server announced (new certificate, standby)
+  async function viaServer(conn, method, p, body) {
     try {
-      return await requestOnce(method, p, body);
+      return await requestOnce(conn, method, p, body);
     } catch (e) {
-      if (!trustedPins(cfg).length || !CHAIN_ERRORS.has(e.code)) throw e;
-      const x = await fetchRenewed(cfg);
-      if (x.fingerprint256 === cfg.fingerprint) throw e;
-      cfg.ca = x.toString();
-      cfg.fingerprint = x.fingerprint256;
-      cfg.isCa = false;
-      cfg.pin = spkiOf(x.publicKey);
-      agent = makeHttpsAgent(cfg);
-      log.info('The central server presents a new certificate with a key it announced before (or a renewed one) - trusted from now on, WOMN_AGENT_CA can stay');
-      return requestOnce(method, p, body);
+      if (!trustedPins(conn.cfg).length || !(CHAIN_ERRORS.has(e.code) || (!conn.cfg.ca && conn.cfg.root))) throw e;
+      const x = await fetchRenewed(conn.cfg);
+      if (x.fingerprint256 === conn.cfg.fingerprint) throw e;
+      Object.assign(conn.cfg, { ca: x.toString(), fingerprint: x.fingerprint256, isCa: false, pin: spkiOf(x.publicKey) });
+      conn.agent = makeHttpsAgent(conn.cfg);
+      log.info(`${conn.cfg.server} presents a certificate with a key the central server announced before (or a renewed one) - trusted from now on, WOMN_AGENT_CA can stay`);
+      return requestOnce(conn, method, p, body);
     }
   }
-  function requestOnce(method, p, body) {
+  function requestOnce({ cfg: c, agent }, method, p, body) {
     return new Promise((resolve, reject) => {
       const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
-      const u = new URL(p, `${cfg.server}/`);
+      const u = new URL(p, `${c.server}/`);
       const req = https.request(u, { method, agent, timeout: 60000, headers: {
         Authorization: `Bearer ${cfg.token}`, Accept: 'application/json', 'X-WOMN-Request': '1', 'X-WOMN-Agent-Version': config.version,
-        'X-WOMN-Trust': trustedPins(cfg).slice(0, 4).map(pinId).join(','),
+        'X-WOMN-Trust': trustedPins(c).slice(0, 4).map(pinId).join(','),
         'User-Agent': `WhatsOnMyNet-Agent/${config.version}`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) } }, (res) => {
         const chunks = [];
-        res.on('data', (c) => chunks.push(c));
+        res.on('data', (d) => chunks.push(d));
         res.on('end', () => {
           let json = null;
           try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* not JSON */ }
@@ -139,7 +174,12 @@ export function createClient(cfg) {
       req.end(data || undefined);
     });
   }
-  return { poll: () => request('GET', '/api/agent/poll'), report: (body) => request('POST', '/api/agent/results', body) };
+  return {
+    poll: () => request('GET', '/api/agent/poll'),
+    // to the server that handed out the job
+    report: (body) => request('POST', '/api/agent/results', body, { sticky: true }),
+    current: () => current,
+  };
 }
 
 /** Runs one scan locally (in-memory database) and returns the result rows */
@@ -175,6 +215,7 @@ async function main() {
   try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { /* first start */ }
   // the keys the central server announced (kept over a restart: a certificate change may come while the agent is off)
   cfg.trust = cleanTrust(state.trust) || [];
+  cfg.servers = cleanServers(state.servers) || [];
   const client = createClient(cfg);
   const save = () => { try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(state), { mode: 0o600 }); } catch (e) { log.warn(`State file: ${e.message}`); } };
   log.info(`WhatsOnMyNet scan agent ${config.version} - server ${cfg.server}${cfg.ca ? ' (certificate pinned)' : ''}`);
@@ -195,6 +236,9 @@ async function main() {
       fs.writeFileSync(ALIVE, new Date().toISOString());
       const trust = cleanTrust(info.trust);
       if (trust && JSON.stringify(trust) !== JSON.stringify(cfg.trust)) { cfg.trust = trust; state.trust = trust; save(); }
+      // the servers to ask (the one in charge first) - kept over a restart: the master may be the one that is down
+      const servers = cleanServers(info.servers);
+      if (servers?.length && JSON.stringify(servers) !== JSON.stringify(cfg.servers)) { cfg.servers = servers; state.servers = servers; save(); }
       for (const j of info.jobs || []) await run(j.kind, info, j.id);
       const nightlyDay = info.nightly?.enabled ? dueDay(new Date(), info.nightly.time, state.lastNightly) : null;
       if (nightlyDay) {

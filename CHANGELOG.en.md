@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Failover: machine scripts, Hyper-V/libvirt scripts and scan agents now know the standby too (the master tells them its address and key). When the master cannot be reached, they send to the standby as soon as it has taken over - so far it reported every machine as "no report" after 15 minutes. When the standby is made master, nothing has to be rolled out again. On the master, Settings → Failover shows the address at which they reach the standby
+- After a start or a takeover, the silence of machine scripts and Hyper-V/libvirt scripts counts only from then on - so far a server that had been off for a while reported every machine as "no report" at once
+
+## 0.63.0 - 2026-12-08
+
 - Change the HTTPS certificate without rolling out scripts again: if the new certificate has another key, it is prepared first. WhatsOnMyNet tells the new key in advance to everything that trusts the current one - machine scripts, Hyper-V/libvirt scripts, scan agents and the standby. Settings → HTTPS shows who knows it already; then you switch with a click. So far they stopped sending after a change without any hint
 - New machine scripts always trust the key of the certificate, also of an uploaded one - on Linux no own certificate authority has to be installed any more. With an uploaded certificate, Windows scripts also trust what Windows trusts, as before (e.g. the company CA by group policy). Older scripts get this with their self-update
 - Scan agents and Hyper-V scripts go on working when the self-signed certificate is renewed with the same key (e.g. after a new IP address of the server) - so far they stopped. Hyper-V scripts: applies to newly created ones

@@ -3,6 +3,13 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Ausfallsicherung: Rechner-Skripte, Hyper-V-/libvirt-Skripte und Scan-Agenten kennen jetzt auch den Standby (Adresse und Schlüssel nennt ihnen der Master). Ist der Master nicht erreichbar, senden sie an den Standby, sobald er übernommen hat - bisher meldete er nach 15 Minuten jeden Rechner als „keine Meldung“. Wird der Standby zum Master gemacht, muss nichts neu verteilt werden. Am Master zeigt Einstellungen → Ausfallsicherung, unter welcher Adresse sie den Standby erreichen',
+    'Nach dem Start oder einer Übernahme zählt das Schweigen von Rechner-Skripten und Hyper-V-/libvirt-Skripten erst ab dann - bisher meldete ein Server, der länger aus war, sofort alle Rechner als „keine Meldung“',
+  ], en: [
+    'Failover: machine scripts, Hyper-V/libvirt scripts and scan agents now know the standby too (the master tells them its address and key). When the master cannot be reached, they send to the standby as soon as it has taken over - so far it reported every machine as "no report" after 15 minutes. When the standby is made master, nothing has to be rolled out again. On the master, Settings → Failover shows the address at which they reach the standby',
+    'After a start or a takeover, the silence of machine scripts and Hyper-V/libvirt scripts counts only from then on - so far a server that had been off for a while reported every machine as "no report" at once',
+  ] },
+  { version: '0.63.0', date: '2026-12-08', de: [
     'HTTPS-Zertifikat wechseln, ohne Skripte neu zu verteilen: Hat das neue Zertifikat einen anderen Schlüssel, wird es erst vorbereitet. WhatsOnMyNet teilt den neuen Schlüssel vorab allen mit, die dem jetzigen vertrauen - Rechner-Skripte, Hyper-V-/libvirt-Skripte, Scan-Agenten und dem Standby. Einstellungen → HTTPS zeigt, wer ihn schon kennt; dann wechselst du per Klick. Bisher hörten sie nach einem Wechsel ohne Hinweis auf zu senden',
     'Neue Rechner-Skripte vertrauen immer dem Schlüssel des Zertifikats, auch bei einem hochgeladenen - auf Linux muss keine eigene Zertifizierungsstelle mehr installiert werden. Windows-Skripte vertrauen bei einem hochgeladenen Zertifikat zusätzlich wie bisher allem, was Windows vertraut (z. B. die Firmen-CA per Gruppenrichtlinie). Ältere Skripte bekommen das mit ihrem Selbst-Update',
     'Scan-Agenten und Hyper-V-Skripte arbeiten weiter, wenn sich das selbstsignierte Zertifikat mit demselben Schlüssel erneuert (z. B. nach einer neuen IP-Adresse des Servers) - bisher brachen sie dann ab. Hyper-V-Skripte: gilt für neu erzeugte',

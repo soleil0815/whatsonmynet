@@ -135,7 +135,8 @@ const linuxRun = (setup, allow) => {
   const w = (n, b) => fs.writeFileSync(path.join(bin, n), `#!/bin/sh\n${b}\n`, { mode: 0o755 });
   const uid = process.getuid() === 0 ? 1000 : process.getuid();
   w('id', `echo ${uid}`); w('hostname', 'echo app01'); w('crontab', 'cat >/dev/null');
-  w('curl', `cat > "${dir}/body"; printf '{"ok":true,"device":3,"plugins":"7:1:${'b'.repeat(64)}:30:5"}'`);
+  // like curl: the answer into the file of -o, the HTTP status for -w
+  w('curl', `cat > "${dir}/body"; out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out=$a; prev=$a; done; printf '{"ok":true,"device":3,"plugins":"7:1:${'b'.repeat(64)}:30:5"}' > "$out"; printf 200`);
   const plg = path.join(dir, 'plugins'); fs.mkdirSync(plg, { mode: 0o755 });
   const cache = path.join(dir, '.cache', 'whatsonmynet'); fs.mkdirSync(cache, { recursive: true });
   const made = setup(plg);

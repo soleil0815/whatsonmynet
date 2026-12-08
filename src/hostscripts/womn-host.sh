@@ -378,18 +378,39 @@ body="{\"hostname\":\"$(esc "$name")\",\"os\":\"$(esc "$os")\",\"cpu\":${cpu:-0}
 # keys WhatsOnMyNet named in its last answer - the one in use and, before it changes its certificate, the coming one:
 # so a new certificate needs no new script and no certificate authority on this machine
 KEYS="$CACHE/keys"
-TRUST_RE='\([0-9a-f]\{16\}=sha256//[A-Za-z0-9+/]\{43\}=,\{0,1\}\)\{1,3\}'
+TRUST_RE='\([0-9a-f]\{16\}=sha256//[A-Za-z0-9+/]\{43\}=,\{0,1\}\)\{1,4\}'
 tk=""; [ -s "$KEYS" ] && tk=$(sed -n "s|^\($TRUST_RE\)\$|\1|p" "$KEYS" | head -n 1)
 pins=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ";") substr($i, 18) } END { print o }')
 tids=$(printf '%s' "$tk" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") o = o (o == "" ? "" : ",") substr($i, 1, 16) } END { print o }')
 ALLPIN=$PIN; [ -n "$pins" ] && ALLPIN="${ALLPIN:+$ALLPIN;}$pins"
 if [ -n "$ALLPIN" ]; then TLS="-k --pinnedpubkey $ALLPIN"; else TLS=""; fi
+# The servers to send to: those WhatsOnMyNet named in its last answer (the one in charge first, then the other of a
+# master/standby pair), then the address this script was made with. The next one is tried when one cannot be reached
+# or is not in charge (a standby that has not taken over answers 409) - so a takeover or a standby made master needs
+# no new script
+SERVERS="$CACHE/servers"
+own_base=$(printf '%s' "$URL" | sed -n 's|^\(https*://[^/]*\)/.*|\1|p'); url_path=${URL#"$own_base"}
+bases=""
+# (only with the scheme of that address: never from HTTPS to plain HTTP)
+scheme=${own_base%%://*}
+case "$scheme" in http|https) [ -s "$SERVERS" ] && bases=$(awk -F, -v s="$scheme" 'NR == 1 { for (i = 1; i <= NF && n < 3; i++) if (length($i) <= 270 && $i ~ ("^" s ":\\/\\/(\\[[0-9a-fA-F:]+\\]|[A-Za-z0-9.-]+)(:[0-9]+)?$") && !seen[$i]++) { printf "%s ", $i; n++ } }' "$SERVERS") ;; esac
+case " $bases " in *" $own_base "*) ;; *) bases="$bases$own_base" ;; esac
+sent_to=$URL; code=000
+for b in $bases; do
+  sent_to="$b$url_path"
+  # shellcheck disable=SC2086
+  code=$(printf '%s' "$body" | curl -sS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' ${tids:+-H "X-WOMN-Trust: $tids"} -H 'Content-Type: application/json' --data-binary @- -o "$CACHE/answer.json" -w '%{http_code}' "$sent_to" 2>/dev/null) || code=000
+  # the next server only when this one cannot be reached, is not in charge (409) or has a problem of its own (5xx)
+  case "$code" in 000|409|5??) continue ;; *) break ;; esac
+done
 # The answer names the plugins this machine may run ("id:version:sha256:timeout …") - kept for the next run
-# shellcheck disable=SC2086
-if printf '%s' "$body" | curl -fsS --max-time 30 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' ${tids:+-H "X-WOMN-Trust: $tids"} -H 'Content-Type: application/json' --data-binary @- "$URL" > "$CACHE/answer.json"; then
+if [ "$code" -ge 200 ] 2>/dev/null && [ "$code" -lt 300 ]; then
   # … the keys to trust from the next run on (see above) - only from this answer, over the connection checked above
   tnew=$(sed -n "s|.*\"trust\":\"\($TRUST_RE\)\".*|\1|p" "$CACHE/answer.json" | head -n 1)
   [ -n "$tnew" ] && printf '%s\n' "$tnew" > "$KEYS"
+  # … the servers to send to (see above)
+  snew=$(sed -n 's|.*"servers":"\(https\{0,1\}://[^",]\{1,260\}\(,https\{0,1\}://[^",]\{1,260\}\)\{0,2\}\)".*|\1|p' "$CACHE/answer.json" | head -n 1)
+  [ -n "$snew" ] && printf '%s\n' "$snew" > "$SERVERS"
   if grep -q '"plugins":"' "$CACHE/answer.json" 2>/dev/null; then
     sed -n 's/.*"plugins":"\([0-9a-f: ]*\)".*/\1/p' "$CACHE/answer.json" | head -c 20000 > "$ALLOW"
   fi
@@ -410,13 +431,13 @@ if [ -n "${upd:-}" ] && [ "${1:-}" = --run ]; then
   nver=${upd% *}; nsha=${upd#* }; uok=false; umsg=""
   dl="$CACHE/update.download"; new="$DEST.new"
   rm -f "$dl" "$new"
-  case "$URL" in https://*) ;; *) umsg="self-update only over https" ;; esac
+  case "$URL$sent_to" in https://*https://*) ;; *) umsg="self-update only over https" ;; esac
   # only the copy cron runs is replaced (another one elsewhere would leave this one old for ever)
   [ -z "$umsg" ] && [ "$0" != "$DEST" ] && umsg="runs as $0, not as $DEST"
   [ -z "$umsg" ] && [ -z "$(sha256 "$0")" ] && umsg="no tool for SHA-256 (sha256sum, shasum or openssl)"
   # shellcheck disable=SC2086
   if [ -n "$umsg" ]; then :
-  elif ! curl -fsS --max-time 60 --max-filesize 1048576 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' -o "$dl" "${URL%/push}/script" 2>/dev/null; then umsg="download failed"
+  elif ! curl -fsS --max-time 60 --max-filesize 1048576 $TLS -H "Authorization: Bearer $TOKEN" -H 'X-WOMN-Request: 1' -o "$dl" "${sent_to%/push}/script" 2>/dev/null; then umsg="download failed"
   elif [ "$(sha256 "$dl")" != "$nsha" ]; then umsg="fingerprint does not match"
   elif ! grep -q "^SCRIPT_VERSION=$nver\$" "$dl"; then umsg="version does not match"
   else

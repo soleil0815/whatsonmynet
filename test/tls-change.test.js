@@ -141,7 +141,9 @@ test('Linux script keeps the keys named in the answer and trusts them on the nex
   w('crontab', `if [ "$1" = -l ]; then cat "${ldir}/crontab" 2>/dev/null; else cat > "${ldir}/crontab"; fi`);
   const a = `${'a'.repeat(42)}A=`; const b = `${'b'.repeat(42)}B=`;
   // the answer names the key in use and a prepared one (as WhatsOnMyNet does)
-  w('curl', `printf '%s\\n' "$*" >> "${ldir}/args"; cat > /dev/null; printf '%s' '{"ok":true,"plugins":"","nics":false,"trust":"0123456789abcdef=sha256//${a},fedcba9876543210=sha256//${b}"}'`);
+  // like curl: the answer into the file of -o, the HTTP status for -w
+  const curl = (answer) => `printf '%s\\n' "$*" >> "${ldir}/args"; cat > /dev/null; out=""; prev=""; for x in "$@"; do [ "$prev" = -o ] && out=$x; prev=$x; done; printf '%s' '${answer}' > "$out"; printf 200`;
+  w('curl', curl(`{"ok":true,"plugins":"","nics":false,"trust":"0123456789abcdef=sha256//${a},fedcba9876543210=sha256//${b}"}`));
   const s = hostScript('linux', { url: 'https://womn:8443/api/hosts/push', token: 'tok-123', pin: { spki: 'OWN=' } });
   const file = path.join(ldir, s.file);
   fs.writeFileSync(file, s.text);
@@ -156,7 +158,7 @@ test('Linux script keeps the keys named in the answer and trusts them on the nex
   assert.match(args, /X-WOMN-Trust: 0123456789abcdef,fedcba9876543210/);
   // a broken or foreign keys file is not used
   fs.writeFileSync(path.join(ldir, '.cache/whatsonmynet/keys'), 'x=sha256//EVIL; rm -rf /\n');
-  w('curl', `printf '%s\\n' "$*" >> "${ldir}/args"; cat > /dev/null; printf '{"ok":true}'`);
+  w('curl', curl('{"ok":true}'));
   fs.writeFileSync(path.join(ldir, 'args'), '');
   execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 15000 });
   const args2 = fs.readFileSync(path.join(ldir, 'args'), 'utf8').split('\n')[0];

@@ -85,6 +85,11 @@ test('standby: pairs, takes the data of the master, only reads, alarms nothing',
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.role, 'standby');
   assert.equal(r.data.standby.state, 'listening');
+  // the master knows where the scripts reach the standby (address seen + its port, no WOMN_BASE_URL) and its key
+  const p = A.ctx.failover.peers();
+  assert.equal(p.length, 1);
+  assert.match(p[0].address, /^https:\/\/127\.0\.0\.1:\d+$/);
+  assert.equal(p[0].keys[0].spki, spkiPin(tlsB.current().cert), 'the key of the standby (its own certificate)');
   // the data of the master are here; the admin session lives on (same name, same id)
   const mons = (await B.call('GET', '/api/monitors')).data;
   assert.deepEqual(mons.map((m) => m.name), ['Intranet']);

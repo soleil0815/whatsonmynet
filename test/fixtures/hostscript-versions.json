@@ -1,14 +1,14 @@
 {
   "windows": {
-    "version": "0.63.0",
-    "sha256": "b802348451de5618bb262dbc8f4a8dfaefbc95732d4f1d13f9b8cb18978bb88f"
+    "version": "0.64.0",
+    "sha256": "8bbc169d0db78bda363faef7c46012a91b1f2076df305dc3343059980c13abd6"
   },
   "hyperv": {
-    "version": "0.63.0",
-    "sha256": "0853fe95669e56e0222b712b29032cfbc49d281e8e749e71512f3ee1b9a17ca8"
+    "version": "0.64.0",
+    "sha256": "4162a651820e08e085dbde31adee2a5952ccdedf92a06bca7f53c56699cb4194"
   },
   "linux": {
-    "version": "0.63.0",
-    "sha256": "14c0c1c2d07ba61fe93e7059397f03eee0b8a2e5ab6a2458cacbb5bb629a33f1"
+    "version": "0.64.0",
+    "sha256": "0173b7ce6cf121d6443408b1c97e9fc90007e0e0b6c0e50250e9a523704dbc1f"
   }
 }

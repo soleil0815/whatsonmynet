@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryDb } from './helpers.js';
-import { compare, metricsFor, sensorCheck, snmpCheck, validOid } from '../src/monitor/sensors.js';
+import { compare, metricsFor, sensorCheck, snmpCheck, validOid, monitoringStarted } from '../src/monitor/sensors.js';
+
+// this server has been monitoring for long (silence counts from the last data, not from the start - see sensors.js)
+monitoringStarted(0);
 import { createMonitoring } from '../src/monitor/index.js';
 import { createMaintenance } from '../src/monitor/maintenance.js';
 import { createSettings } from '../src/settings.js';

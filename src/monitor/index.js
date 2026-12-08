@@ -5,7 +5,7 @@ import { isIPv4, normalizeMac } from '../lib/net.js';
 import { log } from '../lib/log.js';
 import { runCheck, validStatusSpec } from './checks.js';
 import { CONTAINER_NAME, DEFAULT_PORTS } from './services.js';
-import { OPS, validOid } from './sensors.js';
+import { OPS, validOid, monitoringStarted } from './sensors.js';
 import { SHARE, SMB_USER, SMB_DOMAIN, smbPath } from './smb.js';
 import { encrypt, decrypt } from '../lib/crypto.js';
 import { pingAvailable } from '../scan/probes.js';
@@ -977,6 +977,8 @@ export function createMonitoring({ db, channels, maintenance, settings = null, n
     record,
     start() {
       if (timer) return;
+      // script data that could not reach this server so far counts as silent only from now on (sensors.js)
+      monitoringStarted();
       // Spread the first checks over a few seconds after start
       for (const m of db.prepare('SELECT id, interval_s FROM monitors').all()) nextRun.set(m.id, performance.now() + Math.floor(Math.random() * Math.min(15, m.interval_s) * 1000));
       timer = setInterval(tick, 1000);

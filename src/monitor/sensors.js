@@ -185,6 +185,13 @@ const pdKey = (pd) => pd.serial || pd.name;
  * Check of a "sensor" monitor. options: { metric, key, op, threshold, label }. ms = the value (for the chart).
  * Data older than `staleMin` minutes counts as a failure (the device no longer answers its poller).
  */
+// When this server began to monitor (its start, or a standby taking over): what others send it (machine scripts,
+// Hyper-V/libvirt scripts) could not reach it before - their silence counts from then on, not from their last report
+// (otherwise a returning master or a standby taking over would report every machine as silent at once)
+let monitoringSince = Date.now();
+export function monitoringStarted(at = Date.now()) { monitoringSince = at; }
+const silentMs = (at) => Date.now() - Math.max(Date.parse(at), monitoringSince);
+
 export function sensorCheck(db, m, { staleMin = 180 } = {}) {
   const o = parse(m.options, {});
   const s = stateOf(db, m.device_id);
@@ -200,7 +207,7 @@ export function sensorCheck(db, m, { staleMin = 180 } = {}) {
   if (!s.ok) return { ok: false, ms: null, message: 'device does not answer SNMP' };
   // A host script reports every 5 minutes: 15 minutes of silence = the machine (or its scheduled task) is down
   if (s.kind === 'host') staleMin = 15;
-  if (Date.now() - Date.parse(s.at) > staleMin * 60 * 1000) {
+  if (silentMs(s.at) > staleMin * 60 * 1000) {
     if (s.kind === 'host') return { ok: false, ms: null, message: `no report for ${Math.round((Date.now() - Date.parse(s.at)) / 60000)} min`, data: o.metric === 'hostOnline' ? { state: 'offline' } : undefined };
     return { ok: false, ms: null, message: 'no current data' };
   }
@@ -354,7 +361,7 @@ export function proxmoxCheck(db, m, { staleMin = 30 } = {}) {
   if (!h) return { ok: false, ms: null, message: 'Proxmox host missing' };
   if (!h.last_at) return { ok: false, ms: null, message: 'no data yet' };
   if (!h.last_ok) return { ok: false, ms: null, message: `${h.name}: ${h.last_error}` };
-  if (Date.now() - Date.parse(h.last_at) > staleMin * 60 * 1000) return { ok: false, ms: null, message: 'no current data' };
+  if (silentMs(h.last_at) > staleMin * 60 * 1000) return { ok: false, ms: null, message: 'no current data' };
   const label = o.label || o.metric;
   const x = proxmoxMetrics(nodeTempsInto(db, parse(h.data, {}))).find((y) => y.metric === o.metric && String(y.key) === String(o.key || ''));
   // The temperature of a node comes from the Linux script on it - without a current report there is none

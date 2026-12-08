@@ -121,6 +121,8 @@ export async function failoverSettings(body, _s, reload) {
           [t('fo.standby'), p ? h('span', {}, h('span', { class: `badge ${fresh ? 'badge-ok' : 'badge-bad'}` }, fresh ? t('fo.peerOk') : t('fo.peerLost')), ' ',
             h('span', { class: 'mono' }, p.ip), p.version ? h('span', { class: 'muted' }, ` · ${p.version}`) : null) : h('span', { class: 'muted' }, t('fo.noPeer'))],
           p ? [t('fo.lastAsked'), when(p.at)] : null,
+          // where the scripts and scan agents send when this master is down
+          p?.address ? [t('fo.scriptsReach'), h('span', {}, h('span', { class: 'mono' }, p.address), h('div', { class: 'muted small' }, t('fo.scriptsReachHint')))] : null,
           s.former ? [t('fo.former'), h('span', {}, h('span', { class: 'mono' }, s.former.address), h('span', { class: 'muted' }, ` - ${t('fo.formerWaiting')}`))] : null,
         ]),
         h('p', { class: 'muted small' }, t('fo.masterHint')),

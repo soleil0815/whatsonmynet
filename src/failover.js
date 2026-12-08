@@ -30,7 +30,11 @@ import { log } from './lib/log.js';
 import { config } from './config.js';
 import { MIGRATIONS } from './db.js';
 import { fetchTlsChain, toPem } from './auth/dccert.js';
+import net from 'node:net';
 import { trustIds } from './trust.js';
+import { keyInfo, splitPem } from './tls.js';
+
+const splitPemCert = (pem) => splitPem(pem)[0] || '';
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest();
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -65,6 +69,10 @@ export const LOCAL_TABLES = new Set(['sessions', 'server_log', 'version_history'
 // and the answer to a promoted partner), the look of one's own account (theme, language - the route allows no more) and
 // its own HTTPS certificate: every server has one for its own name, kept in its data folder and never copied from the
 // master (reported: on the second server the certificate could not be set)
+// what machine scripts, Hyper-V/libvirt scripts and scan agents send - taken by a standby while it has taken over
+const REPORTS = [/^\/api\/hosts\/push$/, /^\/api\/proxmox\/\d{1,9}\/push$/, /^\/api\/agent\/results$/];
+// an address for the scripts: https, host or [IPv6], optional port - nothing else (it ends up in their files)
+const SERVER_ORIGIN = /^https:\/\/(\[[0-9a-f:]{2,45}\]|[a-z0-9.-]{1,253})(:\d{1,5})?$/i;
 const WRITE_OK = [/^\/api\/(login|logout)$/, /^\/api\/failover\/(unpair|promote|delay|check|yield)$/, /^\/api\/me$/, /^\/api\/tls(\/self-signed)?$/];
 
 /** SHA-256 of the public key of a certificate (as curl --pinnedpubkey does), base64url */
@@ -134,7 +142,7 @@ export async function pinnedRequest(peer, method, p, opts = {}) {
   }
 }
 
-function requestOnce({ address, pin, secret, trust = [] }, pem, method, p, { body = null, toFile = null, timeoutMs = 20000, maxBytes = 2 * 1024 * 1024 } = {}) {
+function requestOnce({ address, pin, secret, trust = [], headers: extra = {} }, pem, method, p, { body = null, toFile = null, timeoutMs = 20000, maxBytes = 2 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(p, `${address}/`);
     const host = u.hostname.replace(/^\[|\]$/g, '');
@@ -161,6 +169,7 @@ function requestOnce({ address, pin, secret, trust = [] }, pem, method, p, { bod
         Authorization: `Bearer ${secret}`, Accept: toFile ? 'application/octet-stream' : 'application/json', 'X-WOMN-Request': '1',
         // the keys this side trusts (short ids) - the master shows whether its standby knows a prepared certificate
         'X-WOMN-Trust': [...new Set([pin, ...trust])].slice(0, 4).map((k) => Buffer.from(k, 'base64url').toString('hex').slice(0, 16)).join(','),
+        ...extra,
         'User-Agent': `WhatsOnMyNet-Failover/${config.version}`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}) } }, (res) => {
         if (toFile && res.statusCode === 200) {
           let size = 0;
@@ -233,9 +242,55 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
     // compared in constant time; without a master role a hash of nothing that never fits
     const got = sha256(m ? m[1] : crypto.randomBytes(16));
     if (!m || !want || want.length !== got.length || !crypto.timingSafeEqual(want, got)) throw new HttpError(401, 'err.unauthorized');
-    st.master.peer = { ip: String(req.ip || '').slice(0, 64), version: line(req.get('x-womn-version') || req.get('user-agent')?.split('/')[1], 40), at: nowIso(),
-      trust: trustIds(req.get('x-womn-trust')) };
+    const ip = String(req.ip || '').replace(/^::ffff:/, '').slice(0, 64);
+    st.master.peer = { ip, version: line(req.get('x-womn-version') || req.get('user-agent')?.split('/')[1], 40), at: nowIso(),
+      trust: trustIds(req.get('x-womn-trust')),
+      // where the machine scripts and scan agents reach the standby when this master is down, and its certificate
+      // (its key is named to them) - from the standby itself (its WOMN_BASE_URL, else the address seen here + its port)
+      ...standbyContact(req, ip) };
     try { save(); } catch { /* the next contact writes it */ }
+  }
+
+  /** Standby side: how the scripts reach this server (told to the master with every question) */
+  function ownContact() {
+    const leaf = splitPemCert(certPem());
+    return { 'X-WOMN-Address': config.baseUrl ? new URL(config.baseUrl).origin : '', 'X-WOMN-Port': String(config.httpsPort),
+      ...(leaf ? { 'X-WOMN-Cert': Buffer.from(leaf).toString('base64') } : {}) };
+  }
+
+  /** Master side: the address and certificate the standby named (checked) */
+  function standbyContact(req, ip) {
+    let address = '';
+    const named = String(req.get('x-womn-address') || '');
+    if (SERVER_ORIGIN.test(named)) address = named.toLowerCase();
+    else {
+      const port = Number(req.get('x-womn-port'));
+      const host = net.isIPv6(ip) ? `[${ip}]` : ip;
+      if (ip && Number.isInteger(port) && port > 0 && port < 65536) address = `https://${host}:${port}`;
+    }
+    let cert = '';
+    try {
+      const pem = Buffer.from(String(req.get('x-womn-cert') || ''), 'base64').toString('utf8');
+      if (pem.length < 16000 && new crypto.X509Certificate(pem)) cert = pem;
+    } catch { cert = ''; }
+    return { address: SERVER_ORIGIN.test(address) ? address : '', cert };
+  }
+
+  /**
+   * The other server of the pair, for the machine scripts and scan agents: address and keys, so they send there when
+   * this one cannot be reached. Master: its standby (once it has been in touch). Standby that has taken over: the
+   * master. Nothing otherwise.
+   */
+  function peers() {
+    try {
+      if (st.role === 'master' && st.master?.peer?.address && st.master.peer.cert) {
+        return [{ address: st.master.peer.address, keys: [keyInfo(new crypto.X509Certificate(st.master.peer.cert).publicKey)] }];
+      }
+      if (st.role === 'standby' && st.standby?.state === 'active' && st.standby.pem) {
+        return [{ address: normalizeAddress(st.standby.address), keys: [keyInfo(new crypto.X509Certificate(st.standby.pem).publicKey)] }];
+      }
+    } catch { /* a broken certificate: no fallback rather than a wrong one */ }
+    return [];
   }
 
   function makeCode() {
@@ -249,7 +304,7 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
   // ---------------------------------------------------------------------------------------------- standby side
   // the certificate of the master as fetched last (a renewed one with the same key is taken over by itself)
   const peer = () => ({ address: st.standby.address, pin: st.standby.pin, pem: st.standby.pem || null, secret: decrypt(st.standby.token),
-    trust: st.standby.trust || [], onPem: (pem) => { st.standby.pem = pem; },
+    trust: st.standby.trust || [], headers: ownContact(), onPem: (pem) => { st.standby.pem = pem; },
     onPin: (pin) => { st.standby.pin = pin; log.info('Failover: the master uses a new certificate it announced before - trusted from now on'); } });
 
   /** Takes over a copy of the master: checks it, then replaces every table but the local ones in one transaction */
@@ -637,6 +692,9 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
      * changes here would be overwritten by the master's data anyway. Unpair or promote first.
      */
     readOnly: () => st.role === 'standby' || st.role === 'yielded',
+    /** Is this the server in charge (alone, master, or a standby that has taken over)? */
+    inCharge: () => active(),
+    peers,
     /** At start: engines when this installation is active, the standby rounds when paired */
     boot() {
       setRunning(active());
@@ -655,6 +713,8 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
         // pairing anew: a replaced former master (as the standby of the new one), a standby whose master ended the pairing
         const mayPair = st.role === 'yielded' || (st.role === 'standby' && st.standby?.state === 'detached');
         if (!locked || ['GET', 'HEAD', 'OPTIONS'].includes(req.method) || WRITE_OK.some((re) => re.test(url)) || (mayPair && url === '/api/failover/pair')) return next();
+        // taken over: the reports of machine scripts, Hyper-V/libvirt scripts and scan agents come here now
+        if (active() && REPORTS.some((re) => re.test(url))) return next();
         next(new HttpError(409, st.role === 'yielded' ? 'err.foYielded' : 'err.foStandby'));
       };
     },
@@ -674,7 +734,8 @@ export function createFailover({ db, settings, dataDir, engines = [], notify = a
         role: st.role,
         version: config.version,
         envKey: keyFromEnvironment(),
-        master: st.role === 'master' ? { createdAt: st.master?.createdAt || null, peer: st.master?.peer || null } : null,
+        // (the certificate of the standby stays here - its address is shown)
+        master: st.role === 'master' ? { createdAt: st.master?.createdAt || null, peer: st.master?.peer ? (({ cert: _c, ...x }) => x)(st.master.peer) : null } : null,
         standby: st.role === 'standby' && s ? { address: s.address, delayMin: s.delayMin, state: s.state, pairedAt: s.pairedAt, lastContact: s.lastContact || null,
           lastSync: s.lastSync || null, syncError: s.syncError || '', lastError: s.lastError || '',
           messages: s.messages ? { copied: s.messages.copied || 0, at: s.messages.at || null, behind: s.messages.behind || 0, error: s.messages.error || '' } : null, activeSince: s.state === 'active' ? s.activeSince : null, masterVersion: s.masterVersion || '',
