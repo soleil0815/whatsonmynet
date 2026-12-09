@@ -23,7 +23,15 @@ test('changelog: every released minor version (git tags) is listed', (t) => {
   try { tags = execFileSync('git', ['tag', '--list', 'v*.*.0'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { /* no git */ }
   if (!tags.length) { t.skip('no git tags here'); return; }
   const listed = new Set(CHANGELOG.map((c) => c.version));
-  for (const tag of tags) assert.ok(listed.has(tag.slice(1)), `${tag} missing in public/js/changelog.js`);
+  // A version released from exactly this commit may still be listed as 'next': its entries are that version
+  // (releaseNotes and whatsNew read them so). The security update on patch day rebuilds the released commit,
+  // so it must not fail just because no pull request has given 'next' its number yet.
+  let atHead = [];
+  try { atHead = execFileSync('git', ['tag', '--points-at', 'HEAD', '--list', 'v*.*.0'], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { /* no git */ }
+  for (const tag of tags) {
+    const ok = listed.has(tag.slice(1)) || (atHead.includes(tag) && listed.has('next'));
+    assert.ok(ok, `${tag} missing in public/js/changelog.js`);
+  }
 });
 
 test('CHANGELOG.md / CHANGELOG.en.md match public/js/changelog.js (else: node tools/changelog.mjs)', async () => {
