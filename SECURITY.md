@@ -19,7 +19,7 @@ You will get an answer within a few days. Fixes are released as a new version; t
 
 ## Supported versions
 
-Only the **latest release** receives fixes – including its security updates (`<version>-s<n>`, same program with newer packages), published once a month on patch day (the second Tuesday). Updating is quick: `docker compose pull && docker compose up -d` or your container manager (see README).
+Only the **latest release** receives fixes – including its security updates (`<version>-s<n>`, same program with newer packages), published once a month on patch day (the second Tuesday) and as soon as the daily scan finds a fixable HIGH/CRITICAL vulnerability. Updating is quick: `docker compose pull && docker compose up -d` or your container manager (see README).
 
 ## Verifying releases
 
@@ -44,7 +44,7 @@ Du bekommst innerhalb weniger Tage eine Antwort. Korrekturen erscheinen als neue
 
 ## Unterstützte Versionen
 
-Korrekturen gibt es nur für das **neueste Release** - auch seine Sicherheitsupdates (`<version>-s<n>`, dasselbe Programm mit neueren Paketen), einmal im Monat am Patchday (zweiter Dienstag). Das Update geht schnell: `docker compose pull && docker compose up -d` oder die Container-Verwaltung (siehe README).
+Korrekturen gibt es nur für das **neueste Release** - auch seine Sicherheitsupdates (`<version>-s<n>`, dasselbe Programm mit neueren Paketen), einmal im Monat am Patchday (zweiter Dienstag) und sobald der tägliche Scan eine behebbare Lücke der Stufe HIGH/CRITICAL findet. Das Update geht schnell: `docker compose pull && docker compose up -d` oder die Container-Verwaltung (siehe README).
 
 ## Releases prüfen
 
