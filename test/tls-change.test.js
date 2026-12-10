@@ -138,6 +138,8 @@ test('Linux script keeps the keys named in the answer and trusts them on the nex
   const w = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   w('id', 'echo 1000');
   w('hostname', 'echo web01');
+  // the search for updates after a run: a stand-in - the real apt-get of a GitHub runner took longer than the time allowed
+  w('apt-get', 'exit 0'); w('dnf', 'exit 0');
   w('crontab', `if [ "$1" = -l ]; then cat "${ldir}/crontab" 2>/dev/null; else cat > "${ldir}/crontab"; fi`);
   const a = `${'a'.repeat(42)}A=`; const b = `${'b'.repeat(42)}B=`;
   // the answer names the key in use and a prepared one (as WhatsOnMyNet does)
@@ -148,11 +150,14 @@ test('Linux script keeps the keys named in the answer and trusts them on the nex
   const file = path.join(ldir, s.file);
   fs.writeFileSync(file, s.text);
   execFileSync('sh', ['-n', file]);
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: ldir };
-  execFileSync('sh', [file], { env, timeout: 15000 });
+  // nothing of the machine running the tests is read (checks, plugins, sensors) - on a busy runner that alone took
+  // longer than the time allowed (the security update failed on it)
+  const none = path.join(ldir, 'none');
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: ldir, WOMN_CHECKS: none, WOMN_PLUGINS: none, WOMN_HWMON: none, WOMN_THERMAL: none };
+  execFileSync('sh', [file], { env, timeout: 60000 });
   assert.equal(fs.readFileSync(path.join(ldir, '.cache/whatsonmynet/keys'), 'utf8'), `0123456789abcdef=sha256//${a},fedcba9876543210=sha256//${b}\n`);
   fs.writeFileSync(path.join(ldir, 'args'), '');
-  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 15000 });
+  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 60000 });
   const args = fs.readFileSync(path.join(ldir, 'args'), 'utf8').split('\n')[0];
   assert.match(args, new RegExp(`-k --pinnedpubkey sha256//OWN=;sha256//${a};sha256//${b} `), 'own key and the announced ones');
   assert.match(args, /X-WOMN-Trust: 0123456789abcdef,fedcba9876543210/);
@@ -160,7 +165,7 @@ test('Linux script keeps the keys named in the answer and trusts them on the nex
   fs.writeFileSync(path.join(ldir, '.cache/whatsonmynet/keys'), 'x=sha256//EVIL; rm -rf /\n');
   w('curl', curl('{"ok":true}'));
   fs.writeFileSync(path.join(ldir, 'args'), '');
-  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 15000 });
+  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 60000 });
   const args2 = fs.readFileSync(path.join(ldir, 'args'), 'utf8').split('\n')[0];
   assert.match(args2, /-k --pinnedpubkey sha256\/\/OWN= -H Authorization/);
   assert.doesNotMatch(args2, /EVIL|X-WOMN-Trust/);

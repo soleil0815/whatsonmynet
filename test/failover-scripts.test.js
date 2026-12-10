@@ -128,6 +128,8 @@ test('Linux script: tries the servers in turn, keeps the order the one in charge
   const w = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   w('id', 'echo 1000');
   w('hostname', 'echo web01');
+  // the search for updates after a run: a stand-in - the real apt-get of a GitHub runner took longer than the time allowed
+  w('apt-get', 'exit 0'); w('dnf', 'exit 0');
   w('crontab', `if [ "$1" = -l ]; then cat "${ldir}/crontab" 2>/dev/null; else cat > "${ldir}/crontab"; fi`);
   // like curl: womn1 is down (no answer), womn2 answers and names itself first
   w('curl', `cat > /dev/null; out=""; prev=""; for x in "$@"; do [ "$prev" = -o ] && out=$x; prev=$x; done; url=$prev
@@ -137,19 +139,22 @@ printf '%s' '{"ok":true,"servers":"https://womn2.firma.local:8743,https://womn1.
   const s = hostScript('linux', { url: 'https://womn1.firma.local:8743/api/hosts/push', token: 'tok-123', pin: { spki: 'OWN=' } });
   const file = path.join(ldir, s.file);
   fs.writeFileSync(file, s.text);
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: ldir };
+  // nothing of the machine running the tests is read (checks, plugins, sensors) - on a busy runner that alone took
+  // longer than the time allowed (the security update failed on it)
+  const none = path.join(ldir, 'none');
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: ldir, WOMN_CHECKS: none, WOMN_PLUGINS: none, WOMN_HWMON: none, WOMN_THERMAL: none };
   // first run: knows only the master (down) - nothing else to try
-  execFileSync('sh', [file], { env, timeout: 15000 });
+  execFileSync('sh', [file], { env, timeout: 60000 });
   assert.deepEqual(fs.readFileSync(path.join(ldir, 'urls'), 'utf8').trim().split('\n'), ['https://womn1.firma.local:8743/api/hosts/push']);
   // the master named its standby before it went down
   fs.writeFileSync(path.join(ldir, '.cache/whatsonmynet/servers'), 'https://womn1.firma.local:8743,https://womn2.firma.local:8743,http://downgrade.firma.local\n');
   fs.writeFileSync(path.join(ldir, 'urls'), '');
-  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 15000 });
+  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 60000 });
   assert.deepEqual(fs.readFileSync(path.join(ldir, 'urls'), 'utf8').trim().split('\n'), ['https://womn1.firma.local:8743/api/hosts/push', 'https://womn2.firma.local:8743/api/hosts/push'], 'master, then standby - never plain HTTP');
   assert.equal(fs.readFileSync(path.join(ldir, '.cache/whatsonmynet/servers'), 'utf8'), 'https://womn2.firma.local:8743,https://womn1.firma.local:8743\n');
   // next run: the standby first, as it named itself
   fs.writeFileSync(path.join(ldir, 'urls'), '');
-  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 15000 });
+  execFileSync('sh', [path.join(ldir, '.local/bin/womn-host.sh'), '--run'], { env, timeout: 60000 });
   assert.deepEqual(fs.readFileSync(path.join(ldir, 'urls'), 'utf8').trim().split('\n'), ['https://womn2.firma.local:8743/api/hosts/push']);
 });
 

@@ -7,6 +7,7 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 ## Next version (not released yet)
 
 - Security updates without waiting: when the daily scan finds a serious vulnerability with a fix in the published image, the security update now appears the same day - not only on patch day
+- The security update on patch day did not get through since 0.64.0: two tests failed on the released code (a Linux test searched for real package updates on the build machine and took too long). Fixed - from this version on the security updates run again
 
 ## 0.64.0 - 2026-12-08
 
