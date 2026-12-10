@@ -4,8 +4,10 @@
 export const CHANGELOG = [
   { version: 'next', de: [
     'Sicherheitsupdates ohne Wartezeit: Findet der tägliche Scan im veröffentlichten Image eine schwere Lücke, für die es eine Korrektur gibt, erscheint das Sicherheitsupdate jetzt am selben Tag - nicht erst am Patchday',
+    'Das Sicherheitsupdate am Patchday lief seit 0.64.0 nicht durch: Zwei Tests scheiterten am veröffentlichten Stand (ein Linux-Test suchte auf dem Build-Rechner echte Paket-Updates und brauchte zu lange). Behoben - ab dieser Version laufen die Sicherheitsupdates wieder',
   ], en: [
     'Security updates without waiting: when the daily scan finds a serious vulnerability with a fix in the published image, the security update now appears the same day - not only on patch day',
+    'The security update on patch day did not get through since 0.64.0: two tests failed on the released code (a Linux test searched for real package updates on the build machine and took too long). Fixed - from this version on the security updates run again',
   ] },
   { version: '0.64.0', date: '2026-12-08', de: [
     'Ausfallsicherung: Rechner-Skripte, Hyper-V-/libvirt-Skripte und Scan-Agenten kennen jetzt auch den Standby (Adresse und Schlüssel nennt ihnen der Master). Ist der Master nicht erreichbar, senden sie an den Standby, sobald er übernommen hat - bisher meldete er nach 15 Minuten jeden Rechner als „keine Meldung“. Wird der Standby zum Master gemacht, muss nichts neu verteilt werden. Am Master zeigt Einstellungen → Ausfallsicherung, unter welcher Adresse sie den Standby erreichen',

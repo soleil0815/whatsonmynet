@@ -7,6 +7,7 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 ## Nächste Version (noch nicht veröffentlicht)
 
 - Sicherheitsupdates ohne Wartezeit: Findet der tägliche Scan im veröffentlichten Image eine schwere Lücke, für die es eine Korrektur gibt, erscheint das Sicherheitsupdate jetzt am selben Tag - nicht erst am Patchday
+- Das Sicherheitsupdate am Patchday lief seit 0.64.0 nicht durch: Zwei Tests scheiterten am veröffentlichten Stand (ein Linux-Test suchte auf dem Build-Rechner echte Paket-Updates und brauchte zu lange). Behoben - ab dieser Version laufen die Sicherheitsupdates wieder
 
 ## 0.64.0 - 2026-12-08
 
