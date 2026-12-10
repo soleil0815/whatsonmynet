@@ -2,6 +2,11 @@
 // The newest version first. Entries of 'next' belong to the version being built: in a released image they are shown
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
+  { version: 'next', de: [
+    'Sicherheitsupdates ohne Wartezeit: Findet der tägliche Scan im veröffentlichten Image eine schwere Lücke, für die es eine Korrektur gibt, erscheint das Sicherheitsupdate jetzt am selben Tag - nicht erst am Patchday',
+  ], en: [
+    'Security updates without waiting: when the daily scan finds a serious vulnerability with a fix in the published image, the security update now appears the same day - not only on patch day',
+  ] },
   { version: '0.64.0', date: '2026-12-08', de: [
     'Ausfallsicherung: Rechner-Skripte, Hyper-V-/libvirt-Skripte und Scan-Agenten kennen jetzt auch den Standby (Adresse und Schlüssel nennt ihnen der Master). Ist der Master nicht erreichbar, senden sie an den Standby, sobald er übernommen hat - bisher meldete er nach 15 Minuten jeden Rechner als „keine Meldung“. Wird der Standby zum Master gemacht, muss nichts neu verteilt werden. Am Master zeigt Einstellungen → Ausfallsicherung, unter welcher Adresse sie den Standby erreichen',
     'Nach dem Start oder einer Übernahme zählt das Schweigen von Rechner-Skripten und Hyper-V-/libvirt-Skripten erst ab dann - bisher meldete ein Server, der länger aus war, sofort alle Rechner als „keine Meldung“',

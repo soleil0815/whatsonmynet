@@ -4,6 +4,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 <!-- generated from public/js/changelog.js by tools/changelog.mjs - do not edit here -->
 
+## Next version (not released yet)
+
+- Security updates without waiting: when the daily scan finds a serious vulnerability with a fix in the published image, the security update now appears the same day - not only on patch day
+
 ## 0.64.0 - 2026-12-08
 
 - Failover: machine scripts, Hyper-V/libvirt scripts and scan agents now know the standby too (the master tells them its address and key). When the master cannot be reached, they send to the standby as soon as it has taken over - so far it reported every machine as "no report" after 15 minutes. When the standby is made master, nothing has to be rolled out again. On the master, Settings → Failover shows the address at which they reach the standby
