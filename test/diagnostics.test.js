@@ -80,6 +80,9 @@ test('anonymised by default: no real name, address or secret anywhere in the pac
   assert.equal(m.storage.total, 2);
   // memory database in tests: the search in the main thread, no checkpoint thread (as before)
   assert.deepEqual(m.threads, { list: false, timeline: false, checkpoints: false });
+  // the parts of the search index (the empty one from before goes at the next cleanup)
+  assert.equal(typeof m.search_index.parts.searched, 'number');
+  assert.equal(typeof m.search_index.parts.from_before, 'boolean');
   assert.deepEqual(m.period.by_format, { syslog: 1, windows_full: 1 });
   assert.deepEqual(m.period.top_event_ids, [{ event_id: 1116, n: 1 }]);
   assert.deepEqual(m.period.matched_to_device, { yes: 1, no: 1 });

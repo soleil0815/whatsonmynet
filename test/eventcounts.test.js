@@ -176,7 +176,7 @@ test('a file from before the update gets its counts in the background', () => {
   f.transaction(() => { for (let i = 0; i < 3000; i++) ins.run(new Date(Date.now() - i * 60000).toISOString()); })();
   f.close();
   const db = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
-  assert.equal(db.pragma('ev.user_version', { simple: true }), 7);
+  assert.equal(db.pragma('ev.user_version', { simple: true }), 8);
   assert.equal(counted(db), 0, 'everything still to count');
   const ev = createEvents({ db, settings: createSettings(db) });
   const h = ev.histogram({ from: new Date(Date.now() - 86400000).toISOString() });

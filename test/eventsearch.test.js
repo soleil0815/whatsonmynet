@@ -1,7 +1,7 @@
 // Search over many gigabytes: a full-text index of words next to the messages (SQLite FTS5). New messages are written
 // without waiting for it and go in in batches; a file from before the update is indexed in the background. The search
-// finds words and beginnings of words; parts of words only on request (every message is read then). Messages that go
-// take their words with it - the index never gets out of step with the messages.
+// finds words and beginnings of words; parts of words only on request (every message is read then). The index is kept
+// in parts (eventparts.test.js); what it finds is always checked against the messages themselves.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +16,8 @@ const dirOf = (name) => fs.mkdtempSync(path.join(tmp, `${name}-`));
 const ins = (db, at, text, extra = {}) => db.prepare("INSERT INTO events_in(at,kind,source_ip,severity,host,text,event_id,account) VALUES(?, 'syslog', ?, ?, ?, ?, ?, ?)")
   .run(at, extra.ip || '10.0.10.5', extra.sev ?? 6, extra.host || 'PC-0001', text, extra.eventId ?? null, extra.account || '').lastInsertRowid;
 const ids = (rows) => rows.map((r) => r.id);
-const intact = (db) => db.exec("INSERT INTO events_fts(events_fts) VALUES('integrity-check')");
+// every part of the index sound (rank 0: the index itself - the words of messages gone stay in their part until it goes)
+const intact = (db) => { for (const { name } of db.prepare('SELECT name FROM events_fts_parts WHERE gone_at IS NULL').all()) db.exec(`INSERT INTO "${name}"("${name}", rank) VALUES('integrity-check', 0)`); };
 const done = (db) => db.prepare("SELECT v FROM events_fts_state WHERE k='done'").pluck().get();
 
 test('words, beginnings of words, the order of words; parts of words only on request', () => {
@@ -157,12 +158,12 @@ test('a file from before the update: indexed in the background, found all the ti
   const db0 = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
   db0.close();
   const f = new Database(path.join(dir, 'events.sqlite'));
-  f.exec('DROP TRIGGER events_counts_gone; DROP TRIGGER events_counts_changed; DROP TABLE events_minute; DROP TABLE events_hour; DROP TABLE events_hour_id; DROP TRIGGER events_fts_gone; DROP TRIGGER events_fts_changed; DROP TABLE events_fts; DROP TABLE events_fts_state; DROP INDEX events_in_event; DROP TABLE events_day_src; ALTER TABLE event_senders DROP COLUMN transport; ALTER TABLE event_senders DROP COLUMN udp_at; PRAGMA user_version = 3;');
+  f.exec('DROP TRIGGER events_counts_gone; DROP TRIGGER events_counts_changed; DROP TABLE events_minute; DROP TABLE events_hour; DROP TABLE events_hour_id; DROP TRIGGER events_fts_gone; DROP TABLE events_fts; DROP TABLE events_fts_parts; DROP TABLE events_fts_state; DROP INDEX events_in_event; DROP TABLE events_day_src; ALTER TABLE event_senders DROP COLUMN transport; ALTER TABLE event_senders DROP COLUMN udp_at; PRAGMA user_version = 3;');
   const ins0 = f.prepare("INSERT INTO events_in(at,kind,source_ip,severity,text) VALUES(?, 'syslog', '10.0.10.5', 6, ?)");
   f.transaction(() => { for (let i = 0; i < 12000; i++) ins0.run(new Date(Date.now() - (12000 - i) * 60000).toISOString(), i === 10 ? 'Kennwort abgelaufen m.muster' : `Meldung ${i}`); })();
   f.close();
   const db = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
-  assert.equal(db.pragma('ev.user_version', { simple: true }), 7);
+  assert.equal(db.pragma('ev.user_version', { simple: true }), 8);
   const ev = createEvents({ db, settings: createSettings(db) });
   assert.equal(done(db), 0, 'nothing indexed yet');
   assert.equal(ev.indexStatus().building, false, '12 000 are not a build worth a note');

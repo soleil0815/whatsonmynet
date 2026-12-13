@@ -355,7 +355,7 @@ Die gewählte Vorgabe (z. B. *Letzte 24 Stunden*) merkt sich der Browser; ein ei
 
 **Für KI kopieren** macht aus der Liste eine fertige Frage an einen KI-Chat (welche Ereignisse sind ohne Wert, welche behalten?). Schon ausgeschlossene Ereignisse fragt sie nicht noch einmal, sie stehen nur in der Liste am Ende; die Quelle steht je Ereignis dabei, und die KI wird gebeten, Nummern mit wichtiger Bedeutung bei anderen Quellen als `ID@Quelle` zu nennen. Rechnernamen, IP-Adressen, Konten, SIDs, E-Mail-Adressen und Domänen sind darin durch Platzhalter wie *<Rechner 1>* oder *<Konto 2>* ersetzt; der Text wird vor dem Kopieren angezeigt, damit man sieht, was hinausgeht. Die Antwort ist ein Vorschlag - die Hinweise oben und die eigenen Regeln gehen vor.
 
-**Auch bei Millionen Meldungen schnell:** Für die Zeitleiste ohne Suchbegriff, die Zahlen in *Nach Absender* und die Angaben zum Platz führt WhatsOnMyNet eine Zählung je Minute und Stunde (Absender, Art, Schwere, Windows-Ereignis-ID) - sie liest also nicht jedes Mal alle Meldungen. Neue Meldungen kommen alle paar Sekunden in die Zählung und werden bis dahin direkt mitgezählt; die Zahlen sind immer genau. Die Zählung braucht nur wenige Prozent der Meldungsdatei. Nach dem Update auf 0.41 wird eine bestehende Datei einmal im Hintergrund nachgezählt (einige Sekunden je Million Meldungen). Alte Meldungen werden in Stücken zu 10 000 gelöscht, damit ein großer Tag den Empfang nicht aufhält.
+**Auch bei Millionen Meldungen schnell:** Für die Zeitleiste ohne Suchbegriff, die Zahlen in *Nach Absender* und die Angaben zum Platz führt WhatsOnMyNet eine Zählung je Minute und Stunde (Absender, Art, Schwere, Windows-Ereignis-ID) - sie liest also nicht jedes Mal alle Meldungen. Neue Meldungen kommen alle paar Sekunden in die Zählung und werden bis dahin direkt mitgezählt; die Zahlen sind immer genau. Die Zählung braucht nur wenige Prozent der Meldungsdatei. Nach dem Update auf 0.41 wird eine bestehende Datei einmal im Hintergrund nachgezählt (einige Sekunden je Million Meldungen). Alte Meldungen werden in kleinen Stücken gelöscht (je Runde etwa eine Zehntelsekunde), damit ein großer Tag den Empfang nicht aufhält.
 
 ### Ereignisregeln: ausgewählte Meldungen per Mail oder ans Ticketsystem
 
@@ -448,6 +448,38 @@ For every day count half of it (logon peaks, cleanup, the web pages): 8,000 a se
 ```
 
 Für den Alltag die Hälfte rechnen - morgens melden sich alle gleichzeitig an, und Aufräumen und Weboberfläche brauchen auch ihren Teil. Meist begrenzt ohnehin der **Platz**, nicht die Geschwindigkeit: ein Windows-Rechner, der alles schickt, belegt einige MB am Tag. Bei sehr vielen Rechnern (ab etwa 1.000, die alles schicken) gehören die Ereignisse zusätzlich in eine Log-Plattform wie Graylog, Wazuh oder Elastic; WhatsOnMyNet bekommt dann nur, was wichtig ist (*ab Warnung*, Ereignisregeln).
+
+### Welche Hardware braucht der Server? (Lasttest mit Millionen Meldungen)
+
+Gemessen mit 3,6, 20 und 50 Millionen gespeicherten Meldungen (Windows-Ereignisse über 7 Tage) auf einem kleinen Server: 2 Kerne, 8 GB RAM, SSD, als VM. Gespeichert = Meldungen pro Tag × Tage, z. B. 120.000 am Tag × 30 Tage = 3,6 Millionen. „Server angehalten“ heißt: So lange antwortet keine Seite und keine Meldung wird angenommen.
+
+| Gespeicherte Meldungen | 3,6 Mio. | 20 Mio. | 50 Mio. |
+|---|---:|---:|---:|
+| Meldungsdatei (Testtexte, rund 0,75 KB je Meldung) | 2,7 GB | 15 GB | 38 GB |
+| Arbeitsspeicher des Programms | 220 MB | 300 MB | 420 MB |
+| Liste, häufiges Wort (z. B. *netlogon*) | 0,07 s | 0,36 s | 0,9 s |
+| Liste, seltenes Wort oder Ereignis-ID | unter 0,01 s | unter 0,01 s | unter 0,03 s |
+| Zeitleiste, häufiges Wort, 7 Tage | 1,6 s | 26–35 s | 69–79 s |
+| Zeitleiste, häufiges Wort, 24 Stunden | 0,2 s | 1 s | 5–7 s |
+| Server angehalten bei Suche und Zeitleiste | unter 0,02 s | unter 0,02 s | unter 0,02 s |
+| Server angehalten beim Aufräumen, höchstens | 0,24 s | 0,22 s | 0,48 s |
+| Server angehalten im Betrieb danach, höchstens | 0,04 s | 0,15 s | 0,15 s |
+| Server angehalten beim Entfernen alter Index-Teile, höchstens | | 0,2 s | |
+
+Liste, Zeitleiste und die Zahlen im Kopf der Seite laufen in eigenen Threads: Auch eine lange Zählung hält den Server nicht an, sie dauert nur. Eine Zeitleiste, die länger als 2 Minuten zählt, bricht ab („dauert zu lange“) – dann den Zeitraum verkürzen oder genauer suchen (zwei Wörter, ein Rechner, eine Ereignis-ID).
+
+**Empfehlung:**
+
+| Gespeicherte Meldungen | Beispiel | Prozessor | RAM (für den Server insgesamt) | Datenträger |
+|---|---|---|---|---|
+| bis 5 Mio. | 150.000 am Tag × 30 Tage | 2 Kerne | 4 GB | SSD |
+| bis 20 Mio. | 650.000 am Tag × 30 Tage oder 220.000 × 90 Tage | 2–4 Kerne | 8 GB | SSD |
+| bis 50 Mio. | 1,6 Mio. am Tag × 30 Tage | 4 Kerne | 16 GB | SSD, besser NVMe |
+| darüber | | nicht getestet – die Ereignisse gehören dann in eine Log-Plattform (Graylog, Wazuh, Elastic), WhatsOnMyNet bekommt nur das Wichtige | | |
+
+Den Platz rechnest du wie oben (*Wie viel Platz brauchen die Meldungen?*) mit 2 KB je Meldung – echte Windows-Ereignisse sind oft länger als die Testtexte. Der Arbeitsspeicher über das Programm hinaus dient dem Betriebssystem als Zwischenspeicher für die Meldungsdatei: Je mehr davon hineinpasst, desto schneller die Suche. Eine SSD ist Pflicht; auf Festplatten dauert jede Suche ein Vielfaches.
+
+**Der Suchindex in Teilen (ab 0.65):** Der Index ist in Teile geteilt, einen je Tag (höchstens eine Million Meldungen je Teil). Alte Meldungen nehmen ihre Wörter nicht mehr einzeln aus dem Index; ihr Teil verschwindet als Ganzes, sobald keine seiner Meldungen mehr da ist (stückweise, damit auch das den Server nicht anhält). Bis dahin belegt er noch seinen Platz – im Schnitt einen Tag Index mehr als nötig. Der Index von vor dem Update bleibt der erste Teil und verschwindet so, sobald seine Meldungen weg sind.
 
 ## Drucker, Switches und NAS
 

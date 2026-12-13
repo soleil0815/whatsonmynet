@@ -75,13 +75,16 @@ if (!isMainThread && workerData?.womnCheckpointer) {
  */
 // (pages of 4 KB: about 200 MB - never reached in operation: work that can wait is held back long before, see brake)
 export const BACKSTOP_PAGES = 50000;
+// How often: every 200 ms a little rather than every second a lot - with 20 million messages the larger copies held up
+// the writes of the server (the disk syncs them in turn): cleanup steps of up to 0.54 s, at 200 ms up to 0.23 s (measured).
+export const CHECKPOINT_MS = 200;
 // Pages of the log not in the files yet above which work that can wait (cleanup, building the index) pauses until the
 // thread has caught up: a large cleanup wrote faster than a slow disk takes it, the net of the main connection took
 // over - with the disk sync, single steps of 4-5 s (measured with 20 million messages). Messages that come in are never
 // held back.
 export const BRAKE_PAGES = 2000;
 
-export function createCheckpointer({ db, everyMs = 1000, backstopPages = BACKSTOP_PAGES, brakePages = BRAKE_PAGES }) {
+export function createCheckpointer({ db, everyMs = CHECKPOINT_MS, backstopPages = BACKSTOP_PAGES, brakePages = BRAKE_PAGES }) {
   const dbFile = db?.name;
   let eventsFile = null;
   try { eventsFile = db.prepare("SELECT file FROM pragma_database_list WHERE name = 'ev'").pluck().get() || null; } catch { eventsFile = null; }
