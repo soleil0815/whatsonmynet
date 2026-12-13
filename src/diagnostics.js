@@ -259,7 +259,7 @@ function backupFiles(dir) {
   } catch { return null; }
 }
 
-export function createDiagnostics({ db, settings, failover = null, tls = null, dbFile = paths.db, backupsDir = paths.backups }) {
+export function createDiagnostics({ db, settings, failover = null, tls = null, threads = () => null, dbFile = paths.db, backupsDir = paths.backups }) {
   const insert = db.prepare('INSERT INTO server_log(at, level, message) VALUES(?,?,?)');
   // made after the diagnostics (app.js): the receivers of the messages, the event rules, the keys for /metrics
   const src = { events: null, eventRules: null, apiTokens: null };
@@ -459,6 +459,8 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, d
       out.search_index = { building: !!si.building, share: si.share ?? null, behind: si.behind ?? null };
       // the counts per minute (timeline, by sender, space): messages not counted yet
       out.counts_behind = s.counts?.behind ?? null;
+      // the threads for search (list, timeline) and the checkpoints: running, or the work in the main thread (as before)
+      try { out.threads = threads(); } catch { out.threads = null; }
       try { out.saved_searches = db.prepare('SELECT COUNT(*) n, SUM(shared) shared FROM event_searches').get(); } catch { /* older database */ }
     }
     // The period from the counts per hour (sender, kind, severity; event ids) - what only the messages themselves say
@@ -564,7 +566,7 @@ Dateien
   ereignisse.csv         Ausfälle, Erholungen, Alarme im Zeitraum
   geraete.json           Geräte: Art, Quelle (SNMP, Skript, Drucker), letzte Abfrage mit Fehler, Aufbau der Daten, die Werte für Sensoren
   hypervisoren.json      Hypervisoren, Controller, Cloud, Veeam, Microsoft 365: letzte Abfrage, Fehler, fehlende Rechte, Werte für Sensoren
-  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum
+  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum, Threads für Suche und Checkpoints
                          (Art, Schwere, Absender, Ereignis-IDs aus den Stundenzählern; Format von NXLog, Quellen und Geräte-
                          zuordnung aus den neuesten 50 000 - „sample“), Ereignisregeln mit Versand und Fehlversuchen,
                          Schlüssel für /metrics

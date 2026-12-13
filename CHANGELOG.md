@@ -6,6 +6,12 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Meldungen bei großen Mengen (Lasttest mit 3,6 und 20 Millionen Meldungen): Auch die Liste der Treffer und die Zahlen im Kopf der Seite werden jetzt in einem Hintergrund-Thread ermittelt - bei 20 Millionen hielt ein häufiges Suchwort den Server bisher fast eine halbe Sekunde an. Eine neue Suche bricht die noch laufende Zeitleiste der alten ab
+- Aufräumen alter Meldungen: Das Übertragen in die Datenbankdatei (Checkpoint) übernimmt ein eigener Thread, statt mitten im Löschen den Server anzuhalten; solange er hinterherkommt, pausieren Aufräumen und Suchindex kurz. Platz wird in kleineren Stücken freigegeben. Bei 20 Millionen Meldungen hielt ein Aufräumschritt den Server bisher bis zu 3,7 Sekunden an, jetzt bis zu 0,4
+- Diagnosepaket: ob die Threads für Suche und Checkpoints laufen
+
+## 0.64.2 - 2026-12-13
+
 - Meldungen: Die Suche nach einem häufigen Wort oder einer häufigen Ereignis-ID (z. B. netlogon, 4624) hielt den ganzen Server an, bis die Zeitleiste über der Liste gezählt war - bei vielen Meldungen mehrere Sekunden, in denen keine Seite antwortete („Der Server antwortet nicht“). Die Zeitleiste wird jetzt in einem eigenen Hintergrund-Thread gezählt; der Server bleibt ansprechbar, die Liste erscheint sofort, die Zeitleiste folgt
 
 ## 0.64.1 - 2026-12-10

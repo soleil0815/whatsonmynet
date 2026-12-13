@@ -78,6 +78,8 @@ test('anonymised by default: no real name, address or secret anywhere in the pac
   const m = JSON.parse(p.files['meldungen.json']);
   assert.deepEqual(Object.keys(m.receivers), ['traps', 'syslog', 'syslogTcp', 'syslogTls']);
   assert.equal(m.storage.total, 2);
+  // memory database in tests: the search in the main thread, no checkpoint thread (as before)
+  assert.deepEqual(m.threads, { list: false, timeline: false, checkpoints: false });
   assert.deepEqual(m.period.by_format, { syslog: 1, windows_full: 1 });
   assert.deepEqual(m.period.top_event_ids, [{ event_id: 1116, n: 1 }]);
   assert.deepEqual(m.period.matched_to_device, { yes: 1, no: 1 });

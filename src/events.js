@@ -42,8 +42,9 @@ const PRUNE_AGAIN_MS = 200;
 // the log line about removed messages: at most once an hour - unless a cleanup removed this many at once
 const PRUNE_LOG_MS = 3600_000;
 const PRUNE_LOG_AT_ONCE = 100_000;
-// the free pages given back to the disk at most this many at a time (4 KB each: 8 MB)
-const VACUUM_PAGES = 2000;
+// the free pages given back to the disk at most this many at a time (4 KB each: 2 MB - 2000 at a time took up to
+// 214 ms with 20 million messages, the server stood still; the next round follows 200 ms later)
+const VACUUM_PAGES = 500;
 // later than any message (for an open end)
 const FAR = '9999-12-31T23:59:59.999Z';
 const STATS_MS = 60 * 1000;
@@ -364,6 +365,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     return !denies(idFilter.deny, id, app);
   }
   let stats = null; let statsAt = 0; let receivedSince = 0; // the space figures for the page (see storage)
+  // Work that can wait (cleanup, index) pauses while this says so: the log of the database is far ahead of its files
+  // (eventworker.js, createCheckpointer)
+  let writeBrake = () => false;
   // one row per sender: the newest message, the computer name it gave (a name only fills in, never empties it)
   // and how it sends: the way of the newest message, when it last came over UDP
   const senderUp = db.prepare(`INSERT INTO event_senders(source_ip, device_id, host, first_at, last_at, last_id, transport, udp_at) VALUES(?,?,?,?,?,?,?,?)
@@ -746,6 +750,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     ftsRunning = true;
     const step = () => {
       let left = 0; let counts = 0;
+      // the files lag far behind the log: the next tick of the timer goes on (see setWriteBrake)
+      if (writeBrake()) { ftsRunning = false; return; }
       const t0 = performance.now();
       try { left = indexBatch(Math.min(FTS_BATCH, stepRows)); } catch (e) { log.warn(`Messages: search index: ${e.message}`); left = 0; }
       try { counts = countBatch(Math.min(COUNT_BATCH, stepRows * 4)); } catch (e) { log.warn(`Messages: counts: ${e.message}`); }
@@ -1136,6 +1142,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     // them for every piece - with a backlog of millions most of a second each)
     const gone = db.prepare('DELETE FROM events_in WHERE id IN (SELECT id FROM events_in INDEXED BY events_in_at WHERE at < ? ORDER BY at LIMIT ?)');
     for (;;) {
+      // the files lag far behind the log: the next round goes on (see setWriteBrake)
+      if (writeBrake()) { more = true; break; }
       const c = gone.run(old, PRUNE_PIECE).changes; deleted += c;
       if (c < PRUNE_PIECE) break;
       if (!time()) { more = true; break; }
@@ -1155,6 +1163,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       const target = Math.min(pruneTarget, cap);
       if (used <= target) { pruneTarget = null; break; }
       if (deleted && !time()) { more = true; break; }
+      if (writeBrake()) { more = true; break; }
       if (left === null || left <= 0) {
         const n = span.get() || 0;
         if (!n) break;
@@ -1164,7 +1173,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       deleted += c; left -= c;
       if (!c) break;
     }
-    if (deleted) { stats = null; pruneTidy = true; pruneRemoved += deleted; pruneSince ||= new Date().toISOString(); }
+    if (deleted) { statsAt = 0; pruneTidy = true; pruneRemoved += deleted; pruneSince ||= new Date().toISOString(); }
     // at the end of a series: the counts that went down to nothing, the senders that are gone (once, not every round -
     // also when the last round only gave pages back)
     if (pruneTidy && !more) {
@@ -1184,7 +1193,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     // goes on with them (the counts above do not wait for it)
     let pages = false;
     try {
-      if (db.pragma('ev.freelist_count', { simple: true }) > 0) {
+      if (writeBrake()) pages = db.pragma('ev.freelist_count', { simple: true }) > 0;
+      else if (db.pragma('ev.freelist_count', { simple: true }) > 0) {
         db.pragma(`ev.incremental_vacuum(${VACUUM_PAGES})`);
         pages = db.pragma('ev.freelist_count', { simple: true }) > 0 && db.pragma('ev.auto_vacuum', { simple: true }) === 2;
       }
@@ -1306,11 +1316,30 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
 
   // How the space goes: for the page (cached a minute - counting a few million rows is not free; once new messages
   // came in, after 15 seconds - the page must not say "0 stored" next to a list of them)
+  // With millions of messages working them out takes a while (measured: 163 ms with 20 million) - with a thread for it
+  // (setStorageWorker) the page gets the last figures at once and the new ones are worked out there; without (tests,
+  // the very first figures) here as before.
+  let storageWorker = null; let storageBusy = false;
   function storage() {
     // the very first messages show at once
     const maxAge = receivedSince ? (stats?.total === 0 ? 0 : STATS_FRESH_MS) : STATS_MS;
     if (stats && Date.now() - statsAt < maxAge) return stats;
+    if (stats && storageWorker && stats.total !== 0) {
+      if (!storageBusy) {
+        storageBusy = true;
+        const since = receivedSince;
+        storageWorker().then((s) => { stats = s; statsAt = Date.now(); if (receivedSince === since) receivedSince = 0; })
+          .catch((e) => log.debug(`Messages: figures in the thread: ${e.message}`)).finally(() => { storageBusy = false; });
+      }
+      return stats;
+    }
     receivedSince = 0;
+    stats = storageNow();
+    statsAt = Date.now();
+    return stats;
+  }
+  /** The space figures worked out now (no cache) - in the thread or here */
+  function storageNow() {
     const used = usedBytes();
     const lim = limits(used);
     const done = counted();
@@ -1336,11 +1365,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     for (const p of notCounted(new Date(sinceMs).toISOString(), new Date(hour * 3600000).toISOString(), FAR, FAR)) {
       for (const r of db.prepare(`SELECT event_id, COUNT(*) n FROM ${p.src} WHERE ${p.sql} AND event_id IS NOT NULL GROUP BY event_id`).all(...p.args)) ids.set(r.event_id, (ids.get(r.event_id) || 0) + r.n);
     }
-    stats = { used, limit: lim.want, cap: lim.cap, diskShort: lim.diskShort, total, perDay: day, oldest, keepDays, daysFit, short: daysFit !== null && daysFit < keepDays,
+    return { used, limit: lim.want, cap: lim.cap, diskShort: lim.diskShort, total, perDay: day, oldest, keepDays, daysFit, short: daysFit !== null && daysFit < keepDays,
       topSenders: share([...bySender].map(([name, n]) => ({ name, n }))),
       topEvents: share([...ids].map(([name, n]) => ({ name, n }))) };
-    statsAt = Date.now();
-    return stats;
   }
   let pruneTimer = null; let pruneSoon = null;
   // a series of cleanup rounds removed messages: the counts are tidied once it is over
@@ -1350,6 +1377,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
 
   return {
     receive, queue, flush, list, whyNone, histogram, senders, senderPage, prune, apply, communities,
+    storageNow, setStorageWorker: (fn) => { storageWorker = fn; }, setWriteBrake: (fn) => { writeBrake = fn; },
     /** What is kept of one sender: min severity 0-7, -1 muted, null = as for all */
     setSenderFilter(ip, min, by = '') {
       const a = String(ip || '').trim().slice(0, 64);

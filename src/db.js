@@ -987,12 +987,16 @@ const EVENTS_SCHEMA = [
 export const eventsFile = (dbFile) => (dbFile === ':memory:' ? ':memory:' : path.join(path.dirname(dbFile), 'events.sqlite'));
 
 /** Attaches the messages file as "ev" and brings it to the current shape */
+const WAL_LIMIT = 64 * 1024 * 1024;
+
 export function attachEvents(db, dbFile) {
   const file = eventsFile(dbFile);
   const fresh = file === ':memory:' || !fs.existsSync(file);
   db.prepare('ATTACH DATABASE ? AS ev').run(file);
   if (fresh) db.pragma('ev.auto_vacuum = INCREMENTAL');
   if (file !== ':memory:') db.pragma('ev.journal_mode = WAL');
+  // the log file back to at most 64 MB whenever it starts anew (after a large cleanup it stayed as large as it had grown)
+  db.pragma(`ev.journal_size_limit = ${WAL_LIMIT}`);
   const version = db.pragma('ev.user_version', { simple: true });
   if (version > EVENTS_SCHEMA.length) throw new DatabaseTooNewError(`The messages file ${file} belongs to a newer version of WhatsOnMyNet.`);
   for (let v = version; v < EVENTS_SCHEMA.length; v++) db.transaction(() => { db.exec(EVENTS_SCHEMA[v]); db.pragma(`ev.user_version = ${v + 1}`); })();
@@ -1006,6 +1010,7 @@ export function openDatabase(file = paths.db) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
+  db.pragma(`journal_size_limit = ${WAL_LIMIT}`);
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   // Before an update changes the schema: copy of the database next to the daily backups

@@ -3,6 +3,15 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Meldungen bei großen Mengen (Lasttest mit 3,6 und 20 Millionen Meldungen): Auch die Liste der Treffer und die Zahlen im Kopf der Seite werden jetzt in einem Hintergrund-Thread ermittelt - bei 20 Millionen hielt ein häufiges Suchwort den Server bisher fast eine halbe Sekunde an. Eine neue Suche bricht die noch laufende Zeitleiste der alten ab',
+    'Aufräumen alter Meldungen: Das Übertragen in die Datenbankdatei (Checkpoint) übernimmt ein eigener Thread, statt mitten im Löschen den Server anzuhalten; solange er hinterherkommt, pausieren Aufräumen und Suchindex kurz. Platz wird in kleineren Stücken freigegeben. Bei 20 Millionen Meldungen hielt ein Aufräumschritt den Server bisher bis zu 3,7 Sekunden an, jetzt bis zu 0,4',
+    'Diagnosepaket: ob die Threads für Suche und Checkpoints laufen',
+  ], en: [
+    'Messages in large amounts (load test with 3.6 and 20 million messages): the list of hits and the figures at the top of the page are now worked out in a background thread too - with 20 million, a common search word held up the server for almost half a second so far. A new search ends the timeline of the old one still being counted',
+    'Cleaning up old messages: copying into the database file (checkpoint) is done by a thread of its own instead of holding up the server in the middle of deleting; while it catches up, cleanup and search index pause briefly. Space is given back in smaller pieces. With 20 million messages a cleanup step held up the server for up to 3.7 seconds so far, now up to 0.4',
+    'Diagnostic package: whether the threads for search and checkpoints are running',
+  ] },
+  { version: '0.64.2', date: '2026-12-13', de: [
     'Meldungen: Die Suche nach einem häufigen Wort oder einer häufigen Ereignis-ID (z. B. netlogon, 4624) hielt den ganzen Server an, bis die Zeitleiste über der Liste gezählt war - bei vielen Meldungen mehrere Sekunden, in denen keine Seite antwortete („Der Server antwortet nicht“). Die Zeitleiste wird jetzt in einem eigenen Hintergrund-Thread gezählt; der Server bleibt ansprechbar, die Liste erscheint sofort, die Zeitleiste folgt',
   ], en: [
     'Messages: searching for a common word or event id (e.g. netlogon, 4624) held up the whole server until the timeline above the list was counted - with many messages several seconds in which no page answered ("The server does not answer"). The timeline is now counted in a background thread of its own; the server stays responsive, the list appears at once, the timeline follows',
