@@ -259,7 +259,7 @@ function backupFiles(dir) {
   } catch { return null; }
 }
 
-export function createDiagnostics({ db, settings, failover = null, tls = null, dbFile = paths.db, backupsDir = paths.backups }) {
+export function createDiagnostics({ db, settings, failover = null, tls = null, threads = () => null, dbFile = paths.db, backupsDir = paths.backups }) {
   const insert = db.prepare('INSERT INTO server_log(at, level, message) VALUES(?,?,?)');
   // made after the diagnostics (app.js): the receivers of the messages, the event rules, the keys for /metrics
   const src = { events: null, eventRules: null, apiTokens: null };
@@ -457,8 +457,15 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, d
       // the full-text index: how far it is (its size is part of "used")
       const si = s.searchIndex || {};
       out.search_index = { building: !!si.building, share: si.share ?? null, behind: si.behind ?? null };
+      // its parts (one a day, events.js): how many are searched, waiting to go, not merged yet; the one from before the parts
+      try {
+        const p = db.prepare('SELECT COUNT(*) n, SUM(gone_at IS NULL) live, SUM(gone_at IS NOT NULL) gone, SUM(gone_at IS NULL AND merged = 0) unmerged, MAX(n = 0) legacy FROM events_fts_parts').get();
+        out.search_index.parts = { searched: p.live || 0, waiting_to_go: p.gone || 0, not_merged: p.unmerged || 0, from_before: !!p.legacy };
+      } catch { /* older file */ }
       // the counts per minute (timeline, by sender, space): messages not counted yet
       out.counts_behind = s.counts?.behind ?? null;
+      // the threads for search (list, timeline) and the checkpoints: running, or the work in the main thread (as before)
+      try { out.threads = threads(); } catch { out.threads = null; }
       try { out.saved_searches = db.prepare('SELECT COUNT(*) n, SUM(shared) shared FROM event_searches').get(); } catch { /* older database */ }
     }
     // The period from the counts per hour (sender, kind, severity; event ids) - what only the messages themselves say
@@ -564,7 +571,7 @@ Dateien
   ereignisse.csv         Ausfälle, Erholungen, Alarme im Zeitraum
   geraete.json           Geräte: Art, Quelle (SNMP, Skript, Drucker), letzte Abfrage mit Fehler, Aufbau der Daten, die Werte für Sensoren
   hypervisoren.json      Hypervisoren, Controller, Cloud, Veeam, Microsoft 365: letzte Abfrage, Fehler, fehlende Rechte, Werte für Sensoren
-  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum
+  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum, Teile des Suchindex, Threads für Suche und Checkpoints
                          (Art, Schwere, Absender, Ereignis-IDs aus den Stundenzählern; Format von NXLog, Quellen und Geräte-
                          zuordnung aus den neuesten 50 000 - „sample“), Ereignisregeln mit Versand und Fehlversuchen,
                          Schlüssel für /metrics

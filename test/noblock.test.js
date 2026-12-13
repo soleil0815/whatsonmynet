@@ -84,19 +84,22 @@ test('search index: merged in small steps of its own, the automatic merge (insid
   const db = openDatabase(path.join(dirOf('nb2'), 'whatsonmynet.sqlite'));
   const settings = createSettings(db);
   const ev = createEvents({ db, settings });
-  assert.equal(db.prepare("SELECT v FROM events_fts_config WHERE k = 'automerge'").pluck().get(), 0);
   const ins = db.prepare("INSERT INTO events_in(at,kind,source_ip,severity,host,text,event_id) VALUES(?, 'syslog', '10.0.10.9', 6, 'PC-0009', ?, 4624)");
   const at = new Date().toISOString();
   // many small batches: many pieces in the index
   for (let b = 0; b < 40; b++) { db.transaction(() => { for (let i = 0; i < 50; i++) ins.run(at, `Anmeldung Konto max${b}x${i}`); })(); ev.indexBatch(); }
-  const pieces = () => db.prepare('SELECT COUNT(*) FROM events_fts_data').pluck().get();
+  // (all in the part of today)
+  const part = db.prepare('SELECT name FROM events_fts_parts WHERE n > 0').pluck().all();
+  assert.equal(part.length, 1);
+  assert.equal(db.prepare(`SELECT v FROM "${part[0]}_config" WHERE k = 'automerge'`).pluck().get(), 0);
+  const pieces = () => db.prepare(`SELECT COUNT(*) FROM "${part[0]}_data"`).pluck().get();
   const before = pieces();
   // the pump merges them in its steps (and hands the server back between them)
   ev.indexPump();
   for (let i = 0; i < 100; i++) await new Promise((r) => setImmediate(r));
   assert.ok(pieces() < before, `${pieces()} pieces, before ${before}`);
   assert.equal(ev.list({ q: 'max39x49', limit: 5 }).length, 1);
-  assert.equal(db.prepare("SELECT COUNT(*) FROM events_fts WHERE events_fts MATCH 'Anmeldung'").pluck().get(), 2000);
+  assert.equal(db.prepare(`SELECT COUNT(*) FROM "${part[0]}" WHERE "${part[0]}" MATCH 'Anmeldung'`).pluck().get(), 2000);
   ev.stop();
   db.close();
 });
@@ -158,7 +161,8 @@ test('search index pump: comes to rest when there is nothing to index or merge',
   for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
   merges = changes() - before;
   assert.equal(merges, 0, `the pump still works: ${merges} changes while there was nothing to do`);
-  assert.equal(db.prepare("SELECT COUNT(*) FROM events_fts WHERE events_fts MATCH 'Anmeldung'").pluck().get(), 300);
+  const part = db.prepare('SELECT name FROM events_fts_parts WHERE n > 0').pluck().get();
+  assert.equal(db.prepare(`SELECT COUNT(*) FROM "${part}" WHERE "${part}" MATCH 'Anmeldung'`).pluck().get(), 300);
   ev.stop();
   db.close();
 });

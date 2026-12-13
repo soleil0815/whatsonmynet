@@ -130,6 +130,18 @@ Then:
 2. **Scan network** → tick locations → *Start scan*.
 3. In the *New* tab choose what goes into the inventory, adjust type and name if needed → *Adopt into inventory*.
 
+### System requirements
+
+For inventory, scans and monitoring **2 cores, 2 GB RAM and an SSD** are enough. Beyond that what counts is the stored **messages** (syslog, Windows events) - measured with up to 50 million:
+
+| Stored messages (per day × days) | Example | Processor | RAM | Space for the messages |
+|---|---|---|---|---|
+| up to 5 million | 150,000 a day × 30 days | 2 cores | 4 GB | up to 10 GB |
+| up to 20 million | 650,000 a day × 30 days | 2–4 cores | 8 GB | up to 40 GB |
+| up to 50 million | 1.6 million a day × 30 days | 4 cores | 16 GB | up to 100 GB, SSD (NVMe) |
+
+The space is reckoned with 2 KB per message. Search and cleanup hold up the server for half a second at most even with 50 million; a timeline over many millions of hits then takes a minute, though. Measurements and how to reckon in the manual (*What hardware does the server need?*).
+
 ### Changing ports
 
 The ports are in `.env`, not in `docker-compose.yml`:

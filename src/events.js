@@ -37,13 +37,20 @@ const PRUNE_MS = 10 * 60 * 1000;
 // the messages not counted yet that a page counts itself, at most (the counts catch up in the background)
 const NOT_COUNTED_MAX = 100000;
 const PRUNE_PIECE = 500;
+// a part of the search index holds at most this many messages (see "index in parts")
+const PART_ROWS = 1_000_000;
 const PRUNE_BUDGET_MS = 100;
 const PRUNE_AGAIN_MS = 200;
 // the log line about removed messages: at most once an hour - unless a cleanup removed this many at once
 const PRUNE_LOG_MS = 3600_000;
 const PRUNE_LOG_AT_ONCE = 100_000;
-// the free pages given back to the disk at most this many at a time (4 KB each: 8 MB)
-const VACUUM_PAGES = 2000;
+// the free pages given back to the disk in pieces of this many (4 KB each), as many pieces as fit in VACUUM_MS a round;
+// the next round follows 200 ms later. (A fixed number did not fit every file: 2000 pages took up to 214 ms with 20
+// million messages, 500 up to 414 ms with 50 million - the pages moved lie further apart the larger the file.)
+const VACUUM_PAGES = 64;
+const VACUUM_MS = 40;
+// rows of the counts that went down to nothing removed at a time (see prune)
+const TIDY_PIECE = 5000;
 // later than any message (for an open end)
 const FAR = '9999-12-31T23:59:59.999Z';
 const STATS_MS = 60 * 1000;
@@ -323,7 +330,7 @@ const FIRST_FRAME_MS = 60 * 1000; // ... once it has sent a message - until then
 const HANDSHAKE_MS = 10 * 1000;   // TLS: the handshake must be done in 10 s (Node's default: 120 s)
 const DROPPED_MAX = 10000;        // senders remembered with the number of their messages not kept
 
-export function createEvents({ db, settings, tls: tlsSource = null, onEvent = () => {}, limits: floodOwn = {}, ports = {}, bind = config.bind, pruneBudgetMs = PRUNE_BUDGET_MS }) {
+export function createEvents({ db, settings, tls: tlsSource = null, onEvent = () => {}, limits: floodOwn = {}, ports = {}, bind = config.bind, pruneBudgetMs = PRUNE_BUDGET_MS, indexPartRows = PART_ROWS }) {
   // limits and ports of their own: only for the tests and the load test (womn-admin loadtest)
   const flood = { ...FLOOD, ...floodOwn };
   const port = { traps: ports.traps ?? config.trapPort, syslog: ports.syslog ?? config.syslogPort, syslogTcp: ports.syslogTcp ?? config.syslogTcpPort, syslogTls: ports.syslogTls ?? config.syslogTlsPort };
@@ -364,6 +371,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     return !denies(idFilter.deny, id, app);
   }
   let stats = null; let statsAt = 0; let receivedSince = 0; // the space figures for the page (see storage)
+  // Work that can wait (cleanup, index) pauses while this says so: the log of the database is far ahead of its files
+  // (eventworker.js, createCheckpointer)
+  let writeBrake = () => false;
   // one row per sender: the newest message, the computer name it gave (a name only fills in, never empties it)
   // and how it sends: the way of the newest message, when it last came over UDP
   const senderUp = db.prepare(`INSERT INTO event_senders(source_ip, device_id, host, first_at, last_at, last_id, transport, udp_at) VALUES(?,?,?,?,?,?,?,?)
@@ -682,16 +692,95 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   const ftsDoneQ = db.prepare("SELECT v FROM events_fts_state WHERE k = 'done'").pluck();
   const ftsDone = () => ftsDoneQ.get() ?? 0;
   const ftsTop = db.prepare('SELECT MAX(id) FROM events_in').pluck();
-  const ftsHas = db.prepare('SELECT 1 FROM events_fts WHERE events_fts MATCH ? LIMIT 1').pluck();
-  const ftsAdd = db.prepare(`INSERT INTO events_fts(rowid, text, app, host, channel, account, source_ip)
-    SELECT id, text, app, host, channel, account, source_ip FROM events_in WHERE id > ? AND id <= ? ORDER BY id`);
+  // ------------------------------------------------------------------------------------------ index in parts
+  // The index is kept in parts (db.js, schema 8): one per day (UTC), a new one also after PART_ROWS messages. A message
+  // that goes no longer takes its words out of the index - its part goes as a whole once none of its messages is left
+  // (with one large index the words went piece by piece, and the index then merged what was left: with 20 million
+  // messages steps of several seconds in which the server stood still). Until then the words of messages already gone
+  // stay in their part; the search only ever takes what it finds together with the messages themselves.
+  // A part covers the numbers lo..top; never above "done" (if the newest messages go, their numbers are given again -
+  // the words of the old ones must not find the new ones). Parts are contentless (the texts are in the messages).
+  // a part that is no longer searched is removed this long after (a search that started before still reads it; the
+  // longest search ends after 2 minutes - eventworker.js)
+  const PART_GRACE_MS = 5 * 60 * 1000;
+  const PART_NAME = /^events_fts(?:_p\d+)?$/;
+  const partsQ = db.prepare('SELECT n, name, lo, top, day, closed, merged FROM events_fts_parts WHERE gone_at IS NULL ORDER BY n');
+  /** The parts searched now (an older file without them: none - the index is not there yet) */
+  function parts() {
+    try { return partsQ.all().filter((p) => PART_NAME.test(p.name)); } catch { return []; }
+  }
+  const partStmts = new Map();
+  /** A statement on one part, made once (the name is checked: only names this file gave) */
+  function onPart(name, key, sql) {
+    if (!PART_NAME.test(name)) throw new Error(`not an index part: ${name}`);
+    const k = `${name}\u0000${key}`;
+    // (parts that went leave theirs behind - now and then all made anew)
+    if (partStmts.size > 200) partStmts.clear();
+    let st = partStmts.get(k);
+    if (!st) { st = db.prepare(sql.replaceAll('$P', `"${name}"`)); partStmts.set(k, st); }
+    return st;
+  }
+  const today = () => Math.floor(Date.now() / 86400000);
+  const partOpen = db.prepare('SELECT n, name, lo, top, day FROM events_fts_parts WHERE gone_at IS NULL AND closed = 0 ORDER BY n DESC LIMIT 1');
+  const partNext = db.prepare('SELECT COALESCE(MAX(n), 0) + 1 FROM events_fts_parts').pluck();
+  const partNew = db.prepare('INSERT INTO events_fts_parts(n, name, lo, top, day) VALUES(?, ?, ?, ?, ?)');
+  const partTop = db.prepare('UPDATE events_fts_parts SET top = ? WHERE n = ?');
+  const partClose = db.prepare('UPDATE events_fts_parts SET closed = 1 WHERE n = ?');
+  // the newest messages went (their numbers come again): no part reaches above "done" any more, and it gets no more
+  const partsClamp = db.prepare('UPDATE events_fts_parts SET top = ?, closed = 1 WHERE top > ? AND gone_at IS NULL');
+  /** A new part for the numbers from lo on */
+  function newPart(lo) {
+    const n = partNext.get();
+    const name = `events_fts_p${n}`;
+    db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ev."${name}" USING fts5(text, app, host, channel, account, source_ip, content='', tokenize='unicode61 remove_diacritics 2')`);
+    // merged in small steps of its own (mergeStep), never inside an insert
+    db.prepare(`INSERT INTO "${name}"("${name}", rank) VALUES('automerge', 0)`).run();
+    partNew.run(n, name, lo, lo - 1, today());
+    return { n, name, lo, top: lo - 1, day: today() };
+  }
+  /**
+   * The ids of the messages in the index that match: one SELECT over the parts that meet lo..hi-1 (with the numbers of
+   * each part and never above "done") and its arguments; none: a SELECT that finds nothing.
+   */
+  function ftsSql(match, lo, hi) {
+    const done = ftsDone();
+    const sql = []; const args = [];
+    for (const p of parts()) {
+      const a = Math.max(lo, p.lo); const b = Math.min(hi, Math.min(p.top, done) + 1);
+      if (a >= b) continue;
+      sql.push(`SELECT rowid FROM "${p.name}" WHERE "${p.name}" MATCH ? AND rowid >= ? AND rowid < ?`);
+      args.push(match, a, b);
+    }
+    return sql.length ? { sql: sql.join(' UNION ALL '), args } : { sql: 'SELECT NULL WHERE 0', args: [] };
+  }
+  /** How many messages the index finds - more than "most" only as far as needed to say so */
+  function ftsCountOf(match, lo, hi, most) {
+    const done = ftsDone(); let n = 0;
+    for (const p of parts()) {
+      const a = Math.max(lo, p.lo); const b = Math.min(hi, Math.min(p.top, done) + 1);
+      if (a >= b) continue;
+      n += onPart(p.name, 'count', `SELECT COUNT(*) FROM (SELECT 1 FROM $P WHERE $P MATCH ? AND rowid >= ? AND rowid < ? LIMIT ${most + 1})`).pluck().get(match, a, b) || 0;
+      if (n > most) break;
+    }
+    return n;
+  }
   const ftsSet = db.prepare("UPDATE events_fts_state SET v = ? WHERE k = 'done'");
   /** One batch into the index; how many ids are left above it */
   function indexBatch(max = FTS_BATCH) {
     const done = ftsDone(); const top = ftsTop.get() || 0;
     if (top <= done) return 0;
     const to = Math.min(top, done + max);
-    db.transaction(() => { ftsAdd.run(done, to); ftsSet.run(to); })();
+    db.transaction(() => {
+      partsClamp.run(done, done);
+      let p = partOpen.get();
+      // a new part each day and after PART_ROWS messages (a part with nothing in it yet is kept)
+      if (p && p.top >= p.lo && (p.day !== today() || p.top - p.lo + 1 >= indexPartRows)) { partClose.run(p.n); p = null; }
+      if (!p) p = newPart(done + 1);
+      onPart(p.name, 'add', `INSERT INTO $P(rowid, text, app, host, channel, account, source_ip)
+        SELECT id, text, app, host, channel, account, source_ip FROM events_in WHERE id > ? AND id <= ? ORDER BY id`).run(done, to);
+      partTop.run(to, p.n);
+      ftsSet.run(to);
+    })();
     return top - to;
   }
   // Counts per minute (sender, kind, severity) and per hour (Windows event id): see db.js, schema 5. Filled like the
@@ -721,19 +810,81 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   }
   // The index merges its pieces itself (FTS5 "automerge") - inside the insert that happens to trigger it, as large as
   // the pieces have grown: with millions of messages some of these took over a second, the server stood still. So it is
-  // switched off here, and the merging is done in small steps of its own between the batches (at most MERGE_PAGES of
-  // work each); the receivers and the pages get their turn in between. A step that did nothing: nothing left to merge.
+  // switched off for every part, and the merging is done in small steps of its own between the batches (at most
+  // MERGE_PAGES of work each); the receivers and the pages get their turn in between. A part no longer filled is merged
+  // to the end once and then left alone. (A part has at most PART_ROWS messages: measured, a step then takes at most
+  // some 60 ms - with one index of 20 million it was up to 3.5 s.)
   const MERGE_PAGES = 200;
-  try { db.prepare("INSERT INTO events_fts(events_fts, rank) VALUES('automerge', 0)").run(); } catch (e) { log.debug(`Messages: index setting: ${e.message}`); }
-  const ftsMerge = db.prepare("INSERT INTO events_fts(events_fts, rank) VALUES('merge', ?)");
   const totalChanges = db.prepare('SELECT total_changes()').pluck();
+  const partMerged = db.prepare('UPDATE events_fts_parts SET merged = 1 WHERE n = ?');
   /** One small merging step; true when it did some work (then there may be more) */
   function mergeStep() {
-    const before = totalChanges.get();
-    ftsMerge.run(MERGE_PAGES);
-    // a merge with nothing to do still counts as one change - work done shows as two or more (FTS5 documentation);
-    // "any change" kept the pump going for ever and one processor core busy
-    return totalChanges.get() - before >= 2;
+    for (const p of parts()) {
+      if (p.merged) continue;
+      const before = totalChanges.get();
+      onPart(p.name, 'merge', "INSERT INTO $P($P, rank) VALUES('merge', ?)").run(MERGE_PAGES);
+      // a merge with nothing to do still counts as one change - work done shows as two or more (FTS5 documentation);
+      // "any change" kept the pump going for ever and one processor core busy
+      if (totalChanges.get() - before >= 2) return true;
+      // done: a closed part stays so (the open one gets new pieces with every batch)
+      if (p.closed) partMerged.run(p.n);
+    }
+    return false;
+  }
+  const partHasRows = db.prepare('SELECT 1 FROM events_in WHERE id >= ? AND id <= ? LIMIT 1').pluck();
+  const partGone = db.prepare('UPDATE events_fts_parts SET gone_at = ? WHERE n = ?');
+  const partsGone = db.prepare('SELECT n, name, gone_at FROM events_fts_parts WHERE gone_at IS NOT NULL ORDER BY n');
+  const partDel = db.prepare('DELETE FROM events_fts_parts WHERE n = ?');
+  // The tables in which FTS5 keeps a part, with what identifies a row (the index blocks, the word list, the length of
+  // each message, the texts - a part from before the parts has no texts, the others neither)
+  const PART_TABLES = [['_data', 'rowid'], ['_idx', 'segid, term'], ['_docsize', 'rowid'], ['_content', 'rowid']];
+  const PART_PIECE = 200;
+  const tableThere = db.prepare("SELECT 1 FROM ev.sqlite_master WHERE type = 'table' AND name = ?").pluck();
+  /**
+   * Empties the tables of a part that went, a piece at a time, at most budgetMs; true when they are all empty. (A part
+   * dropped at once took 0.1 s from a file in memory, but 1.1-1.5 s with 50 million messages - SQLite reads every page
+   * of it from the disk to free it; the index from before the parts is many times as large.) The tables of FTS5 are
+   * guarded against writing; only here, piece by piece, the guard is lifted (better-sqlite3 "unsafe mode": the guard
+   * SQLITE_DBCONFIG_DEFENSIVE) and set again at once.
+   */
+  function partEmpty(name, budgetMs) {
+    const until = performance.now() + budgetMs;
+    for (const [suffix, key] of PART_TABLES) {
+      const t = `${name}${suffix}`;
+      if (!tableThere.get(t)) continue;
+      for (;;) {
+        let n;
+        // (made anew each time: SQLite checks the guard when a statement is made)
+        db.unsafeMode(true);
+        try { n = db.prepare(`DELETE FROM ev."${t}" WHERE (${key}) IN (SELECT ${key} FROM ev."${t}" LIMIT ${PART_PIECE})`).run().changes; } finally { db.unsafeMode(false); }
+        if (n < PART_PIECE) break;
+        if (performance.now() >= until) return false;
+      }
+    }
+    return true;
+  }
+  /**
+   * Parts whose messages are all gone are no longer searched; PART_GRACE_MS later (a search that started before may
+   * still read them) the oldest of them is emptied a piece at a time (partEmpty, PART_EMPTY_MS a round) and then dropped.
+   * True when there is more of it to do - the next round follows soon.
+   */
+  const PART_EMPTY_MS = 50;
+  function partsTidy() {
+    const open = partOpen.get()?.n;
+    for (const p of parts()) {
+      if (p.n === open) continue;
+      if (!partHasRows.get(p.lo, p.top)) partGone.run(Date.now(), p.n);
+    }
+    const gone = partsGone.all();
+    const due = gone.find((p) => Date.now() - p.gone_at >= PART_GRACE_MS && PART_NAME.test(p.name));
+    if (!due) return false;
+    if (!partEmpty(due.name, PART_EMPTY_MS)) return true;
+    // (only small tables left: dropped at once)
+    db.transaction(() => { db.exec(`DROP TABLE IF EXISTS ev."${due.name}"`); partDel.run(due.n); })();
+    for (const k of partStmts.keys()) if (k.startsWith(`${due.name}\u0000`)) partStmts.delete(k);
+    // (the index from before the parts: once - worth a line)
+    if (due.n === 0) log.info('Messages: the search index from before the parts is removed');
+    return gone.some((p) => p !== due && Date.now() - p.gone_at >= PART_GRACE_MS);
   }
   let ftsTimer = null; let ftsRunning = false; let ftsStart = null;
   // Size of a batch: as many messages as take some 30 ms (the receivers and the web pages wait that long at most). A
@@ -746,6 +897,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     ftsRunning = true;
     const step = () => {
       let left = 0; let counts = 0;
+      // the files lag far behind the log: the next tick of the timer goes on (see setWriteBrake)
+      if (writeBrake()) { ftsRunning = false; return; }
       const t0 = performance.now();
       try { left = indexBatch(Math.min(FTS_BATCH, stepRows)); } catch (e) { log.warn(`Messages: search index: ${e.message}`); left = 0; }
       try { counts = countBatch(Math.min(COUNT_BATCH, stepRows * 4)); } catch (e) { log.warn(`Messages: counts: ${e.message}`); }
@@ -830,7 +983,6 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   }
   const NONE = Number.MAX_SAFE_INTEGER;
   const MANY = 20000;
-  const ftsCount = db.prepare(`SELECT COUNT(*) FROM (SELECT 1 FROM events_fts WHERE events_fts MATCH ? AND rowid >= ? AND rowid < ? LIMIT ${MANY + 1})`).pluck();
   const eventCount = db.prepare(`SELECT COUNT(*) FROM (SELECT 1 FROM events_in WHERE event_id = ? AND id >= ? AND id < ? LIMIT ${MANY + 1})`).pluck();
   /**
    * The same filters for the list and for the timeline above it. A search goes by words (the index: whole words and
@@ -868,9 +1020,10 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
         if (!t.not && words) fewest = Math.min(fewest, eventCount.get(t.eventOnly, lo, hi) || 0);
       } else if (!part && t.match) {
         // the index up to "done"; what came in since its last round (a few seconds) the slow way
-        cond = `(e.id IN (SELECT rowid FROM events_fts WHERE events_fts MATCH ? AND rowid >= ? AND rowid < ?) OR (e.id > ? AND ${likeCols}) OR ${devName} OR (e.event_id = ? AND e.id >= ? AND e.id < ?))`;
-        a = [t.match, lo, hi, tail, like, like, like, like, like, like, like, n, lo, hi];
-        if (!t.not) fewest = Math.min(fewest, (ftsCount.get(t.match, lo, hi) || 0) + (n >= 0 ? eventCount.get(n, lo, hi) || 0 : 0));
+        const fts = ftsSql(t.match, lo, hi);
+        cond = `(e.id IN (${fts.sql}) OR (e.id > ? AND ${likeCols}) OR ${devName} OR (e.event_id = ? AND e.id >= ? AND e.id < ?))`;
+        a = [...fts.args, tail, like, like, like, like, like, like, like, n, lo, hi];
+        if (!t.not) fewest = Math.min(fewest, ftsCountOf(t.match, lo, hi, MANY) + (n >= 0 ? eventCount.get(n, lo, hi) || 0 : 0));
       } else {
         // parts of words (asked for), or a term without a word in it ("::1"): every message is read
         cond = `(${likeCols} OR ${devName} OR e.event_id = ?)`;
@@ -1136,6 +1289,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     // them for every piece - with a backlog of millions most of a second each)
     const gone = db.prepare('DELETE FROM events_in WHERE id IN (SELECT id FROM events_in INDEXED BY events_in_at WHERE at < ? ORDER BY at LIMIT ?)');
     for (;;) {
+      // the files lag far behind the log: the next round goes on (see setWriteBrake)
+      if (writeBrake()) { more = true; break; }
       const c = gone.run(old, PRUNE_PIECE).changes; deleted += c;
       if (c < PRUNE_PIECE) break;
       if (!time()) { more = true; break; }
@@ -1155,6 +1310,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       const target = Math.min(pruneTarget, cap);
       if (used <= target) { pruneTarget = null; break; }
       if (deleted && !time()) { more = true; break; }
+      if (writeBrake()) { more = true; break; }
       if (left === null || left <= 0) {
         const n = span.get() || 0;
         if (!n) break;
@@ -1164,29 +1320,42 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       deleted += c; left -= c;
       if (!c) break;
     }
-    if (deleted) { stats = null; pruneTidy = true; pruneRemoved += deleted; pruneSince ||= new Date().toISOString(); }
+    if (deleted) { statsAt = 0; pruneTidy = true; pruneRemoved += deleted; pruneSince ||= new Date().toISOString(); }
     // at the end of a series: the counts that went down to nothing, the senders that are gone (once, not every round -
     // also when the last round only gave pages back)
     if (pruneTidy && !more) {
       pruneTidy = false;
-      // counts that went down to nothing (before the oldest message left)
+      // counts that went down to nothing (before the oldest message left) - in pieces: after a day of 20 million
+      // messages the counts per minute alone took 0.2 s at once; what is left follows in the next round
       const first = db.prepare('SELECT at FROM events_in ORDER BY id LIMIT 1').pluck().get();
       const firstMs = first ? Date.parse(first) : Date.now();
-      db.prepare('DELETE FROM events_minute WHERE minute < ? AND n <= 0').run(Math.floor(firstMs / 60000) + 1);
-      db.prepare('DELETE FROM events_hour WHERE hour < ? AND n <= 0').run(Math.floor(firstMs / 3600000) + 1);
-      db.prepare('DELETE FROM events_hour_id WHERE hour < ? AND n <= 0').run(Math.floor(firstMs / 3600000) + 1);
+      const piece = (table, key, col, before) => db.prepare(`DELETE FROM ${table} WHERE (${key}) IN (SELECT ${key} FROM ${table} WHERE ${col} < ? AND n <= 0 LIMIT ${TIDY_PIECE})`).run(before).changes;
+      for (;;) {
+        const full = [
+          piece('events_minute', 'minute, source_ip, kind, severity', 'minute', Math.floor(firstMs / 60000) + 1),
+          piece('events_hour', 'hour, source_ip, kind, severity', 'hour', Math.floor(firstMs / 3600000) + 1),
+          piece('events_hour_id', 'hour, event_id', 'hour', Math.floor(firstMs / 3600000) + 1),
+        ].some((n) => n === TIDY_PIECE);
+        if (!full) break;
+        if (!time()) { pruneTidy = true; more = true; break; }
+      }
       // who sent what: the days before the oldest message
       db.prepare('DELETE FROM events_day_src WHERE day < ?').run(Math.floor(firstMs / 86400000));
       // a sender whose messages are all gone leaves the overview too
       db.prepare('DELETE FROM event_senders WHERE last_id < COALESCE((SELECT MIN(id) FROM events_in), 9e18)').run();
     }
+    // index parts whose messages are all gone (see partsTidy)
+    let partsDue = false;
+    if (!writeBrake()) { try { partsDue = partsTidy(); } catch (e) { log.warn(`Messages: search index parts: ${e.message}`); } }
     // the free pages back to the disk - a piece at a time (all at once moved gigabytes inside the file); the next round
     // goes on with them (the counts above do not wait for it)
     let pages = false;
     try {
-      if (db.pragma('ev.freelist_count', { simple: true }) > 0) {
-        db.pragma(`ev.incremental_vacuum(${VACUUM_PAGES})`);
-        pages = db.pragma('ev.freelist_count', { simple: true }) > 0 && db.pragma('ev.auto_vacuum', { simple: true }) === 2;
+      if (writeBrake()) pages = db.pragma('ev.freelist_count', { simple: true }) > 0;
+      else if (db.pragma('ev.freelist_count', { simple: true }) > 0) {
+        const until = performance.now() + VACUUM_MS;
+        do { db.pragma(`ev.incremental_vacuum(${VACUUM_PAGES})`); pages = db.pragma('ev.freelist_count', { simple: true }) > 0; } while (pages && performance.now() < until && db.pragma('ev.auto_vacuum', { simple: true }) === 2);
+        pages = pages && db.pragma('ev.auto_vacuum', { simple: true }) === 2;
       }
     } catch { /* an older file without auto-vacuum keeps its pages for reuse */ }
     // In the log at most once an hour, with what came together since, and only when no round follows: messages older
@@ -1197,7 +1366,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       log.info(`Messages: ${pruneRemoved} old message(s) removed since ${pruneSince}`);
       pruneRemoved = 0; pruneSince = null; pruneLoggedAt = Date.now();
     }
-    if ((more || pages) && !pruneSoon) { pruneSoon = setTimeout(() => { pruneSoon = null; try { prune(); } catch (e) { log.warn(`Messages cleanup failed: ${e.message}`); } }, PRUNE_AGAIN_MS); pruneSoon.unref?.(); }
+    if ((more || pages || partsDue) && !pruneSoon) { pruneSoon = setTimeout(() => { pruneSoon = null; try { prune(); } catch (e) { log.warn(`Messages cleanup failed: ${e.message}`); } }, PRUNE_AGAIN_MS); pruneSoon.unref?.(); }
     return deleted;
   }
 
@@ -1306,11 +1475,30 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
 
   // How the space goes: for the page (cached a minute - counting a few million rows is not free; once new messages
   // came in, after 15 seconds - the page must not say "0 stored" next to a list of them)
+  // With millions of messages working them out takes a while (measured: 163 ms with 20 million) - with a thread for it
+  // (setStorageWorker) the page gets the last figures at once and the new ones are worked out there; without (tests,
+  // the very first figures) here as before.
+  let storageWorker = null; let storageBusy = false;
   function storage() {
     // the very first messages show at once
     const maxAge = receivedSince ? (stats?.total === 0 ? 0 : STATS_FRESH_MS) : STATS_MS;
     if (stats && Date.now() - statsAt < maxAge) return stats;
+    if (stats && storageWorker && stats.total !== 0) {
+      if (!storageBusy) {
+        storageBusy = true;
+        const since = receivedSince;
+        storageWorker().then((s) => { stats = s; statsAt = Date.now(); if (receivedSince === since) receivedSince = 0; })
+          .catch((e) => log.debug(`Messages: figures in the thread: ${e.message}`)).finally(() => { storageBusy = false; });
+      }
+      return stats;
+    }
     receivedSince = 0;
+    stats = storageNow();
+    statsAt = Date.now();
+    return stats;
+  }
+  /** The space figures worked out now (no cache) - in the thread or here */
+  function storageNow() {
     const used = usedBytes();
     const lim = limits(used);
     const done = counted();
@@ -1336,11 +1524,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     for (const p of notCounted(new Date(sinceMs).toISOString(), new Date(hour * 3600000).toISOString(), FAR, FAR)) {
       for (const r of db.prepare(`SELECT event_id, COUNT(*) n FROM ${p.src} WHERE ${p.sql} AND event_id IS NOT NULL GROUP BY event_id`).all(...p.args)) ids.set(r.event_id, (ids.get(r.event_id) || 0) + r.n);
     }
-    stats = { used, limit: lim.want, cap: lim.cap, diskShort: lim.diskShort, total, perDay: day, oldest, keepDays, daysFit, short: daysFit !== null && daysFit < keepDays,
+    return { used, limit: lim.want, cap: lim.cap, diskShort: lim.diskShort, total, perDay: day, oldest, keepDays, daysFit, short: daysFit !== null && daysFit < keepDays,
       topSenders: share([...bySender].map(([name, n]) => ({ name, n }))),
       topEvents: share([...ids].map(([name, n]) => ({ name, n }))) };
-    statsAt = Date.now();
-    return stats;
   }
   let pruneTimer = null; let pruneSoon = null;
   // a series of cleanup rounds removed messages: the counts are tidied once it is over
@@ -1350,6 +1536,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
 
   return {
     receive, queue, flush, list, whyNone, histogram, senders, senderPage, prune, apply, communities,
+    storageNow, setStorageWorker: (fn) => { storageWorker = fn; }, setWriteBrake: (fn) => { writeBrake = fn; },
     /** What is kept of one sender: min severity 0-7, -1 muted, null = as for all */
     setSenderFilter(ip, min, by = '') {
       const a = String(ip || '').trim().slice(0, 64);

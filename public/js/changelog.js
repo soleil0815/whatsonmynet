@@ -3,6 +3,19 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Meldungen bei großen Mengen (Lasttest mit 3,6, 20 und 50 Millionen Meldungen): Der Suchindex ist jetzt in Teile geteilt, einen je Tag. Alte Meldungen nehmen ihre Wörter nicht mehr einzeln aus dem Index, ihr Teil verschwindet als Ganzes, sobald seine Meldungen weg sind. Bisher musste der Index danach seine Reste zusammenführen und hielt den Server dabei an: bei 20 Millionen bis zu 3,5 Sekunden, jetzt höchstens 0,15. Der Index von vor dem Update bleibt der erste Teil, bis seine Meldungen weg sind - nichts wird neu aufgebaut',
+    'Auch die Liste der Treffer und die Zahlen im Kopf der Meldungsseite werden in einem Hintergrund-Thread ermittelt - bei 20 Millionen hielt ein häufiges Suchwort den Server bisher fast eine halbe Sekunde an. Eine neue Suche bricht die noch laufende Zeitleiste der alten ab',
+    'Aufräumen alter Meldungen: Das Übertragen in die Datenbankdatei (Checkpoint) übernimmt ein eigener Thread, Platz und leere Zählungen werden in kleinen Stücken freigegeben. Ein Aufräumschritt hielt den Server bei 20 Millionen bisher bis zu 3,7 Sekunden an, jetzt bis zu 0,22 (50 Millionen: 0,48 statt 4,5)',
+    'Handbuch und README: Systemanforderungen (Prozessor, RAM, Platz) je Menge gespeicherter Meldungen, mit Messwerten',
+    'Diagnosepaket: Teile des Suchindex und ob die Threads für Suche und Checkpoints laufen',
+  ], en: [
+    'Messages in large amounts (load test with 3.6, 20 and 50 million messages): the search index is now split into parts, one per day. Old messages no longer take their words out of the index one by one, their part goes as a whole once its messages are gone. So far the index then had to merge what was left and held up the server meanwhile: with 20 million for up to 3.5 seconds, now at most 0.15. The index from before the update stays as the first part until its messages are gone - nothing is built again',
+    'The list of hits and the figures at the top of the messages page are worked out in a background thread too - with 20 million, a common search word held up the server for almost half a second so far. A new search ends the timeline of the old one still being counted',
+    'Cleaning up old messages: copying into the database file (checkpoint) is done by a thread of its own, space and empty counts are given back in small pieces. A cleanup step held up the server for up to 3.7 seconds with 20 million so far, now up to 0.22 (50 million: 0.48 instead of 4.5)',
+    'Manual and README: system requirements (processor, RAM, space) per amount of stored messages, with measurements',
+    'Diagnostic package: parts of the search index and whether the threads for search and checkpoints are running',
+  ] },
+  { version: '0.64.2', date: '2026-12-13', de: [
     'Meldungen: Die Suche nach einem häufigen Wort oder einer häufigen Ereignis-ID (z. B. netlogon, 4624) hielt den ganzen Server an, bis die Zeitleiste über der Liste gezählt war - bei vielen Meldungen mehrere Sekunden, in denen keine Seite antwortete („Der Server antwortet nicht“). Die Zeitleiste wird jetzt in einem eigenen Hintergrund-Thread gezählt; der Server bleibt ansprechbar, die Liste erscheint sofort, die Zeitleiste folgt',
   ], en: [
     'Messages: searching for a common word or event id (e.g. netlogon, 4624) held up the whole server until the timeline above the list was counted - with many messages several seconds in which no page answered ("The server does not answer"). The timeline is now counted in a background thread of its own; the server stays responsive, the list appears at once, the timeline follows',

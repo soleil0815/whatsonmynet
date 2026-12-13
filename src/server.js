@@ -92,6 +92,8 @@ async function main() {
     ctx.failover.stop();
     ctx.events.stop();
     ctx.eventWorker?.stop();
+    ctx.listWorker?.stop();
+    ctx.checkpointer?.stop();
     httpServer?.close();
     httpsServer.close(() => { ctx.diagnostics.stop(); db.close(); process.exit(0); });
     setTimeout(() => process.exit(0), 5000).unref();

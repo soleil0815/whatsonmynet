@@ -983,16 +983,36 @@ const EVENTS_SCHEMA = [
   // which devices could still go over to TCP (nothing lost in a flood, the device notices when no one listens)
   `ALTER TABLE ev.event_senders ADD COLUMN transport TEXT NOT NULL DEFAULT '';
    ALTER TABLE ev.event_senders ADD COLUMN udp_at TEXT;`,
+  // 8: the search index in parts (events.js, "index in parts"): one index per day, at most a million messages each. So
+  // far a message that went took its words out of the one large index, piece by piece; the index then merged what was
+  // left - with 20 million messages steps of several seconds in which the server stood still. Now an old part goes as a
+  // whole once its messages are gone, and the merging only ever concerns one part. The index from before stays as the
+  // first part (searched as before) until its messages are gone; messages that go leave their words in it until then
+  // (the search checks every hit against the messages). "done" still follows when the newest messages go.
+  `CREATE TABLE IF NOT EXISTS ev.events_fts_parts (n INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, lo INTEGER NOT NULL, top INTEGER NOT NULL,
+     day INTEGER NOT NULL, closed INTEGER NOT NULL DEFAULT 0, merged INTEGER NOT NULL DEFAULT 0, gone_at INTEGER);
+   INSERT OR IGNORE INTO ev.events_fts_parts(n, name, lo, top, day, closed, merged)
+     SELECT 0, 'events_fts', COALESCE((SELECT MIN(id) FROM ev.events_in), 1), v, 0, 1, 1 FROM ev.events_fts_state WHERE k = 'done';
+   DROP TRIGGER IF EXISTS ev.events_fts_changed;
+   DROP TRIGGER IF EXISTS ev.events_fts_gone;
+   CREATE TRIGGER ev.events_fts_gone AFTER DELETE ON events_in BEGIN
+     UPDATE events_fts_state SET v = COALESCE((SELECT MAX(id) FROM events_in), 0)
+       WHERE k = 'done' AND v > COALESCE((SELECT MAX(id) FROM events_in), 0);
+   END;`,
 ];
 export const eventsFile = (dbFile) => (dbFile === ':memory:' ? ':memory:' : path.join(path.dirname(dbFile), 'events.sqlite'));
 
 /** Attaches the messages file as "ev" and brings it to the current shape */
+const WAL_LIMIT = 64 * 1024 * 1024;
+
 export function attachEvents(db, dbFile) {
   const file = eventsFile(dbFile);
   const fresh = file === ':memory:' || !fs.existsSync(file);
   db.prepare('ATTACH DATABASE ? AS ev').run(file);
   if (fresh) db.pragma('ev.auto_vacuum = INCREMENTAL');
   if (file !== ':memory:') db.pragma('ev.journal_mode = WAL');
+  // the log file back to at most 64 MB whenever it starts anew (after a large cleanup it stayed as large as it had grown)
+  db.pragma(`ev.journal_size_limit = ${WAL_LIMIT}`);
   const version = db.pragma('ev.user_version', { simple: true });
   if (version > EVENTS_SCHEMA.length) throw new DatabaseTooNewError(`The messages file ${file} belongs to a newer version of WhatsOnMyNet.`);
   for (let v = version; v < EVENTS_SCHEMA.length; v++) db.transaction(() => { db.exec(EVENTS_SCHEMA[v]); db.pragma(`ev.user_version = ${v + 1}`); })();
@@ -1006,6 +1026,7 @@ export function openDatabase(file = paths.db) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
+  db.pragma(`journal_size_limit = ${WAL_LIMIT}`);
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
   // Before an update changes the schema: copy of the database next to the daily backups

@@ -38,7 +38,7 @@ import { httpPortMiddleware, proxyHttpsMiddleware, directHstsMiddleware, createH
 import { createSensorChoices } from './monitor/choices.js';
 import { nameSensorsOnce } from './monitor/sensornames.js';
 import { createFailover } from './failover.js';
-import { createEventWorker } from './eventworker.js';
+import { createEventWorker, createCheckpointer } from './eventworker.js';
 import { uniqueKeys } from './trust.js';
 import { createAutoWatch } from './monitor/autowatch.js';
 import { createDiagnostics } from './diagnostics.js';
@@ -144,7 +144,8 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
     events: { exportSince: (...a) => events.exportSince(...a), importCopies: (...a) => events.importCopies(...a) },
     audit: (action, detail) => { try { db.prepare('INSERT INTO audit(at,user,action,detail) VALUES(?,?,?,?)').run(new Date().toISOString(), 'system', action, String(detail ?? '').slice(0, 500)); } catch { /* never stops */ } } });
   // Diagnostic package: the program's own log (server.js attaches it), versions, placeholders
-  const diagnostics = createDiagnostics({ db, settings, failover, tls, dbFile: path.join(dataDir, 'whatsonmynet.sqlite'), backupsDir: path.join(dataDir, 'backups') });
+  // (the threads are made further down - asked only when a package is made)
+  const diagnostics = createDiagnostics({ db, settings, failover, tls, threads: () => ({ list: listWorker.inThread(), timeline: eventWorker.inThread(), checkpoints: checkpointer.active() }), dbFile: path.join(dataDir, 'whatsonmynet.sqlite'), backupsDir: path.join(dataDir, 'backups') });
   // A message came in: the event monitors it matches are checked right away (not only at their next turn)
   // (the event monitors read again every 5 seconds - not for each of thousands of messages a second)
   let eventMonitors = null; let eventMonitorsAt = 0;
@@ -163,9 +164,19 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   } });
   const apiTokens = createApiTokens({ settings });
   diagnostics.useSources({ events, eventRules, apiTokens });
-  // the timeline over a search counts every message that matches: in a thread of its own (eventworker.js)
+  // Heavy reads of the messages in threads of their own (eventworker.js): the timeline over a search counts every
+  // message that matches - seconds with millions; the list and the space figures in a second one, so that a long count
+  // does not hold them up. The checkpoints of the database in a third (see createCheckpointer).
   const eventWorker = createEventWorker({ db, fallback: (op, arg) => events[op](arg) });
-  const ctx = { db, settings, events, eventWorker, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
+  const listWorker = createEventWorker({ db, fallback: (op, arg) => {
+    // (the same shape as from the thread)
+    if (op === 'list') { const l = events.list(arg); return { list: [...l], olderFrom: l.olderFrom ?? null }; }
+    return op === 'storage' ? events.storageNow() : events[op](arg);
+  } });
+  if (listWorker.inThread()) events.setStorageWorker(() => listWorker.run('storage'));
+  const checkpointer = createCheckpointer({ db });
+  events.setWriteBrake(() => checkpointer.brake());
+  const ctx = { db, settings, events, eventWorker, listWorker, checkpointer, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
     // replaced by server.js: loads a new certificate into the running HTTPS server
     applyTls: () => {} };
 

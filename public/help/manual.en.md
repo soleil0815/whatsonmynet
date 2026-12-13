@@ -355,7 +355,7 @@ The browser remembers the preset chosen (e.g. *Last 24 hours*); a custom range o
 
 **Copy for AI** turns the list into a ready question for an AI chat (which events are of no value, which to keep?). Events already left out are not asked again, they are only in the list at the end; the source is given per event, and the AI is asked to name numbers that mean something important for other sources as `ID@source`. Computer names, IP addresses, accounts, SIDs, email addresses and domains are replaced by placeholders such as *<Computer 1>* or *<Account 2>*; the text is shown before copying, so you see what leaves the house. The answer is a suggestion - the hints above and your own rules come first.
 
-**Fast with millions of messages too:** for the timeline without a search term, the figures in *By sender* and the space details WhatsOnMyNet keeps counts per minute and hour (sender, kind, severity, Windows event id) - so it does not read every message each time. New messages go into the counts every few seconds and are counted directly until then; the figures are always exact. The counts take only a few per cent of the messages file. After the update to 0.41 an existing file is counted once in the background (a few seconds per million messages). Old messages are removed in pieces of 10,000, so that a big day does not hold up the receiving.
+**Fast with millions of messages too:** for the timeline without a search term, the figures in *By sender* and the space details WhatsOnMyNet keeps counts per minute and hour (sender, kind, severity, Windows event id) - so it does not read every message each time. New messages go into the counts every few seconds and are counted directly until then; the figures are always exact. The counts take only a few per cent of the messages file. After the update to 0.41 an existing file is counted once in the background (a few seconds per million messages). Old messages are removed in small pieces (about a tenth of a second a round), so that a big day does not hold up the receiving.
 
 ### Event rules: chosen messages by mail or to the ticket system
 
@@ -449,6 +449,38 @@ For every day count half of it (logon peaks, cleanup, the web pages): 8,000 a se
 ```
 
 Count half of it for every day - in the morning everybody signs in at once, and cleanup and web interface need their share too. Usually the **space** limits anyway, not the speed: a Windows computer sending everything takes a few MB a day. With very many computers (from about 1,000 sending everything) the events belong in a log platform such as Graylog, Wazuh or Elastic as well; WhatsOnMyNet then gets what matters (*warning and worse*, event rules).
+
+### What hardware does the server need? (load test with millions of messages)
+
+Measured with 3.6, 20 and 50 million stored messages (Windows events over 7 days) on a small server: 2 cores, 8 GB RAM, SSD, as a VM. Stored = messages per day × days, e.g. 120,000 a day × 30 days = 3.6 million. "Server held up" means: for that long no page answers and no message is taken in.
+
+| Stored messages | 3.6 million | 20 million | 50 million |
+|---|---:|---:|---:|
+| Messages file (test texts, about 0.75 KB per message) | 2.7 GB | 15 GB | 38 GB |
+| Memory of the program | 220 MB | 300 MB | 420 MB |
+| List, common word (e.g. *netlogon*) | 0.07 s | 0.36 s | 0.9 s |
+| List, rare word or event id | below 0.01 s | below 0.01 s | below 0.03 s |
+| Timeline, common word, 7 days | 1.6 s | 26–35 s | 69–79 s |
+| Timeline, common word, 24 hours | 0.2 s | 1 s | 5–7 s |
+| Server held up by search and timeline | below 0.02 s | below 0.02 s | below 0.02 s |
+| Server held up by the cleanup, at most | 0.24 s | 0.22 s | 0.48 s |
+| Server held up in operation afterwards, at most | 0.04 s | 0.15 s | 0.15 s |
+| Server held up while old index parts are removed, at most | | 0.2 s | |
+
+List, timeline and the figures at the top of the page run in threads of their own: even a long count does not hold up the server, it only takes its time. A timeline that counts for longer than 2 minutes stops ("takes too long") - then shorten the time range or search more precisely (two words, a computer, an event id).
+
+**Recommendation:**
+
+| Stored messages | Example | Processor | RAM (for the whole server) | Disk |
+|---|---|---|---|---|
+| up to 5 million | 150,000 a day × 30 days | 2 cores | 4 GB | SSD |
+| up to 20 million | 650,000 a day × 30 days or 220,000 × 90 days | 2–4 cores | 8 GB | SSD |
+| up to 50 million | 1.6 million a day × 30 days | 4 cores | 16 GB | SSD, preferably NVMe |
+| more | | not tested - the events then belong in a log platform (Graylog, Wazuh, Elastic), WhatsOnMyNet gets only what matters | | |
+
+Work out the space as above (*How much space do the messages need?*) with 2 KB per message - real Windows events are often longer than the test texts. Memory beyond the program serves the operating system as a cache for the messages file: the more of it fits, the faster the search. An SSD is a must; on hard disks every search takes many times as long.
+
+**The search index in parts (from 0.65):** the index is split into parts, one per day (at most a million messages per part). Old messages no longer take their words out of the index one by one; their part goes as a whole once none of its messages is left (piece by piece, so that this does not hold up the server either). Until then it still takes its space - on average one day of index more than needed. The index from before the update stays as the first part and goes the same way once its messages are gone.
 
 ## Printers, switches and NAS
 

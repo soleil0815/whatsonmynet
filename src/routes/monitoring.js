@@ -200,9 +200,16 @@ export function createMonitoringApi(ctx) {
     if (f.from && f.to && f.from >= f.to) throw new HttpError(400, 'err.eventRange', undefined, 'from');
     return f;
   };
-  r.get('/events', editor, unscoped, (req, res) => {
+  // the list in a thread of its own too: a common word in 20 million messages took 0.4-0.5 s here (measured)
+  r.get('/events', editor, unscoped, async (req, res) => {
     const q = req.query || {};
-    const list = ctx.events.list({ ...eventFilter(q), before: q.before || null, limit: q.limit || 200 });
+    let found;
+    try { found = await ctx.listWorker.run('list', { ...eventFilter(q), before: q.before || null, limit: q.limit || 200 }); } catch (e) {
+      if (e.code === 'err.searchBusy' || e.code === 'err.searchTooLong') throw new HttpError(503, e.code);
+      throw e;
+    }
+    const list = found.list;
+    list.olderFrom = found.olderFrom;
     res.json({ status: ctx.events.status(), settings: eventSettings(), openEvents: ctx.eventRules.openCount(),
       // sign-in events get a short line (account, way, reason, source) above their long text
       list: list.map((r) => { const summary = logonSummary(r.event_id, r.text, req.user?.language === 'en' ? 'en' : 'de'); return summary ? { ...r, summary } : r; }),
@@ -255,9 +262,11 @@ export function createMonitoringApi(ctx) {
   // counted in a thread of its own: a common word means hundreds of thousands of messages - the server stays responsive
   r.get('/events/histogram', editor, unscoped, async (req, res) => {
     try {
-      res.json(await ctx.eventWorker.run('histogram', eventFilter(req.query || {})));
+      // (a newer search of the same session ends this one if it is still counting - see eventworker.js)
+      res.json(await ctx.eventWorker.run('histogram', eventFilter(req.query || {}), { key: req.sessionId || null }));
     } catch (e) {
       if (e.code === 'err.searchBusy' || e.code === 'err.searchTooLong') throw new HttpError(503, e.code);
+      if (e.code === 'err.searchReplaced') throw new HttpError(409, e.code);
       throw e;
     }
   });

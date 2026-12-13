@@ -130,6 +130,18 @@ Danach:
 2. **Netzwerk scannen** → Standorte ankreuzen → *Scan starten*.
 3. Im Reiter *Neu* auswählen, was ins Inventar soll, Typ und Name bei Bedarf anpassen → *Ins Inventar übernehmen*.
 
+### Systemanforderungen
+
+Für Inventar, Scans und Überwachung reichen **2 Kerne, 2 GB RAM und eine SSD**. Was darüber hinaus zählt, sind die gespeicherten **Meldungen** (Syslog, Windows-Ereignisse) - gemessen mit bis zu 50 Millionen:
+
+| Gespeicherte Meldungen (pro Tag × Tage) | Beispiel | Prozessor | RAM | Platz für die Meldungen |
+|---|---|---|---|---|
+| bis 5 Mio. | 150.000 am Tag × 30 Tage | 2 Kerne | 4 GB | bis 10 GB |
+| bis 20 Mio. | 650.000 am Tag × 30 Tage | 2–4 Kerne | 8 GB | bis 40 GB |
+| bis 50 Mio. | 1,6 Mio. am Tag × 30 Tage | 4 Kerne | 16 GB | bis 100 GB, SSD (NVMe) |
+
+Der Platz ist mit 2 KB je Meldung gerechnet. Suche und Aufräumen halten den Server auch bei 50 Millionen höchstens eine halbe Sekunde an; eine Zeitleiste über viele Millionen Treffer braucht dann aber eine Minute. Messwerte und Rechenhilfe im Handbuch (*Welche Hardware braucht der Server?*).
+
 ### Ports ändern
 
 Die Ports stehen in der `.env`, nicht in der `docker-compose.yml`:
