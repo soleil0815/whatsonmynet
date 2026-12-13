@@ -15,7 +15,8 @@ import { keyInfo, createTls } from '../src/tls.js';
 import { agentConfig, createClient } from '../src/agent.js';
 import { parseCode } from '../src/failover.js';
 
-const pwsh = process.env.PWSH || null;
+// (only a PowerShell that really runs - as in the other script tests)
+const pwsh = ['pwsh', process.env.PWSH].filter(Boolean).find((p) => { try { execFileSync(p, ['-NoProfile', '-Command', '1'], { stdio: 'ignore' }); return true; } catch { return false; } }) || null;
 const dir = fs.mkdtempSync(path.join(tmp, 'fo-scripts-'));
 const cert = (name) => {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', `/CN=${name}`,

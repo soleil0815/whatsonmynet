@@ -76,7 +76,7 @@ export async function renderEvents(main) {
   try { range = RANGES.some(([v]) => v && v !== 'custom' && v === localStorage.getItem('ev.range')) ? localStorage.getItem('ev.range') : ''; } catch { /* default */ }
   let custom = { from: null, to: null }; // ms
   const back = []; // earlier ranges, newest last
-  let hist = null; let dragging = false;
+  let hist = null; let dragging = false; let histSeq = 0;
   // parts of words (e.g. "006A" of 0xC000006A): only on request - every message in the range is read then
   let part = false;
   const q = h('input', { type: 'search', placeholder: t('ev.search'), 'aria-label': t('ev.search'), title: t('ev.searchHint') });
@@ -169,10 +169,23 @@ export async function renderEvents(main) {
     const lp = new URLSearchParams(p); lp.set('limit', '200');
     // (where the last search stopped, when it stopped before a full page - else after the last row shown)
     if (append && (olderFrom || rows.length)) lp.set('before', String(olderFrom || rows[rows.length - 1].id));
+    // The bars come with the first page of the list; more of the list leaves them as they are. They are counted on
+    // their own (a common word: hundreds of thousands of messages) - the list does not wait for them, and the answer
+    // of an older search never replaces that of a newer one.
+    // (more of the list keeps the bars - and the count still running for them)
+    const seq = append ? histSeq : ++histSeq;
+    const histP = append ? null : get(`/events/histogram?${p}`);
+    if (histP) {
+      // (at once: the bars of the last search must not stand over the new one)
+      hist = { pending: true };
+      if (info && body.isConnected && !(view === 'senders' && !source) && view !== 'open') mount(histBox, drawHist());
+      histP.then((hg) => { hist = hg; }, (e) => { hist = { error: e?.code === 'network' ? t('err.network') : (e?.message || String(e)) }; })
+        .then(() => { if (seq === histSeq && body.isConnected && info && !(view === 'senders' && !source) && view !== 'open') mount(histBox, drawHist()); });
+    }
     try {
-      // the bars come with the first page of the list; more of the list leaves them as they are
-      const [r, hg] = await Promise.all([get(`/events?${lp}`), append ? null : get(`/events/histogram?${p}`)]);
-      if (hg) hist = hg;
+      const r = await get(`/events?${lp}`);
+      // a newer search has started meanwhile: its list counts, not this one
+      if (seq !== histSeq) return;
       info = r;
       rows = append ? [...rows, ...r.list] : r.list;
       olderFrom = r.olderFrom || null;
@@ -350,6 +363,9 @@ export async function renderEvents(main) {
     const backBtn = back.length ? btn(t('ev.rangeBack'), { class: 'btn btn-sm btn-ghost', onclick: () => { const prev = back.pop(); q.value = prev.q; setRange(prev.range, prev.custom, { remember: false }); } }) : null;
     const allBtn = range ? btn(t('ev.range.all'), { class: 'btn btn-sm btn-ghost', onclick: () => setRange('') }) : null;
     if (!hg) return null;
+    // still counting, or the count failed (the list is there all the same)
+    if (hg.pending) return h('div', { class: 'panel panel-pad ev-hist' }, h('div', { class: 'ev-hist-head' }, h('span', { class: 'small muted' }, t('ev.histCounting')), h('span', { class: 'ev-hist-actions' }, backBtn, allBtn)));
+    if (hg.error) return h('div', { class: 'panel panel-pad ev-hist' }, h('div', { class: 'ev-hist-head' }, h('span', { class: 'small warn-text' }, hg.error), h('span', { class: 'ev-hist-actions' }, backBtn, allBtn)));
     const from = Date.parse(hg.from); const to = Date.parse(hg.to); const span = to - from;
     const head = h('div', { class: 'ev-hist-head' },
       h('span', { class: 'small' }, h('strong', {}, t(hg.total === 1 ? 'ev.histTotal1' : 'ev.histTotal', { n: hg.total.toLocaleString(getLang()) })),
