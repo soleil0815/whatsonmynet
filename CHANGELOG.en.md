@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Messages: searching for a common word or event id (e.g. netlogon, 4624) held up the whole server until the timeline above the list was counted - with many messages several seconds in which no page answered ("The server does not answer"). The timeline is now counted in a background thread of its own; the server stays responsive, the list appears at once, the timeline follows
+
+## 0.64.1 - 2026-12-10
+
 - Security updates without waiting: when the daily scan finds a serious vulnerability with a fix in the published image, the security update now appears the same day - not only on patch day
 - The security update on patch day did not get through since 0.64.0: two tests failed on the released code (a Linux test searched for real package updates on the build machine and took too long). Fixed - from this version on the security updates run again
 

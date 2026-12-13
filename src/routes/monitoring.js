@@ -252,7 +252,15 @@ export function createMonitoringApi(ctx) {
     audit(req, 'events.search.delete', x.name);
     res.json({ ok: true });
   });
-  r.get('/events/histogram', editor, unscoped, (req, res) => res.json(ctx.events.histogram(eventFilter(req.query || {}))));
+  // counted in a thread of its own: a common word means hundreds of thousands of messages - the server stays responsive
+  r.get('/events/histogram', editor, unscoped, async (req, res) => {
+    try {
+      res.json(await ctx.eventWorker.run('histogram', eventFilter(req.query || {})));
+    } catch (e) {
+      if (e.code === 'err.searchBusy' || e.code === 'err.searchTooLong') throw new HttpError(503, e.code);
+      throw e;
+    }
+  });
   // What is kept of one sender (admins, like the receiving settings): min severity 0-7, -1 = nothing, null = as for all
   r.put('/events/senders/filter', admin, (req, res) => {
     const b = req.body || {};

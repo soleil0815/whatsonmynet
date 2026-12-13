@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Meldungen: Die Suche nach einem häufigen Wort oder einer häufigen Ereignis-ID (z. B. netlogon, 4624) hielt den ganzen Server an, bis die Zeitleiste über der Liste gezählt war - bei vielen Meldungen mehrere Sekunden, in denen keine Seite antwortete („Der Server antwortet nicht“). Die Zeitleiste wird jetzt in einem eigenen Hintergrund-Thread gezählt; der Server bleibt ansprechbar, die Liste erscheint sofort, die Zeitleiste folgt',
+  ], en: [
+    'Messages: searching for a common word or event id (e.g. netlogon, 4624) held up the whole server until the timeline above the list was counted - with many messages several seconds in which no page answered ("The server does not answer"). The timeline is now counted in a background thread of its own; the server stays responsive, the list appears at once, the timeline follows',
+  ] },
+  { version: '0.64.1', date: '2026-12-10', de: [
     'Sicherheitsupdates ohne Wartezeit: Findet der tägliche Scan im veröffentlichten Image eine schwere Lücke, für die es eine Korrektur gibt, erscheint das Sicherheitsupdate jetzt am selben Tag - nicht erst am Patchday',
     'Das Sicherheitsupdate am Patchday lief seit 0.64.0 nicht durch: Zwei Tests scheiterten am veröffentlichten Stand (ein Linux-Test suchte auf dem Build-Rechner echte Paket-Updates und brauchte zu lange). Behoben - ab dieser Version laufen die Sicherheitsupdates wieder',
   ], en: [

@@ -38,6 +38,7 @@ import { httpPortMiddleware, proxyHttpsMiddleware, directHstsMiddleware, createH
 import { createSensorChoices } from './monitor/choices.js';
 import { nameSensorsOnce } from './monitor/sensornames.js';
 import { createFailover } from './failover.js';
+import { createEventWorker } from './eventworker.js';
 import { uniqueKeys } from './trust.js';
 import { createAutoWatch } from './monitor/autowatch.js';
 import { createDiagnostics } from './diagnostics.js';
@@ -162,7 +163,9 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   } });
   const apiTokens = createApiTokens({ settings });
   diagnostics.useSources({ events, eventRules, apiTokens });
-  const ctx = { db, settings, events, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
+  // the timeline over a search counts every message that matches: in a thread of its own (eventworker.js)
+  const eventWorker = createEventWorker({ db, fallback: (op, arg) => events[op](arg) });
+  const ctx = { db, settings, events, eventWorker, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
     // replaced by server.js: loads a new certificate into the running HTTPS server
     applyTls: () => {} };
 
