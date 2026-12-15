@@ -14,11 +14,13 @@ const dir = fs.mkdtempSync(path.join(tmp, 'evworker-'));
 const file = path.join(dir, 'whatsonmynet.sqlite');
 const db = openDatabase(file);
 const events = createEvents({ db, settings: createSettings(db) });
-// many messages with one common word - counting them takes the time a server must not stand still for
+// many messages with one common word - counting them takes the time a server must not stand still for. Spread over the
+// last 20 hours, not 24: the space figures count the last 24 hours, and with messages right at that edge some fell out
+// of it between two countings (CI: 100051 against 100056)
 const N = 400000;
 db.exec(`WITH RECURSIVE s(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM s WHERE i < ${N - 1})
   INSERT INTO events_in(at, kind, source_ip, severity, host, text, event_id, account)
-  SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ((${N} - i) * 86400 / ${N}) || ' seconds'), 'syslog', '10.0.10.' || (i % 200), CASE WHEN i % 10 = 0 THEN 3 ELSE 6 END, 'PC-' || (i % 100),
+  SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ((${N} - i) * 72000 / ${N}) || ' seconds'), 'syslog', '10.0.10.' || (i % 200), CASE WHEN i % 10 = 0 THEN 3 ELSE 6 END, 'PC-' || (i % 100),
     CASE i % 2 WHEN 0 THEN 'Der NETLOGON-Dienst konnte keinen Domänencontroller finden ' || i ELSE 'Dienst Windows Update läuft ' || i END,
     CASE i % 2 WHEN 0 THEN 5719 ELSE 7036 END, ''
   FROM s`);
