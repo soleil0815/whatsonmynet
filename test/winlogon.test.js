@@ -68,3 +68,20 @@ test('migration 36: the rule as it was made gets the exceptions, a rule changed 
   const r = JSON.parse(db.prepare("SELECT match FROM event_rules WHERE name='Vorlage'").get().match);
   assert.equal(r.eventIds, '4625', 'the rest of the rule stays');
 });
+
+test('names with spaces and the double colon of the German Windows ("Unterstatus::")', async () => {
+  const { eventAccount } = await import('../src/lib/winlogon.js');
+  // typed at the sign-in screen: a full name - the whole of it, not the first word
+  const t = de4625(2, '0xC000006D', '0xC0000064').replace('Kontoname: m.muster', 'Kontoname: Max Mustermann').replace('Unterstatus: ', 'Unterstatus:: ');
+  assert.equal(logonSummary(4625, t, 'de'), 'Konto FIRMA\\Max Mustermann · Anmeldung am Gerät (2) · Benutzer unbekannt (0xC0000064) · svchost.exe · von PC-0001');
+  assert.equal(eventAccount(4625, t), 'FIRMA\\Max Mustermann');
+  assert.equal(eventAccount(4625, de4625(2, '0xC000006D', '0xC000006A')), 'FIRMA\\m.muster', 'one word as before');
+  // so far: "Konto FIRMA\\Max" and only the general status
+  assert.equal(parseSyslog(`<14>Nov 28 10:00:00 PC-0001 Microsoft-Windows-Security-Auditing[640]: [4625] [Security] ${t}`).account, 'FIRMA\\Max Mustermann');
+  assert.equal(logonSummary(4740, 'Ein Benutzerkonto wurde gesperrt. Antragsteller: Kontoname: DC01$ Kontodomäne: FIRMA Gesperrtes Konto: Sicherheits-ID: S-1-5-21-1 Kontoname: Erika Muster Zusätzliche Informationen: Aufrufername: PC-0001', 'de'),
+    'Konto Erika Muster gesperrt · ausgelöst von PC-0001');
+  assert.equal(logonSummary(4776, 'Authentifizierungspaket: MICROSOFT_AUTHENTICATION_PACKAGE_V1_0 Anmeldekonto: Erika Muster Quellarbeitsstation: PC-0001 Fehlercode: 0xc0000064', 'de'),
+    'Konto Erika Muster · Benutzer unbekannt (0xC0000064) · von PC-0001');
+  // a name followed by no known label stays one word (never half the text)
+  assert.equal(eventAccount(4771, 'Kontoinformationen: Kontoname: m.muster Irgendwas: x'), 'm.muster');
+});

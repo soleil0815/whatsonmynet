@@ -34,10 +34,12 @@ test('setup: an admin, a NAS, a viewer, a secret or two, some log lines', async 
   ctx.settings.set('scan.snmpCommunities', 'SnmpGeheim42');
   ctx.settings.set('smtp.host', 'smtp.example-firma.de');
   // messages: a Windows computer that is not in the inventory (NXLog), the NAS; an event rule with sender and words
+  // (the time of today: an event of days before would be one sent again - events.js, "nachgeschickt" - and start no rule)
+  const today = (() => { const d = new Date(); return `${d.toUTCString().slice(8, 11)} ${String(d.getUTCDate()).padStart(2, ' ')} ${d.toISOString().slice(11, 19)}`; })();
   ctx.eventRules.start();
   const mail = ctx.channels.create({ name: 'Helpdesk-Eingang', type: 'email', config: { to: 'ticket@example-firma.de' } });
   ctx.eventRules.create({ name: 'Virenfund', match: { eventIds: '1116', source: 'Defender', from: 'PC-0815, 192.168.0.77', words: 'm.weber' }, channels: [mail.id] });
-  ctx.events.receive('syslog', '192.168.0.77', parseSyslog('<12>Nov 15 10:00:00 PC-0815 Microsoft-Windows-Windows Defender: [1116] [Microsoft-Windows-Windows Defender/Operational] Virus bei m.weber gefunden'));
+  ctx.events.receive('syslog', '192.168.0.77', parseSyslog(`<12>${today} PC-0815 Microsoft-Windows-Windows Defender: [1116] [Microsoft-Windows-Windows Defender/Operational] Virus bei m.weber gefunden`));
   ctx.events.receive('syslog', '192.168.0.253', parseSyslog('<12>Nov 15 10:00:01 ihomeddserver storage: Volume 1 degraded'));
   // lines from before the log is attached wait for it (start, migrations)
   log.info('Early line before the database log (ihomeddserver)');
@@ -80,6 +82,7 @@ test('anonymised by default: no real name, address or secret anywhere in the pac
   assert.equal(m.storage.total, 2);
   // memory database in tests: the search in the main thread, no checkpoint thread (as before)
   assert.deepEqual(m.threads, { list: false, timeline: false, checkpoints: false });
+  assert.equal(m.sent_again, 0, 'Windows events sent again: counted');
   // the parts of the search index (the empty one from before goes at the next cleanup)
   assert.equal(typeof m.search_index.parts.searched, 'number');
   assert.equal(typeof m.search_index.parts.from_before, 'boolean');

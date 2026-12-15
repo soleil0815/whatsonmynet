@@ -999,6 +999,10 @@ const EVENTS_SCHEMA = [
      UPDATE events_fts_state SET v = COALESCE((SELECT MAX(id) FROM events_in), 0)
        WHERE k = 'done' AND v > COALESCE((SELECT MAX(id) FROM events_in), 0);
    END;`,
+  // 9: a Windows event sent again by its sender (events.js, "nachgeschickt"): the time of the event itself - only then,
+  // for every other message the column stays empty (no space). (Only if not there: a file set back to an older version
+  // by hand keeps its columns.)
+  (db) => { if (!db.prepare("SELECT 1 FROM pragma_table_info('events_in', 'ev') WHERE name = 'sent_at'").get()) db.exec('ALTER TABLE ev.events_in ADD COLUMN sent_at TEXT'); },
 ];
 export const eventsFile = (dbFile) => (dbFile === ':memory:' ? ':memory:' : path.join(path.dirname(dbFile), 'events.sqlite'));
 
@@ -1015,7 +1019,10 @@ export function attachEvents(db, dbFile) {
   db.pragma(`ev.journal_size_limit = ${WAL_LIMIT}`);
   const version = db.pragma('ev.user_version', { simple: true });
   if (version > EVENTS_SCHEMA.length) throw new DatabaseTooNewError(`The messages file ${file} belongs to a newer version of WhatsOnMyNet.`);
-  for (let v = version; v < EVENTS_SCHEMA.length; v++) db.transaction(() => { db.exec(EVENTS_SCHEMA[v]); db.pragma(`ev.user_version = ${v + 1}`); })();
+  for (let v = version; v < EVENTS_SCHEMA.length; v++) {
+    const step = EVENTS_SCHEMA[v];
+    db.transaction(() => { if (typeof step === 'function') step(db); else db.exec(step); db.pragma(`ev.user_version = ${v + 1}`); })();
+  }
   if (file !== ':memory:') for (const f of [file, `${file}-wal`, `${file}-shm`]) { try { fs.chmodSync(f, 0o600); } catch { /* not there */ } }
   return file;
 }

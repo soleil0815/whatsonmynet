@@ -75,6 +75,34 @@ const WIN_SEVERITY = { CRITICAL: 2, ERROR: 3, WARNING: 4, AUDIT_FAILURE: 4, INFO
 const WIN_LEVEL = { 0: 6, 1: 2, 2: 3, 3: 4, 4: 6, 5: 7 };
 const NX_LINE = /^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)\s+(\S+)\s+(INFO|WARNING|ERROR|CRITICAL|DEBUG|AUDIT_SUCCESS|AUDIT_FAILURE)\s+(\d{1,6})\s+([\s\S]*)$/;
 
+// The time a sender gives for a message - for a Windows event the time of the event itself (NXLog writes it into the
+// syslog head, Fluent Bit sends "TimeCreated"). With a zone ("2026-11-15T10:00:00+01:00", "2026-11-15 10:00:00 +0100",
+// "…Z") it is a moment; without ("Nov 15 10:00:00" of RFC 3164, "2026-11-15 10:00:00") the clock of the sender, read
+// as if it were UTC (local: false) - good to compare with other times of the same sender, not with ours.
+const MONTHS = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+/** A time stamp → { ms, zone } or null */
+export function stampOf(v, now = Date.now()) {
+  const s = String(v ?? '').trim();
+  let m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(\.\d+)?\s*(Z|[+-]\d\d:?\d\d)?$/i.exec(s);
+  if (m) {
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], m[7] ? Math.round(Number(m[7]) * 1000) : 0);
+    if (!Number.isFinite(ms) || +m[2] < 1 || +m[2] > 12) return null;
+    if (!m[8]) return { ms, zone: false };
+    if (/^z$/i.test(m[8])) return { ms, zone: true };
+    const z = /^([+-])(\d\d):?(\d\d)$/.exec(m[8]);
+    return { ms: ms - (z[1] === '-' ? -1 : 1) * (Number(z[2]) * 60 + Number(z[3])) * 60000, zone: true };
+  }
+  // RFC 3164: no year - the one that puts it closest before now (a day ahead allowed: clocks, zones)
+  m = /^([A-Z][a-z]{2}) ([ \d]\d) (\d\d):(\d\d):(\d\d)$/.exec(s);
+  if (m && MONTHS[m[1]] !== undefined) {
+    let y = new Date(now).getUTCFullYear();
+    const at = (yy) => Date.UTC(yy, MONTHS[m[1]], Number(m[2]), +m[3], +m[4], +m[5]);
+    if (at(y) > now + 2 * 86400000) y--;
+    return { ms: at(y), zone: false };
+  }
+  return null;
+}
+
 /** Windows fields of a message text, or null → { eventId, channel, account, app, host, severity, text } */
 export function windowsFields(raw) {
   const s = String(raw ?? '').replace(/^\uFEFF/, '').trim();
@@ -95,12 +123,12 @@ export function windowsFields(raw) {
     const dom = j.TargetUserName && user === j.TargetUserName ? j.TargetDomainName : j.Domain;
     return { eventId: id, channel: clip(j.Channel, 120), account: clip(user ? `${dom ? `${dom}\\` : ''}${user}` : '', 120),
       app: clip(j.SourceName || j.ProviderName, 60), host: clip(j.Hostname || j.Computer, 120), severity: sev ?? null,
-      text: String(j.Message ?? '') || `event ${id}` };
+      text: String(j.Message ?? '') || `event ${id}`, time: stampOf(j.TimeCreated ?? j.EventTime) };
   }
   const b = /^\[(\d{1,6})\] \[([^\]\r\n]{0,200})\] ?([\s\S]*)$/.exec(s);
-  if (b) return { eventId: Number(b[1]), channel: clip(b[2], 120), account: '', app: '', host: '', severity: null, text: b[3] || `event ${b[1]}` };
+  if (b) return { eventId: Number(b[1]), channel: clip(b[2], 120), account: '', app: '', host: '', severity: null, text: b[3] || `event ${b[1]}`, time: null };
   const m = NX_LINE.exec(s);
-  if (m) return { eventId: Number(m[4]), channel: '', account: '', app: '', host: clip(m[2], 120), severity: WIN_SEVERITY[m[3]], text: m[5] };
+  if (m) return { eventId: Number(m[4]), channel: '', account: '', app: '', host: clip(m[2], 120), severity: WIN_SEVERITY[m[3]], text: m[5], time: stampOf(m[1]) };
   return null;
 }
 
@@ -118,8 +146,12 @@ function finish(out, rest) {
     if (w.app) out.app = w.app;
     if (w.host) out.host = w.host;
     if (w.severity !== null && w.severity !== undefined) out.severity = w.severity;
+    // the time of the event: its own field, else the syslog head (see stampOf; "nachgeschickt" in accept)
+    const st = w.time || out.stamp;
+    if (st) { out.sentAt = st.ms; out.sentZone = st.zone; }
     rest = w.text;
   }
+  delete out.stamp;
   out.text = clip(rest, TEXT_MAX);
   return out;
 }
@@ -176,6 +208,7 @@ export function parseSyslog(raw) {
   // RFC 5424: <PRI>1 TIMESTAMP HOST APP PROCID MSGID [SD] MSG
   const r5 = /^1 (\S+) (\S+) (\S+) (\S+) (\S+) /.exec(rest);
   if (r5) {
+    out.stamp = r5[1] === '-' ? null : stampOf(r5[1]);
     out.host = r5[2] === '-' ? '' : clip(r5[2], 120);
     out.app = r5[3] === '-' ? '' : clip(r5[3], 60);
     rest = rest.slice(r5[0].length);
@@ -186,6 +219,7 @@ export function parseSyslog(raw) {
   // RFC 3164: <PRI>Mmm dd hh:mm:ss HOST TAG[pid]: MSG (many devices leave out the time or the host)
   const ts = /^([A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) /.exec(rest);
   if (ts) {
+    out.stamp = stampOf(ts[1]);
     rest = rest.slice(ts[0].length);
     const host = /^([\w.:-]+) (?=\S)/.exec(rest);
     if (host && !/:$/.test(host[1])) { out.host = clip(host[1], 120); rest = rest.slice(host[0].length); }
@@ -380,7 +414,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     ON CONFLICT(source_ip) DO UPDATE SET device_id=excluded.device_id, host=CASE WHEN excluded.host <> '' THEN excluded.host ELSE event_senders.host END,
     last_at=excluded.last_at, last_id=excluded.last_id, transport=CASE WHEN excluded.transport <> '' THEN excluded.transport ELSE event_senders.transport END,
     udp_at=COALESCE(excluded.udp_at, event_senders.udp_at)`);
-  const insert = db.prepare('INSERT INTO events_in(at, kind, source_ip, device_id, severity, facility, host, app, oid, text, event_id, channel, account) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const insert = db.prepare('INSERT INTO events_in(at, kind, source_ip, device_id, severity, facility, host, app, oid, text, event_id, channel, account, sent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
   let index = null; let indexAt = 0;
   // ip → inventory device (refreshed every minute; a new device is matched soon after the scan took it)
   const deviceOf = (ip) => {
@@ -410,6 +444,33 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     return true;
   };
 
+  // "Nachgeschickt": a Windows event the sender sends again. NXLog CE keeps its place in the event log only when its
+  // service stops cleanly (configcache.dat) - after a crash or a computer switched off it sends again what it had sent
+  // since; for syslog the time of a message is the time it came in, so days old failed logons looked new and set off
+  // rules ("10 in 10 minutes"). Such an event is older than the newest one the same computer sent before (by more
+  // than LATE_MS; without a zone LATE_LOCAL_MS - the clock may go back an hour in autumn); with nothing seen yet since
+  // the start, older than LATE_FIRST_MS (more than any time zone). It is kept and shown with its own time, but starts
+  // no rule and no monitor. Only Windows events: their clocks follow the domain; a switch whose clock goes back to 1970
+  // after a power cut must not lose its alarms.
+  const LATE_MS = 15 * 60000; const LATE_LOCAL_MS = 90 * 60000; const LATE_FIRST_MS = 15 * 3600000;
+  const newestSent = new Map(); // "ip host zone" → the newest time of an event the computer sent
+  const NEWEST_MAX = 20000;
+  let lateCount = 0; const lateLogged = new Map();
+  /** The time of the event when the message is "nachgeschickt" (ISO, or the clock of the sender without a zone), else '' */
+  function lateOf(addr, ev, at) {
+    if (!Number.isInteger(ev.eventId) || !Number.isFinite(ev.sentAt)) return '';
+    const key = `${addr} ${String(ev.host || '').toLowerCase()} ${ev.sentZone ? 'z' : 'l'}`;
+    const newest = newestSent.get(key);
+    const late = newest !== undefined ? ev.sentAt < newest - (ev.sentZone ? LATE_MS : LATE_LOCAL_MS) : at.getTime() - ev.sentAt > LATE_FIRST_MS;
+    if (newest === undefined || ev.sentAt > newest) {
+      newestSent.delete(key); newestSent.set(key, ev.sentAt);
+      if (newestSent.size > NEWEST_MAX) newestSent.delete(newestSent.keys().next().value);
+    }
+    if (!late) return '';
+    const iso = new Date(ev.sentAt).toISOString();
+    return ev.sentZone ? iso : iso.slice(0, 19);
+  }
+
   /** The checks of one message → the row to write, or null (not taken). rated: the flood check was done already */
   function accept(kind, ip, ev, at, rated = false, transport = '') {
     const addr = String(ip || '').replace(/^::ffff:/, '');
@@ -422,14 +483,14 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     const row = { at: at.toISOString(), kind, source_ip: addr, device_id: device, severity: Math.max(0, Math.min(7, Number(ev.severity) || 0)), facility: ev.facility ?? null,
       host: clip(ev.host, 120), app: clip(ev.app, 60), oid: clip(ev.oid, 200), text: clip(ev.text, TEXT_MAX) || '(empty)',
       event_id: Number.isInteger(ev.eventId) ? ev.eventId : null, channel: clip(ev.channel, 120), account: clip(ev.account, 120),
-      transport: ['udp', 'tcp', 'tls', 'trap'].includes(transport) ? transport : '' };
+      transport: ['udp', 'tcp', 'tls', 'trap'].includes(transport) ? transport : '', sent_at: lateOf(addr, ev, at) || null };
     return row;
   }
   /** Rows into the file in one transaction (one row per sender in the overview), then the rules and monitors */
   const writeRows = db.transaction((rows) => {
     const last = new Map();
     for (const r of rows) {
-      r.id = insert.run(r.at, r.kind, r.source_ip, r.device_id, r.severity, r.facility, r.host, r.app, r.oid, r.text, r.event_id, r.channel, r.account).lastInsertRowid;
+      r.id = insert.run(r.at, r.kind, r.source_ip, r.device_id, r.severity, r.facility, r.host, r.app, r.oid, r.text, r.event_id, r.channel, r.account, r.sent_at ?? null).lastInsertRowid;
       const l = last.get(r.source_ip);
       // the first message of the batch for a new sender, the newest one for the rest; a name only fills in
       last.set(r.source_ip, { first: l?.first ?? r.at, row: r, host: r.host || l?.host || '', transport: r.transport || l?.transport || '',
@@ -440,7 +501,19 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   function write(rows) {
     writeRows(rows);
     receivedSince += rows.length;
-    for (const r of rows) { try { onEvent(r); } catch (e) { log.warn(`Messages: ${e.message}`); } }
+    for (const r of rows) {
+      // sent again (see lateOf): no rule, no monitor - said in the log at most once an hour per sender
+      if (r.sent_at) {
+        lateCount++;
+        if (Date.now() - (lateLogged.get(r.source_ip) || 0) > 3600000) {
+          lateLogged.set(r.source_ip, Date.now());
+          if (lateLogged.size > 1000) lateLogged.delete(lateLogged.keys().next().value);
+          log.info(`Messages: ${r.source_ip} sends Windows events again it had sent before (event of ${r.sent_at.replace('T', ' ')}) - kept, marked, no rules`);
+        }
+        continue;
+      }
+      try { onEvent(r); } catch (e) { log.warn(`Messages: ${e.message}`); }
+    }
   }
   // Waiting to be written: what came in during this turn of the event loop
   let pending = []; let flushing = null; let writeFailedAt = 0;
@@ -466,8 +539,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   // A standby knows what the master knows: it takes the master's messages (and the master those the standby got while
   // it had taken over). A row already here - the same sender, the same text within 10 s, because the sender sends to
   // both - is not taken twice. Copies start no rules and no event monitors: the active installation did that.
-  const COPY_COLS = 'id, at, kind, source_ip, severity, facility, host, app, oid, text, event_id, channel, account';
-  /** The messages after this id, oldest first: [[id, at, kind, ip, severity, facility, host, app, oid, text, eventId, channel, account]] */
+  const COPY_COLS = 'id, at, kind, source_ip, severity, facility, host, app, oid, text, event_id, channel, account, sent_at';
+  /** The messages after this id, oldest first: [[id, at, kind, ip, severity, facility, host, app, oid, text, eventId, channel, account, sentAt]] */
   function exportSince(afterId, limit = 5000, until = null) {
     const n = Math.max(1, Math.min(until ? 500000 : 10000, Number(limit) || 5000));
     const rows = until
@@ -512,7 +585,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
         if (seen) seen.push(t); else here.set(k, [t]);
         rows.push({ at: new Date(t).toISOString(), kind: String(r[2]), source_ip: ip, device_id: deviceOf(ip), severity: Math.max(0, Math.min(7, Number(r[4]) || 0)),
           facility: Number.isInteger(r[5]) ? r[5] : null, host: clip(r[6], 120), app: clip(r[7], 60), oid: clip(r[8], 200), text,
-          event_id: Number.isInteger(r[10]) ? r[10] : null, channel: clip(r[11], 120), account: clip(r[12], 120), transport: '' });
+          event_id: Number.isInteger(r[10]) ? r[10] : null, channel: clip(r[11], 120), account: clip(r[12], 120), transport: '',
+          // (an installation before 0.66 sends no 14th field)
+          sent_at: typeof r[13] === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3}Z)?$/.test(r[13]) ? r[13] : null });
       }
     }
     if (rows.length) writeRows(rows);
@@ -1547,7 +1622,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
       sevFilter = null; sendersCache = null;
     },
     reloadTls, refresh, exportSince, importCopies, indexBatch, countBatch, indexPump, indexStatus, noise,
-    status: () => ({ searchIndex: indexStatus(), counts: countStatus(), traps: { ...status.traps }, syslog: { ...status.syslog }, syslogTcp: { ...status.syslogTcp }, syslogTls: { ...status.syslogTls }, skipped, filtered, flooded, heldBack, perSecond: flood.perSecond, total: storage().total,
+    status: () => ({ searchIndex: indexStatus(), counts: countStatus(), traps: { ...status.traps }, syslog: { ...status.syslog }, syslogTcp: { ...status.syslogTcp }, syslogTls: { ...status.syslogTls }, skipped, filtered, flooded, heldBack, late: lateCount, perSecond: flood.perSecond, total: storage().total,
       last: db.prepare('SELECT at FROM events_in ORDER BY id DESC LIMIT 1').get()?.at || null, storage: storage() }),
     storage,
     /** Receivers as set, and the cleanup every 10 minutes (the limit holds between the daily rounds too) */

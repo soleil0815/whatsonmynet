@@ -6,6 +6,11 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Windows-Ereignisse, die ein Rechner noch einmal schickt (NXLog nach einem Absturz oder Ausschalten des Rechners), werden erkannt: Sie stehen unter Meldungen mit dem Hinweis „nachgeschickt“ und ihrer eigenen Zeit und lösen keine Regel und keine Überwachung mehr aus. Bisher sahen tagealte Fehlanmeldungen wie neue aus und konnten eine Regel wie „10 in 10 Minuten“ auslösen
+- Anmeldefehler: Kontonamen mit Leerzeichen (etwa ein am Anmeldebildschirm eingetippter voller Name) werden ganz gezeigt, nicht nur das erste Wort; der Unterstatus aus dem deutschen Windows („Unterstatus::“) wird gelesen - statt „Anmeldung fehlgeschlagen“ steht wieder „falsches Kennwort“ oder „Benutzer unbekannt“ da
+
+## 0.65.0 - 2026-12-13
+
 - Meldungen bei großen Mengen (Lasttest mit 3,6, 20 und 50 Millionen Meldungen): Der Suchindex ist jetzt in Teile geteilt, einen je Tag. Alte Meldungen nehmen ihre Wörter nicht mehr einzeln aus dem Index, ihr Teil verschwindet als Ganzes, sobald seine Meldungen weg sind. Bisher musste der Index danach seine Reste zusammenführen und hielt den Server dabei an: bei 20 Millionen bis zu 3,5 Sekunden, jetzt höchstens 0,15. Der Index von vor dem Update bleibt der erste Teil, bis seine Meldungen weg sind - nichts wird neu aufgebaut
 - Auch die Liste der Treffer und die Zahlen im Kopf der Meldungsseite werden in einem Hintergrund-Thread ermittelt - bei 20 Millionen hielt ein häufiges Suchwort den Server bisher fast eine halbe Sekunde an. Eine neue Suche bricht die noch laufende Zeitleiste der alten ab
 - Aufräumen alter Meldungen: Das Übertragen in die Datenbankdatei (Checkpoint) übernimmt ein eigener Thread, Platz und leere Zählungen werden in kleinen Stücken freigegeben. Ein Aufräumschritt hielt den Server bei 20 Millionen bisher bis zu 3,7 Sekunden an, jetzt bis zu 0,22 (50 Millionen: 0,48 statt 4,5)

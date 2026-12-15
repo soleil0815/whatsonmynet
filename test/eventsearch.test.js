@@ -163,7 +163,7 @@ test('a file from before the update: indexed in the background, found all the ti
   f.transaction(() => { for (let i = 0; i < 12000; i++) ins0.run(new Date(Date.now() - (12000 - i) * 60000).toISOString(), i === 10 ? 'Kennwort abgelaufen m.muster' : `Meldung ${i}`); })();
   f.close();
   const db = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
-  assert.equal(db.pragma('ev.user_version', { simple: true }), 8);
+  assert.equal(db.pragma('ev.user_version', { simple: true }), 9);
   const ev = createEvents({ db, settings: createSettings(db) });
   assert.equal(done(db), 0, 'nothing indexed yet');
   assert.equal(ev.indexStatus().building, false, '12 000 are not a build worth a note');

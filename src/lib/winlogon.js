@@ -29,13 +29,28 @@ const T = {
   },
 };
 
-// The value after a label: one word (names, addresses, codes) - "-" counts as empty
+// The value after a label: one word (addresses, codes) - "-" counts as empty. The German Windows writes some labels
+// with two colons ("Unterstatus:: 0xC000006A"): one or more.
 function after(text, labels, from = 0) {
-  const re = new RegExp(`(?:^|[\\s:])(?:${labels})\\s*:\\s*(\\S+)`, 'i');
+  const re = new RegExp(`(?:^|[\\s:])(?:${labels})\\s*:+\\s*(\\S+)`, 'i');
   const m = re.exec(text.slice(from));
   return m && m[1] !== '-' ? m[1] : '';
 }
-const at = (text, labels) => { const m = new RegExp(`(?:${labels})\\s*:`, 'i').exec(text); return m ? m.index + m[0].length : -1; };
+// What may follow an account name in the text of an event - a name can have spaces ("Max Mustermann" typed at the
+// sign-in screen), it ends where the next label begins
+const AFTER_NAME = ['Kontodomäne', 'Account Domain', 'Anmelde-ID', 'Logon ID', 'Sicherheits-ID', 'Security ID', 'Fehlerinformationen',
+  'Failure Information', 'Zusätzliche Informationen', 'Additional Information', 'Dienstinformationen', 'Service Information',
+  'Quellarbeitsstation', 'Source Workstation', 'Fehlercode', 'Error Code', 'Prozessinformationen', 'Process Information',
+  'Netzwerkinformationen', 'Network Information', 'Kontoinformationen', 'Account Information', 'Anmeldeinformationen',
+  'Logon Information', 'Attribute', 'Attributes', 'Anzeigename', 'Display Name', 'Berechtigungen', 'Privileges'].join('|');
+/** An account name after a label - up to the next label (several words), else one word; "-" counts as empty */
+function nameAfter(text, labels, from = 0) {
+  const re = new RegExp(`(?:^|[\\s:])(?:${labels})\\s*:+\\s*([^:]{1,104}?)(?=\\s+(?:${AFTER_NAME})\\s*:|\\s*$)`, 'i');
+  const m = re.exec(text.slice(from));
+  const v = m ? m[1].trim() : after(text, labels, from);
+  return v && v !== '-' ? v : '';
+}
+const at = (text, labels) => { const m = new RegExp(`(?:${labels})\\s*:+`, 'i').exec(text); return m ? m.index + m[0].length : -1; };
 const hex = (v) => { const m = /^0x([0-9a-f]+)$/i.exec(v || ''); return m ? m[1].toUpperCase().padStart(8, '0') : ''; };
 const exe = (text) => { const m = /(?:Aufruferprozessname|Aufrufprozessname|Name des Aufruferprozesses|Caller Process Name|Prozessname|Process Name)\s*:\s*(.+?\.exe)\b/i.exec(text); return m ? m[1].split('\\').pop() : ''; };
 const addr = (v) => v.replace(/^::ffff:/i, '');
@@ -53,7 +68,7 @@ export function logonSummary(eventId, text, lang = 'de') {
   if (id === 4625) {
     // the account that failed comes after its own heading - the first "Kontoname" is the one asking (often SYSTEM)
     const p = at(s, 'Konto, für das die Anmeldung fehlgeschlagen ist|Account For Which Logon Failed');
-    const name = p >= 0 ? after(s, ACCOUNT, p) : '';
+    const name = p >= 0 ? nameAfter(s, ACCOUNT, p) : '';
     const dom = p >= 0 ? after(s, DOMAIN, p) : '';
     const type = after(s, 'Anmeldetyp|Logon Type');
     const sub = after(s, 'Unterstatus|Sub Status');
@@ -69,16 +84,16 @@ export function logonSummary(eventId, text, lang = 'de') {
     ];
   } else if (id === 4740) {
     const p = at(s, 'Gesperrtes Konto|Account That Was Locked Out');
-    const name = p >= 0 ? after(s, ACCOUNT, p) : '';
+    const name = p >= 0 ? nameAfter(s, ACCOUNT, p) : '';
     const by = after(s, 'Aufrufername|Name des aufrufenden Computers|Caller Computer Name');
     parts = [name ? L.locked.replace('{a}', name) : '', by ? `${L.by} ${by}` : ''];
   } else if (id === 4771) {
-    const name = after(s, ACCOUNT);
+    const name = nameAfter(s, ACCOUNT);
     const code = (after(s, 'Fehlercode|Failure Code') || '').toLowerCase().replace(/^0x0*([0-9a-f])/, '0x$1');
     const src = addr(after(s, 'Clientadresse|Client Address'));
     parts = [name ? `${L.account} ${name}` : '', code ? `${L.krb[code] || 'Kerberos'} (${code})` : '', src ? `${L.from} ${src}` : ''];
   } else if (id === 4776) {
-    const name = after(s, 'Anmeldekonto|Logon Account');
+    const name = nameAfter(s, 'Anmeldekonto|Logon Account');
     const ws = after(s, 'Quellarbeitsstation|Source Workstation');
     const code = after(s, 'Fehlercode|Error Code');
     parts = [name ? `${L.account} ${name}` : '', hex(code) && hex(code) !== '00000000' ? reason(code) : '', ws ? `${L.from} ${ws}` : ''];
@@ -110,11 +125,11 @@ export function eventAccount(eventId, text) {
   if (TARGET[id]) {
     const p = at(s, TARGET[id]);
     if (p < 0) return '';
-    name = after(s, ACCOUNT, p);
+    name = nameAfter(s, ACCOUNT, p);
     // 4740 has no domain of its own (what follows is the computer it came from)
     if (id !== 4740) dom = after(s, DOMAIN, p);
-  } else if (id === 4771) name = after(s, ACCOUNT);
-  else if (id === 4776) name = after(s, 'Anmeldekonto|Logon Account');
+  } else if (id === 4771) name = nameAfter(s, ACCOUNT);
+  else if (id === 4776) name = nameAfter(s, 'Anmeldekonto|Logon Account');
   else return '';
   // an account ends with $ for computers - kept; a name that is only "-" was already left out
   if (!name || name.length > 100) return '';

@@ -441,6 +441,8 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
       // flood protection since the start: dropped (UDP, traps) / held back a moment (TCP, TLS); the limit in all
       out.flooded = s.flooded || 0;
       out.held_back = s.heldBack || 0;
+      // Windows events a computer sent again (older than what it had sent - NXLog after a crash): kept, no rules
+      out.sent_again = s.late || 0;
       out.per_second = s.perSecond ?? null;
       out.keep_for_all = Number(settings.get('events.minSeverity') ?? 7);
       // Windows event ids left out / only taken (numbers only - they say nothing about the network)
@@ -571,7 +573,7 @@ Dateien
   ereignisse.csv         Ausfälle, Erholungen, Alarme im Zeitraum
   geraete.json           Geräte: Art, Quelle (SNMP, Skript, Drucker), letzte Abfrage mit Fehler, Aufbau der Daten, die Werte für Sensoren
   hypervisoren.json      Hypervisoren, Controller, Cloud, Veeam, Microsoft 365: letzte Abfrage, Fehler, fehlende Rechte, Werte für Sensoren
-  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum, Teile des Suchindex, Threads für Suche und Checkpoints
+  meldungen.json         Syslog/Traps: Empfänger (Ports, Fehler, Verbindungen), Platz der Meldungsdatei, Meldungen im Zeitraum, nachgeschickte Windows-Ereignisse, Teile des Suchindex, Threads für Suche und Checkpoints
                          (Art, Schwere, Absender, Ereignis-IDs aus den Stundenzählern; Format von NXLog, Quellen und Geräte-
                          zuordnung aus den neuesten 50 000 - „sample“), Ereignisregeln mit Versand und Fehlversuchen,
                          Schlüssel für /metrics
