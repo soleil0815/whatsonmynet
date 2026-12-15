@@ -128,7 +128,7 @@ test('a file from before the parts: its index is searched as the first part unti
     UPDATE events_fts_state SET v = 120 WHERE k = 'done'`);
   f.close();
   const db = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
-  assert.equal(db.pragma('ev.user_version', { simple: true }), 8);
+  assert.equal(db.pragma('ev.user_version', { simple: true }), 9);
   assert.deepEqual(partsOf(db).map((x) => [x.name, x.lo, x.top, x.closed]), [['events_fts', 1, 120, 1]]);
   const ev = createEvents({ db, settings: createSettings(db) });
   assert.equal(ev.indexBatch(), 0, 'nothing to index again');

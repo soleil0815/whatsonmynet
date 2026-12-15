@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Windows events a computer sends once more (NXLog after a crash or the computer being switched off) are recognised: they show under Messages marked "sent again" with their own time and start no rule and no monitor any more. So far failed logons days old looked new and could set off a rule such as "10 in 10 minutes"
+- Failed logons: account names with spaces (e.g. a full name typed at the sign-in screen) are shown whole, not only the first word; the sub status of the German Windows ("Unterstatus::") is read - instead of "logon failed" it says "wrong password" or "unknown user" again
+
+## 0.65.0 - 2026-12-13
+
 - Messages in large amounts (load test with 3.6, 20 and 50 million messages): the search index is now split into parts, one per day. Old messages no longer take their words out of the index one by one, their part goes as a whole once its messages are gone. So far the index then had to merge what was left and held up the server meanwhile: with 20 million for up to 3.5 seconds, now at most 0.15. The index from before the update stays as the first part until its messages are gone - nothing is built again
 - The list of hits and the figures at the top of the messages page are worked out in a background thread too - with 20 million, a common search word held up the server for almost half a second so far. A new search ends the timeline of the old one still being counted
 - Cleaning up old messages: copying into the database file (checkpoint) is done by a thread of its own, space and empty counts are given back in small pieces. A cleanup step held up the server for up to 3.7 seconds with 20 million so far, now up to 0.22 (50 million: 0.48 instead of 4.5)

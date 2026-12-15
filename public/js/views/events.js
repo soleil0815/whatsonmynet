@@ -291,7 +291,10 @@ export async function renderEvents(main) {
       h('thead', {}, h('tr', {}, h('th', {}, t('ev.when')), source ? null : h('th', {}, t('ev.from')), h('th', {}, t('ev.severity')), h('th', {}, t('ev.text')), h('th', {}))),
       h('tbody', {}, rows.map((r) => h('tr', {},
         h('td', { class: 'nowrap small' }, h('button', { type: 'button', class: 'btn-link ev-when', title: t('ev.aroundHint'),
-          onclick: () => { const at = Date.parse(r.at); back.push({ range, custom, q: q.value }); q.value = ''; setRange('custom', { from: at - 5 * 60000, to: at + 5 * 60000 + 1000 }, { remember: false }); } }, fmtDate(r.at, getLang()))),
+          onclick: () => { const at = Date.parse(r.at); back.push({ range, custom, q: q.value }); q.value = ''; setRange('custom', { from: at - 5 * 60000, to: at + 5 * 60000 + 1000 }, { remember: false }); } }, fmtDate(r.at, getLang())),
+          // a Windows event its sender sent again (NXLog after a crash): when it really happened
+          r.sent_at ? h('div', {}, h('span', { class: 'badge badge-warn', title: t('ev.lateHint') }, t('ev.late')),
+            h('div', { class: 'sub' }, t('ev.lateAt', { at: sentAt(r.sent_at) }))) : null),
         source ? null : h('td', {}, r.device_id ? h('a', { class: 'name', href: `/devices/${r.device_id}`, 'data-link': true }, r.device_name || r.source_ip) : h('span', { class: 'name mono' }, r.source_ip),
           h('div', { class: 'sub mono' }, [r.device_id ? r.source_ip : '', r.host && r.host !== r.device_name ? r.host : ''].filter(Boolean).join(' · ') || null)),
         h('td', {}, h('span', { class: `badge ${sevTone(r.severity) === 'muted' ? '' : `badge-${sevTone(r.severity)}`}` }, sevLabel(r.severity)),
@@ -446,6 +449,12 @@ export async function renderEvents(main) {
     }, actions: [btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });
   }
   /** How a sender sends: the way of its newest message; "also UDP" when it sent over UDP in the last 24 hours as well */
+  // the time of an event sent again: a moment (with zone, "…Z") in our time, else as the sender's clock said
+  function sentAt(v) {
+    if (/Z$/.test(v)) return fmtDate(v, getLang());
+    const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d:\d\d)$/.exec(v);
+    return m ? (getLang() === 'en' ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}` : `${m[3]}.${m[2]}.${m[1]} ${m[4]}`) : v;
+  }
   function transportBadges(s) {
     const recentUdp = !!s.udp_at && Date.parse(s.udp_at) > Date.now() - 86400000;
     const main = s.transport ? h('span', { class: 'badge ev-transport', title: t(`ev.via.${s.transport}Hint`) }, t(`ev.via.${s.transport}`)) : null;
