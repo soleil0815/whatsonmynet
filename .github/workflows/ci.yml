@@ -152,6 +152,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       latest: ${{ steps.v.outputs.latest }}
+      base: ${{ steps.base.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -189,6 +190,19 @@ jobs:
           out="$(sh .github/scripts/next-version.sh "$MODE")" || { echo "::error::Cannot determine version ($MODE)"; exit 1; }
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
+      # The newest base image of the same Node line (e.g. node:24-alpine, new digest - never a new Node version), as the
+      # security update takes it. With the digest of the Dockerfile a release could be older than the last security
+      # update: 0.66.1 got busybox 1.37.0-r32 from the pinned base, while 0.66.0-s1 had the fixed busybox of the newest
+      # one - the scan stopped the release. Read once here, so that both architectures build on the same one.
+      - name: Newest base image of the same Node line
+        id: base
+        run: |
+          ref="$(sed -n 's/^FROM \(node:[^@ ]*\)@sha256:[0-9a-f]*.*/\1/p' Dockerfile | head -n 1)"
+          case "$ref" in node:*) ;; *) echo "::error title=Base image::No node base image in the Dockerfile"; exit 1 ;; esac
+          digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          case "$digest" in sha256:*) ;; *) echo "::error title=Base image::Cannot read the digest of $ref ($digest)"; exit 1 ;; esac
+          echo "Base image: $ref@$digest"
+          echo "base=$ref@$digest" >> "$GITHUB_OUTPUT"
 
   # Build each architecture natively and test it on its own hardware.
   # No QEMU: Node aborts under emulation with "Illegal instruction" (exit 132).
@@ -224,6 +238,15 @@ jobs:
         run: |
           sed -i "s/^  \"version\": \"[^\"]*\"/  \"version\": \"$V\"/" package.json
           grep -q "^  \"version\": \"$V\"," package.json || { echo "::error::Version not set"; exit 1; }
+      - name: Newest base image (read in release-check)
+        env:
+          BASE: ${{ needs.release-check.outputs.base }}
+        run: |
+          case "$BASE" in node:*@sha256:*) ;; *) echo "::error::No base image ($BASE)"; exit 1 ;; esac
+          ref="${BASE%@*}"
+          sed -i "s#$ref@sha256:[0-9a-f]*#$BASE#g" Dockerfile
+          grep -q "$BASE" Dockerfile || { echo "::error::Base image not set"; exit 1; }
+          echo "Base image: $BASE"
       - name: Build and push candidate (${{ matrix.arch }}, no cache)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
