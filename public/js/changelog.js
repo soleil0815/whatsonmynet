@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Wartung: Bibliotheken aktualisiert, darunter helmet 9 (setzt die Sicherheits-Header der Oberfläche - sie bleiben gleich)',
+  ], en: [
+    'Maintenance: libraries updated, among them helmet 9 (sets the security headers of the interface - they stay the same)',
+  ] },
+  { version: '0.66.0', date: '2026-12-15', de: [
     'Windows-Ereignisse, die ein Rechner noch einmal schickt (NXLog nach einem Absturz oder Ausschalten des Rechners), werden erkannt: Sie stehen unter Meldungen mit dem Hinweis „nachgeschickt“ und ihrer eigenen Zeit und lösen keine Regel und keine Überwachung mehr aus. Bisher sahen tagealte Fehlanmeldungen wie neue aus und konnten eine Regel wie „10 in 10 Minuten“ auslösen',
     'Anmeldefehler: Kontonamen mit Leerzeichen (etwa ein am Anmeldebildschirm eingetippter voller Name) werden ganz gezeigt, nicht nur das erste Wort; der Unterstatus aus dem deutschen Windows („Unterstatus::“) wird gelesen - statt „Anmeldung fehlgeschlagen“ steht wieder „falsches Kennwort“ oder „Benutzer unbekannt“ da',
   ], en: [

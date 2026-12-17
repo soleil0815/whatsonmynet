@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Maintenance: libraries updated, among them helmet 9 (sets the security headers of the interface - they stay the same)
+
+## 0.66.0 - 2026-12-15
+
 - Windows events a computer sends once more (NXLog after a crash or the computer being switched off) are recognised: they show under Messages marked "sent again" with their own time and start no rule and no monitor any more. So far failed logons days old looked new and could set off a rule such as "10 in 10 minutes"
 - Failed logons: account names with spaces (e.g. a full name typed at the sign-in screen) are shown whole, not only the first word; the sub status of the German Windows ("Unterstatus::") is read - instead of "logon failed" it says "wrong password" or "unknown user" again
 
