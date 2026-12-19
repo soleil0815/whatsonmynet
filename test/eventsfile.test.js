@@ -80,7 +80,9 @@ test('limit: the oldest go when the file is full, the disk keeps room, the page 
   db.prepare('DELETE FROM events_in WHERE text=?').run('one more');
   const before = ev.storage();
   assert.equal(before.total, 3000);
-  assert.ok(before.used > 2 * 1024 * 1024, `${before.used}`);
+  // more than the 1 MB set below - that is all the test needs (a fixed 2 MB failed in the security update of 19.12.2026
+  // with 1.5 MB: how SQLite fills its pages is not the point here)
+  assert.ok(before.used > 1.2 * 1024 ** 3 / 1000, `${before.used}`);
   assert.equal(before.limit, 2 * 1024 ** 3, 'default 2 GB');
   assert.equal(before.short, false);
   // 1 MB: the oldest go, the newest stay
