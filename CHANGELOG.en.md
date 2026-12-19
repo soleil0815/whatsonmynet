@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Maintenance: newest packages of the base image (Alpine) - every version now builds on the newest base image of its Node line, as the security updates do
+
+## 0.66.1 - 2026-12-17
+
 - Maintenance: libraries updated, among them helmet 9 (sets the security headers of the interface - they stay the same)
 
 ## 0.66.0 - 2026-12-15
