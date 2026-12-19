@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Wartung: neueste Pakete des Basis-Images (Alpine) - jede Version baut jetzt auf dem neuesten Basis-Image ihrer Node-Linie, wie die Sicherheitsupdates',
+  ], en: [
+    'Maintenance: newest packages of the base image (Alpine) - every version now builds on the newest base image of its Node line, as the security updates do',
+  ] },
+  { version: '0.66.1', date: '2026-12-17', de: [
     'Wartung: Bibliotheken aktualisiert, darunter helmet 9 (setzt die Sicherheits-Header der Oberfläche - sie bleiben gleich)',
   ], en: [
     'Maintenance: libraries updated, among them helmet 9 (sets the security headers of the interface - they stay the same)',
