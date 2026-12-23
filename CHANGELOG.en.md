@@ -6,6 +6,9 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- SNMP access of its own for a single device: in the inventory under More → SNMP access you enter a community or an SNMPv3 user that applies to this device only - for networks where every device has its own access data. With a test before saving, stored encrypted; without an entry the accesses of Settings → Scan apply as before
+- New under Settings → Privacy: a sheet ready for the record of processing activities (GDPR). WhatsOnMyNet fills in the data kept, periods, recipients and protective measures from its settings, you add the rest and print it, with lines for the signatures. The manual says who to involve before use (no legal advice)
+- Manual: recommendations for making SNMP safe with little effort - e.g. allowing only the addresses of WhatsOnMyNet (master and standby). New section on encryption: which data is stored with which method
 - Maintenance: newest packages of the base image (Alpine) - every version now builds on the newest base image of its Node line, as the security updates do
 
 ## 0.66.1 - 2026-12-17

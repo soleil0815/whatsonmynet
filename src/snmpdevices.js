@@ -10,7 +10,7 @@ import { readNas, nasProblems, readUpsDevice } from './scan/nas.js';
 import { HttpError } from './lib/http.js';
 import { log } from './lib/log.js';
 import { normalizeMac } from './lib/net.js';
-import { snmpCredentials } from './snmpcreds.js';
+import { createDeviceSnmp } from './devicesnmp.js';
 
 export const SNMP_KINDS = { switch: 'switch', nas: 'nas', ups: 'ups' };
 // other types whose network ports can be watched by SNMP (the device page offers the switch for these; NAS too)
@@ -47,9 +47,10 @@ export function carryOver(prev, next) {
 }
 
 export function createSnmpDevices({ db, settings, channels }) {
-  // communities and SNMPv3 users of the scan
+  // the access of the device itself, then communities and SNMPv3 users of the scan
   // (stored ones only for private ranges and location subnets)
-  const communities = () => snmpCredentials(settings);
+  const access = createDeviceSnmp({ db, settings });
+  const communities = (id) => access.forDevice(id);
   const readers = { switch: readSwitch, nas: readNas, ups: readUpsDevice, ports: readPorts };
   // the kind of query of a device: its type, or "ports" for any other device whose ports are watched
   const kindOf = (d) => SNMP_KINDS[d.type] || (d.watch_ports && PORT_TYPES.includes(d.type) ? 'ports' : null);
@@ -139,10 +140,10 @@ export function createSnmpDevices({ db, settings, channels }) {
     const prev = getStatus.get(d.id);
     try {
       let data = null; let error = '';
-      try { data = await readers[kind](d.ip, communities()); } catch (e) { error = ['snmp', 'noIfMib', 'noNasMib', 'noUpsMib'].includes(e.message) ? e.message : 'snmp'; log.debug?.(`SNMP ${d.name}: ${e.message}`); }
+      try { data = await readers[kind](d.ip, communities(d.id)); } catch (e) { error = ['snmp', 'noIfMib', 'noNasMib', 'noUpsMib'].includes(e.message) ? e.message : 'snmp'; log.debug?.(`SNMP ${d.name}: ${e.message}`); }
       // a NAS whose ports are watched: its network ports too (a NAS without IF-MIB keeps its other values)
       if (data && kind === 'nas' && d.watch_ports) {
-        try { const p = await readers.ports(d.ip, communities()); data.ports = p.ports; data.uptime = data.uptime || p.uptime; } catch (e) {
+        try { const p = await readers.ports(d.ip, communities(d.id)); data.ports = p.ports; data.uptime = data.uptime || p.uptime; } catch (e) {
           // the ports did not answer this time: the last ones stay for one poll (marked), so their sensors do not alarm
           // "not found" over a single timeout
           const old = prev && prev.kind === 'nas' ? parse(prev.data).ports : null;

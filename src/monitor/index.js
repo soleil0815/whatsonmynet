@@ -16,12 +16,12 @@ import { findSame } from './dedupe.js';
 import { explain } from './explain.js';
 import { isIP } from 'node:net';
 import { DNS_TYPES, MAIL_PORTS, SIP_PORTS, AE_TITLE } from './protocols.js';
-import { snmpCredentials } from '../snmpcreds.js';
+import { createDeviceSnmp } from '../devicesnmp.js';
 
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 const MAX_PARALLEL = 25;
-const KEEP_CHECKS_DAYS = 7;
-const KEEP_HOURLY_DAYS = 400;
+export const KEEP_CHECKS_DAYS = 7;
+export const KEEP_HOURLY_DAYS = 400;
 const parse = (s, def) => { try { return JSON.parse(s); } catch { return def; } };
 const iso = (d = new Date()) => d.toISOString();
 const hourOf = (d) => `${d.toISOString().slice(0, 13)}:00`;
@@ -98,12 +98,13 @@ const hostsChanged = (v, old) => !old || v.type !== old.type || v.target !== old
   || (v.type === 'dns' && parse(v.options, {}).server !== parse(old.options, {}).server);
 
 export function createMonitoring({ db, channels, maintenance, settings = null, now = () => new Date() }) {
+  const access = settings ? createDeviceSnmp({ db, settings }) : null;
   const checkCtx = {
     dockerUrl: (id) => (id ? db.prepare('SELECT url FROM docker_hosts WHERE id=?').get(id)?.url : null),
     secret: (m) => { if (!m.secret) return ''; try { return decrypt(m.secret); } catch { return ''; } },
     db,
     // the stored access data (where a non-admin may point an SNMP monitor is checked when it is saved)
-    communities: () => (settings ? snmpCredentials(settings) : ['public']),
+    communities: (ip, m) => (access ? access.forMonitor(ip, m?.device_id) : ['public']),
     group: (m) => groupCheck(m),
   };
   // The group a monitor is shown in: its own, else the location of its device

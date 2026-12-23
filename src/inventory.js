@@ -439,7 +439,7 @@ export function createInventory(db) {
       // device, and one chosen by hand is then never linked again; the kept one's own connections stay as they are
       db.prepare('UPDATE proxmox_hosts SET device_id=? WHERE device_id=?').run(keepId, dropId);
       replaceConnectionDevice(db, dropId, keepId);
-      for (const tbl of ['snmp_status', 'printer_status', 'host_reports']) {
+      for (const tbl of ['snmp_status', 'printer_status', 'host_reports', 'device_snmp']) {
         if (!db.prepare(`SELECT 1 FROM ${tbl} WHERE device_id=?`).get(keepId)) db.prepare(`UPDATE ${tbl} SET device_id=? WHERE device_id=?`).run(keepId, dropId);
       }
       db.prepare('INSERT OR IGNORE INTO printer_pages(device_id, day, count) SELECT ?, day, count FROM printer_pages WHERE device_id=?').run(keepId, dropId);

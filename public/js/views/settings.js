@@ -16,8 +16,10 @@ import { SECTIONS, settingsNav } from './settingsnav.js';
 import { sectionHelp } from './settingshelp.js';
 import { failoverSettings, lockForEditing } from './failover.js';
 import { diagnosticsSettings } from './diagnostics.js';
+import { privacySettings } from './privacy.js';
 import { checkText } from '../checktext.js';
 import { apiSettings } from './apisettings.js';
+import { v3Fields, testResult } from './snmpaccess.js';
 
 export async function renderSettings(main, section = 'general') {
   if (!state.user.isAdmin) { navigate('/', { replace: true }); return; }
@@ -32,7 +34,7 @@ export async function renderSettings(main, section = 'general') {
       settingsNav(section, (s) => navigate(`/settings/${s}`)),
       body)));
   const all = ['general', 'scan', 'smtp', 'printers', 'snmpdev', 'notify'].includes(section) ? await get('/settings') : null;
-  const view = { general, scan, printers, snmpdev, docker, hostscripts: (b, _s, reload) => hostScriptsSettings(b, reload), plugins: (b, _s, reload) => pluginsSettings(b, reload), api: apiSettings, ad, agents, backup, failover: failoverSettings, diag: diagnosticsSettings, smtp, notify, https, users, ignored, audit, about }[section];
+  const view = { general, scan, printers, snmpdev, docker, hostscripts: (b, _s, reload) => hostScriptsSettings(b, reload), plugins: (b, _s, reload) => pluginsSettings(b, reload), api: apiSettings, ad, agents, backup, failover: failoverSettings, diag: diagnosticsSettings, privacy: privacySettings, smtp, notify, https, users, ignored, audit, about }[section];
   await view(body, all, () => renderSettings(main, section));
   // what this section is for, in plain words, above everything else
   const help = sectionHelp(section);
@@ -132,30 +134,12 @@ async function scan(body, s) {
 function v3Editor(initial) {
   let rows = [];
   const list = h('div', { class: 'v3-list' });
-  const sel = (name, opts, value, label) => h('label', { class: 'v3-field' }, h('span', { class: 'small muted' }, label),
-    h('select', { 'data-k': name }, opts.map(([v, txt]) => h('option', { value: v, selected: v === value }, txt))));
-  const pw = (name, stored, label) => h('label', { class: 'v3-field' }, h('span', { class: 'small muted' }, label),
-    h('input', { type: 'password', 'data-k': name, autocomplete: 'new-password', minlength: 8, maxlength: 128, placeholder: stored ? t('v3.keepKey') : t('v3.key') }));
-  const AUTH = [['sha', 'SHA-1'], ['sha256', 'SHA-256'], ['sha512', 'SHA-512'], ['sha224', 'SHA-224'], ['sha384', 'SHA-384'], ['md5', 'MD5']];
-  const PRIV = [['aes', 'AES-128'], ['aes256b', 'AES-256 (Blumenthal)'], ['aes256r', 'AES-256 (Reeder, Cisco)'], ['des', 'DES']];
   function row(u = {}, stored = false) {
-    const el = h('div', { class: 'v3-row' },
-      h('div', { class: 'v3-grid' },
-        h('label', { class: 'v3-field' }, h('span', { class: 'small muted' }, t('v3.user')),
-          h('input', { type: 'text', 'data-k': 'user', value: u.user || '', maxlength: 64, autocomplete: 'off', spellcheck: 'false', placeholder: 'womn-read' })),
-        sel('level', [['authPriv', t('v3.authPriv')], ['authNoPriv', t('v3.authNoPriv')], ['noAuthNoPriv', t('v3.noAuthNoPriv')]], u.level || 'authPriv', t('v3.level')),
-        sel('authProtocol', AUTH, u.authProtocol || 'sha', t('v3.authProto')), pw('authKey', stored && u.authProtocol, t('v3.authKey')),
-        sel('privProtocol', PRIV, u.privProtocol || 'aes', t('v3.privProto')), pw('privKey', stored && u.privProtocol, t('v3.privKey')),
-        h('label', { class: 'v3-field' }, h('span', { class: 'small muted' }, t('v3.context')), h('input', { type: 'text', 'data-k': 'context', value: u.context || '', maxlength: 64, autocomplete: 'off', placeholder: t('v3.contextHint') }))),
-      h('button', { type: 'button', class: 'btn btn-sm btn-ghost danger', onclick: () => { rows = rows.filter((r) => r !== el); el.remove(); } }, t('v3.remove')));
-    const show = () => {
-      const lv = el.querySelector('[data-k=level]').value;
-      for (const k of ['authProtocol', 'authKey']) el.querySelector(`[data-k=${k}]`).closest('.v3-field').hidden = lv === 'noAuthNoPriv';
-      for (const k of ['privProtocol', 'privKey']) el.querySelector(`[data-k=${k}]`).closest('.v3-field').hidden = lv !== 'authPriv';
-    };
-    el.querySelector('[data-k=level]').addEventListener('change', show);
-    show();
-    rows.push(el);
+    const f = v3Fields(u, stored);
+    const entry = { value: f.value };
+    const el = h('div', { class: 'v3-row' }, f.el,
+      h('button', { type: 'button', class: 'btn btn-sm btn-ghost danger', onclick: () => { rows = rows.filter((r) => r !== entry); el.remove(); } }, t('v3.remove')));
+    rows.push(entry);
     list.append(el);
   }
   const fill = (users) => { rows = []; mount(list); for (const u of users) row(u, true); };
@@ -163,7 +147,7 @@ function v3Editor(initial) {
   const add = h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { if (rows.length < 5) row(); } }, h('span', { html: icon('plus') }), t('v3.add'));
   return {
     el: h('div', { class: 'field v3' }, h('span', {}, t('v3.title')), h('p', { class: 'muted small', style: { margin: '0 0 8px' } }, t('v3.hint')), list, add),
-    value: () => rows.map((el) => Object.fromEntries([...el.querySelectorAll('[data-k]')].map((x) => [x.dataset.k, x.value.trim ? (x.type === 'password' ? x.value : x.value.trim()) : x.value]))),
+    value: () => rows.map((r) => r.value()),
     saved: (users) => fill(users || []),
   };
 }
@@ -177,8 +161,7 @@ function snmpTester() {
     mount(out, h('span', { class: 'muted' }, t('v3.testing')));
     try {
       const r = await post('/settings/scan/snmp-test', { ip: ip.value.trim() });
-      mount(out, r.ok ? h('span', {}, h('span', { class: 'badge badge-ok' }, r.access), ` ${r.name || ''}${r.descr ? ` · ${r.descr}` : ''}`)
-        : h('span', { class: 'badge badge-bad' }, t('v3.testNone')));
+      mount(out, testResult(r));
     } catch (ex) { mount(out, h('span', { class: 'badge badge-bad' }, ex.message)); }
   };
   ip.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });

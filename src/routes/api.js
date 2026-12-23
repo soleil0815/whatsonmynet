@@ -1,6 +1,8 @@
 // REST API of the web interface.
 import { searchAll } from '../search.js';
 import { parseV3, v3FromForm, communitiesFromForm, snmpCredentials } from '../snmpcreds.js';
+import { createDeviceSnmp } from '../devicesnmp.js';
+import { createPrivacy } from '../privacy.js';
 import { snmpSystem } from '../scan/probes.js';
 import net from 'node:net';
 import express from 'express';
@@ -395,6 +397,23 @@ export function createApi(ctx) {
     audit(req, 'device.merge', `${name} → ${d.name}${merged.length ? ` (${merged.reduce((n, g) => n + g.removed.length, 0)} duplicate monitor(s) merged)` : ''}`);
     res.json({ device: d, monitorsMerged: merged.reduce((n, g) => n + g.removed.length, 0) });
   });
+  // The SNMP access of one device (as those of the settings: administrators only; stored encrypted, never sent back)
+  const deviceSnmp = createDeviceSnmp({ db, settings });
+  r.put('/devices/:id/snmp-access', admin, (req, res) => {
+    const id = idParam(req);
+    const out = deviceSnmp.set(id, req.body);
+    audit(req, 'device.snmpAccess', `${db.prepare('SELECT name FROM devices WHERE id=?').get(id).name} · ${out.mode}`);
+    res.json(out);
+  });
+  // Does the device answer to the access as typed (or, without its own, to those of the settings)? Stores nothing.
+  r.post('/devices/:id/snmp-access/test', admin, async (req, res) => {
+    const d = db.prepare('SELECT id, name, ip FROM devices WHERE id=?').get(idParam(req));
+    if (!d) throw new HttpError(404, 'err.notFound');
+    if (!d.ip) throw new HttpError(400, 'err.noIp');
+    const s = await snmpSystem(d.ip, deviceSnmp.toTest(d.id, req.body), 2000);
+    audit(req, 'device.snmpTest', d.name);
+    res.json(s ? { ok: true, access: s.access, version: s.version, name: s.name || '', descr: String(s.descr || '').slice(0, 160) } : { ok: false });
+  });
   // The switch port a device is plugged into - not when the switch belongs to a location the user may not see
   const pluggedFor = (req, d) => {
     const p = d.mac ? ctx.snmpDevices.locate(d.mac) : null;
@@ -414,6 +433,7 @@ export function createApi(ctx) {
       .all(d.id, JSON.stringify(hostIds)).map((m) => ctx.monitoring.get(m.id));
     res.json({ ...d, presence, monitors, links: { own, managedBy: links.managedBy }, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
       hostScript: req.user.role === 'admin' ? ctx.hosts.list().find((t) => t.device_id === d.id) || null : undefined,
+      snmpAccess: req.user.role === 'admin' ? deviceSnmp.shape(d.id) : undefined,
       snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), history: inventory.historyOf(d.id) });
   });
   // A non-admin sets only addresses he may scan: pollers and monitors of the device contact it (with the SNMP access data)
@@ -748,6 +768,10 @@ export function createApi(ctx) {
     audit(req, 'settings.autowatch', req.body.enabled ? 'on' : 'off');
     res.json(settings.publicGroup('autowatch'));
   });
+  // Record of processing activities (Art. 30 GDPR): what the program knows by itself and what was typed
+  const privacy = createPrivacy({ db, settings, failover: ctx.failover });
+  r.get('/privacy', admin, (_req, res) => res.json(privacy.get()));
+  r.put('/privacy', admin, (req, res) => { const out = privacy.save(req.body); audit(req, 'settings.privacy'); res.json(out); });
   // Is there a newer version? (Settings → About) - asks GitHub only from here or once a day when switched on
   r.get('/update', admin, (_req, res) => res.json(ctx.updateCheck.status()));
   r.post('/update/check', admin, async (req, res) => {

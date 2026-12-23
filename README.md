@@ -39,7 +39,7 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 | 💻 **Machines without agent** | Windows and Linux report through a small script: CPU, RAM, drives, services, updates, antivirus, temperatures |
 | 🔔 **Notifications** | E-mail, Telegram, Teams, Slack, Discord, Matrix, Signal, ntfy, Gotify, Pushover, Home Assistant, webhook and 100 more through Apprise |
 | 🛟 **Failover** | A second WhatsOnMyNet as standby takes over when the master fails and hands back afterwards, measurements included; it knows everything the master knows, the messages too - paired with a code |
-| 🔒 **Security** | HTTPS from the first start, Active Directory, two-factor sign-in, rights per location, passwords encrypted, read-only access to other systems |
+| 🔒 **Security** | HTTPS from the first start, Active Directory, two-factor sign-in, rights per location, passwords encrypted, read-only access to other systems; a sheet for the GDPR record of processing activities, ready to print |
 
 | | | |
 |---|---|---|
@@ -214,7 +214,7 @@ Then the "ping not possible" notice of the scan is gone and ping monitors work. 
 
 ### SNMP
 
-By default the scan asks devices with the community `public` (SNMP v2c, else v1) for name, description and vendor ID - read-only. Own communities go under *Settings → Scan*; they are stored encrypted. Devices that only speak SNMPv3 are asked with up to five users from *Settings → Scan → SNMPv3 accesses* (authentication and encryption, passwords stored encrypted). Devices without SNMP (e.g. simple TP-Link switches) are still recognised, just with fewer details.
+By default the scan asks devices with the community `public` (SNMP v2c, else v1) for name, description and vendor ID - read-only. Own communities go under *Settings → Scan*; they are stored encrypted. Devices that only speak SNMPv3 are asked with up to five users from *Settings → Scan → SNMPv3 accesses* (authentication and encryption, passwords stored encrypted). A device with access data of its own gets them on its own page (*More → SNMP access*). Devices without SNMP (e.g. simple TP-Link switches) are still recognised, just with fewer details.
 
 ## Sign-in with Active Directory (from version 0.3)
 

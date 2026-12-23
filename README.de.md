@@ -39,7 +39,7 @@ Netzwerk-Inventar, Monitoring und Sensoren in einem Container: WhatsOnMyNet scan
 | 💻 **Rechner ohne Agent** | Windows und Linux melden sich per kleinem Skript: CPU, RAM, Laufwerke, Dienste, Updates, Virenschutz, Temperaturen |
 | 🔔 **Benachrichtigungen** | E-Mail, Telegram, Teams, Slack, Discord, Matrix, Signal, ntfy, Gotify, Pushover, Home Assistant, Webhook und über Apprise 100 weitere |
 | 🛟 **Ausfallsicherung** | Ein zweites WhatsOnMyNet als Standby übernimmt, wenn der Master ausfällt, und gibt danach samt Messwerten wieder ab; er weiß alles, was der Master weiß, auch die Meldungen - gekoppelt mit einem Code |
-| 🔒 **Sicherheit** | HTTPS ab dem ersten Start, Active Directory, Zwei-Faktor-Anmeldung, Rechte pro Standort, Passwörter verschlüsselt, nur lesender Zugriff auf fremde Systeme |
+| 🔒 **Sicherheit** | HTTPS ab dem ersten Start, Active Directory, Zwei-Faktor-Anmeldung, Rechte pro Standort, Passwörter verschlüsselt, nur lesender Zugriff auf fremde Systeme; fertiges Blatt für das DSGVO-Verarbeitungsverzeichnis zum Ausdrucken |
 
 | | | |
 |---|---|---|
@@ -214,7 +214,7 @@ Danach verschwindet der Hinweis „Ping nicht möglich“ beim Scan, und Ping-Mo
 
 ### SNMP
 
-Standardmäßig fragt der Scan Geräte mit der Community `public` (SNMP v2c, sonst v1) nach Name, Beschreibung und Hersteller-ID - nur lesend. Eigene Communities trägst du unter *Einstellungen → Scan* ein; sie werden verschlüsselt gespeichert. Geräte, die nur SNMPv3 sprechen, fragt der Scan mit bis zu fünf Benutzern aus *Einstellungen → Scan → SNMPv3-Zugänge* (Authentifizierung und Verschlüsselung, Passwörter verschlüsselt gespeichert). Geräte ohne SNMP (z. B. einfache TP-Link-Switches) werden trotzdem erkannt, nur mit weniger Details.
+Standardmäßig fragt der Scan Geräte mit der Community `public` (SNMP v2c, sonst v1) nach Name, Beschreibung und Hersteller-ID - nur lesend. Eigene Communities trägst du unter *Einstellungen → Scan* ein; sie werden verschlüsselt gespeichert. Geräte, die nur SNMPv3 sprechen, fragt der Scan mit bis zu fünf Benutzern aus *Einstellungen → Scan → SNMPv3-Zugänge* (Authentifizierung und Verschlüsselung, Passwörter verschlüsselt gespeichert). Hat ein Gerät eigene Zugangsdaten, trägst du sie an ihm selbst ein (*Mehr → SNMP-Zugang*). Geräte ohne SNMP (z. B. einfache TP-Link-Switches) werden trotzdem erkannt, nur mit weniger Details.
 
 ## Anmeldung mit Active Directory (ab Version 0.3)
 

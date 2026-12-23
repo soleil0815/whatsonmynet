@@ -32,6 +32,9 @@ export function dueDay(now, time, lastRun) {
 /** Is `now` inside the start window of a scheduled run that has not run yet? */
 export const isDue = (now, time, lastRun) => dueDay(now, time, lastRun) !== null;
 
+// what the light scan saw (address, MAC, name of a device) is kept this long after it was seen last
+export const SIGHTINGS_DAYS = 365;
+
 export function createNightly({ db, settings, scanner, channels }) {
   let timer = null;
 
@@ -103,7 +106,7 @@ export function createNightly({ db, settings, scanner, channels }) {
     start() { if (!timer) { timer = setInterval(() => { try { tick(); } catch (e) { log.warn(`Nightly check: ${e.message}`); } }, 60 * 1000); timer.unref(); } },
     stop() { clearInterval(timer); timer = null; },
     /** Daily: forget devices not seen for a year (phones with changing private MAC addresses pile up otherwise) */
-    cleanup() { db.prepare('DELETE FROM sightings WHERE last_seen < ?').run(new Date(Date.now() - 365 * 864e5).toISOString()); },
+    cleanup() { db.prepare('DELETE FROM sightings WHERE last_seen < ?').run(new Date(Date.now() - SIGHTINGS_DAYS * 864e5).toISOString()); },
     lastLight() { return db.prepare("SELECT id, status, started_at, finished_at, stats FROM scans WHERE kind='light' ORDER BY id DESC LIMIT 1").get() || null; },
   };
 }

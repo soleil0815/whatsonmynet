@@ -496,6 +496,28 @@ Devices of type *Printer*, *Switch* and *NAS* are queried via SNMP (read-only). 
 - The passwords are stored encrypted and never sent to the browser: the field stays empty and keeps the stored password; what you type replaces it. The diagnostics package only says "(set)".
 - Traps are still accepted with a community (v1/v2c).
 
+**Access of its own for a single device (from 0.67):** when every device has its own access data - e.g. three NAS with the same user and three different passwords -, enter them on the device: open it in the inventory, *More → SNMP access* (administrators only). Choose *as in the settings* (default), *its own community* or *its own SNMPv3 user*. **Test** asks the device with what the window shows right now, without saving it. There is no limit to the number of devices.
+
+- Its own access is always tried first. If the device does not answer to it, the accesses of *Settings → Scan* follow as for any other device.
+- It applies to everything that asks this device by SNMP: printer, switch, NAS and UPS queries, watched ports, the ARP table of a router, the scan and sensors of type *SNMP value*. The scan and sensors without a device find it by the IP address; when two devices carry the same address (two locations), they use only the accesses of the settings there.
+- It is stored encrypted. Community and passwords are not shown again; an empty field keeps the stored one. The diagnostic package only says whether a device has its own access.
+- Scan agents do not get the own accesses of devices. For branch offices there is the SNMP choice of the agent.
+- If the device also sends traps with a community of its own, enter that one under *Messages → Receiving settings* as well.
+
+**Recommendations: SNMP, safe and with little effort**
+
+Switching hundreds of printers to SNMPv3 one by one is rarely worth it. Limiting **who** may ask at all often does more - then even the community `public` is acceptable.
+
+1. **Let only WhatsOnMyNet ask.** A rule in one central place is the least work: when printers and switches are in a network of their own (VLAN), the firewall allows UDP 161 to it only from the IP address of the WhatsOnMyNet server. One rule replaces hundreds of settings. It has no effect between devices in the same network, though.
+2. **Or on the device itself.** Many switches, NAS and printers have a list of allowed addresses for this (depending on the vendor *access list*, *ACL*, *trusted hosts*, *IP filter* or the built-in firewall). For many printers at once, use the management software of the vendor.
+3. **Enter the standby too.** If you use the failover, the standby asks after an outage - from **its own** address. So enter both addresses, that of the master and that of the standby. If a device takes only **one** address, there are three ways: set the limit on the firewall (point 1, any number of addresses fits there); enter a small address range that holds both servers (e.g. `10.0.10.8/30` for 10.0.10.8 to 10.0.10.11), if the device knows ranges; or use SNMPv3 for this device instead of the limit. Otherwise the standby gets no answer after taking over and reports the SNMP sensors of this device as down.
+4. **Forget nobody else who asks:** the scan agent of a branch office, other monitoring programs - and for printers the **print server** or the workstations. Windows asks network printers by SNMP too (*SNMP Status Enabled* on the port); when that is blocked, the printer may show as "Offline" there.
+5. **Read only.** WhatsOnMyNet never writes. Switch write access off on the device (community `private`, *Read/Write*, *Set Community*).
+6. **SNMPv3 where it pays off:** switches, routers, firewalls and NAS. With v1/v2c the community and the values cross the network unencrypted, and a sender address can be forged within the same network - so the limit to one address does not replace v3 where confidentiality matters.
+7. **Nothing to the outside:** never open UDP 161 and 162 to the internet.
+
+Afterwards check on one device with *More → SNMP access → Test* that WhatsOnMyNet still gets an answer, before you roll the setting out to all of them.
+
 ![Printer](img/printer-en.png)
 
 - **Printer**: toner or ink per colour, drum, waste toner, page counter, faults and display text. Below 15 % a notice is sent - once per cartridge. Many colour printers give no level for colour toner, only "available" (striped bar); when the printer itself reports "low" or "empty" (as on its display), WhatsOnMyNet shows and reports it that way.
@@ -1035,7 +1057,7 @@ When pairing, the standby takes **all data of the master** (devices, monitors, u
 
 - Once a day WhatsOnMyNet backs up the database compressed to `data/backups/` (`whatsonmynet-….sqlite.gz`, the first time one hour after the start); additionally before every database update. By default the 10 newest are kept (backups made with *Back up now* count too), and likewise the 10 newest of the copies before updates and before a restore each. Set the number under *Settings → Backup → Retention* (1 - 90); saving deletes the ones over it at once, the oldest first. Older uncompressed backups are compressed once.
 - *Settings → Backup*: download a backup, back up now, delete single backups (bin in the list, with a question first), restore a backup - `.sqlite` or `.sqlite.gz` (the current state is backed up first, then the program restarts). Keys (agents, machine scripts, Hyper-V/KVM, /metrics), the secret links of status pages, passwords, two-factor sign-in, the roles and location limits of users and the location and SNMP choice of agents stay as they are today (a user demoted since does not get the old rights back; someone limited only to locations the backup does not have is deactivated); keys deleted since do not come back, accounts deleted since only deactivated. To open one by hand: `gunzip -k whatsonmynet-….sqlite.gz`.
-- **Keep `data/secret.key` (or `WOMN_SECRET`) as well** - without it stored passwords in a backup are unreadable.
+- **Keep `data/secret.key` (or `WOMN_SECRET`) as well** - without it stored passwords in a backup are unreadable, and the backup cannot be restored into a new installation. It is not part of the backups: back up the whole folder `data` too (e.g. with the backup of the server) or keep the key separately once, e.g. in a password manager.
 - Updates: in Dockhand/Watchtower or `docker compose pull && docker compose up -d`. Once a month a security update with new packages is released.
 
 **What's new?** A click on the version number at the bottom left of the menu shows *About WhatsOnMyNet*: the changes of the latest versions, the link to the source code, the website and a coffee link. The coffee link is also right at the bottom of the menu. This works for every user, not only for administrators.
@@ -1050,6 +1072,52 @@ When pairing, the standby takes **all data of the master** (devices, monitors, u
 - If checking does not work, the page says why (no internet, a proxy breaks up TLS …); the version found last stays shown. The monthly security updates (`…-s1`) do not count as a new version - Dockhand, Watchtower or the same command fetch them.
 - On a standby of the failover you see what the master found; only the active server checks. Master and standby should always run the same version.
 - A changed version whose `WOMN_SOURCE_URL` names no GitHub page as its source code does not check for updates.
+
+## Encryption: what is stored how
+
+For everyone who wants to know exactly.
+
+| What | Method |
+|---|---|
+| Access data for other systems (SMTP, AD service account, SNMP communities and SNMPv3 passwords, Proxmox, controllers, cloud, databases, network drives, notification channels) | **AES-256-GCM**, with a random 96-bit initial value (IV) of its own per value. GCM notices every change: a manipulated value can no longer be decrypted. |
+| Secret of the two-factor sign-in | AES-256-GCM too |
+| Passwords of local users | not encrypted but hashed: **scrypt** (N = 16384, r = 8, p = 1, 128-bit random salt per password, 512-bit result). They cannot be calculated back. |
+| Passwords of Active Directory users | are not stored |
+| Sessions, recovery codes and the keys of machine scripts, scan agents, Hyper-V/KVM and the API | long random values, stored only as SHA-256 hash |
+| Connections (HTTPS of the interface, syslog over TLS, SMTP, LDAP over TLS) | at least **TLS 1.2** |
+
+**The key:** 256 bits, created at random on the first start, in `data/secret.key` (readable for the service only). Alternatively `WOMN_SECRET` as an environment variable: the key is derived from it with SHA-256 - use a long random value for it, e.g. from `openssl rand -base64 32`, not a password you made up.
+
+**What this protects - and what not:** whoever gets only the database or a backup from `data/backups/` cannot read the access data; the key is left out of the backups on purpose. Whoever can copy the whole folder `data` or is root on the server can decrypt them - this holds for every service that starts without a password being typed. Not encrypted are the inventory, the measured values, the messages and the secret links of the status pages; the private key of the HTTPS certificate lies as a file in the folder `data/tls` too. To protect these as well, encrypt the disk of the server (e.g. LUKS) and the server backup.
+
+## Privacy and approval
+
+WhatsOnMyNet also keeps data that belongs to persons: accounts, device names, IP addresses and, depending on the settings, messages with account names. In a company, authority or association this needs some paperwork. This section says what that usually is. **It is no legal advice**; when in doubt, the data protection officer, the management or a lawyer decides. It refers to the GDPR and Germany, other countries have partly different rules.
+
+**Best in this order, before messages of workstations are collected:**
+
+1. **Management**: have the use approved in writing. A network scan should only run with a mandate, too.
+2. **Data protection officer**: involve them, decide on purpose and legal basis. They also say whether a data protection impact assessment (Art. 35 GDPR) is needed.
+3. **Works council**: involve it if there is one. In Germany it has a say when technology can monitor the behaviour or performance of employees (section 87(1) no. 6 BetrVG). Logon events count, even if nobody wants to evaluate them that way. Staff councils of authorities have laws of their own.
+4. **Inform the employees**: what is kept, what for and how long (Art. 13 GDPR).
+5. Add to the **record of processing activities** (Art. 30 GDPR). WhatsOnMyNet supplies the sheet.
+
+### Fill in and print the record sheet
+
+Under *Settings → Privacy* (administrators only) the sheet is almost ready:
+
+- **WhatsOnMyNet fills in itself**, from the settings of today: which data is kept, how long (messages, checks, log, backups …), which services notifications go through and how the data is protected.
+- **You add**: controller, data protection officer, contact, legal basis and whether the works council was involved. There is a suggestion for the purpose and the data subjects; check that it is true for you.
+- **Save**, then **Print / as PDF**. Only the sheet is printed. What is empty appears as a line to fill in by hand; at the end there are lines for the signatures.
+
+The printout shows the state of the day. If you change periods, channels or Windows events, print it again. Your details stay saved and are not part of the diagnostic package.
+
+### Keep less
+
+- **Keep messages for a shorter time**: *Messages → Receiving settings*. The default is 30 days.
+- **Accept only the Windows events you need**: failed logons (4625) are usually enough to notice attacks. Successful ones (4624) show who worked when; accept them only if there is a reason.
+- **Limit access**: roles and locations under *Settings → Users*.
+- **Log of changes**: it is not deleted automatically. If your rules ask for a period, note it under *Remarks*.
 
 ## Troubleshooting
 

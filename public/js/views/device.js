@@ -13,6 +13,7 @@ import { switchPanel, nasPanel, upsPanel, pluggedLine, portsPanel, portsPanelFor
 import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn, confidenceBar, portList, TI, suggestionLists, wireModelAutofill, tagChips, notFoundPage, locationChoices } from './common.js';
 import { maintBadge, untilText } from '../maint.js';
 import { deviceConnections } from './settings.js';
+import { openDeviceSnmp } from './snmpaccess.js';
 
 const FIELD_LABEL = (f) => t(`f.${f}`) !== `f.${f}` ? t(`f.${f}`) : f;
 
@@ -209,7 +210,10 @@ export async function renderDevice(main, id) {
     h('dl', { class: 'kv' },
       h('dt', {}, t('dev.firstSeen')), h('dd', {}, fmtDate(d.first_seen, getLang())),
       h('dt', {}, t('dev.lastSeen')), h('dd', {}, d.last_seen ? `${fmtDate(d.last_seen, getLang())} (${fmtAgo(d.last_seen, t)})` : t('never')),
-      h('dt', {}, t('dev.created')), h('dd', {}, fmtDate(d.created_at, getLang()))));
+      h('dt', {}, t('dev.created')), h('dd', {}, fmtDate(d.created_at, getLang())),
+      // administrators: which SNMP access is asked with (never the community or a password)
+      d.snmpAccess ? [h('dt', {}, t('dsnmp.menu')), h('dd', {}, t(`dsnmp.mode.${d.snmpAccess.mode}`), d.snmpAccess.v3 ? ` · ${d.snmpAccess.v3.user}` : '', ' ',
+        edit ? btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => openDeviceSnmp(d, () => renderDevice(main, id)) }) : null)] : null));
 
   const hist = h('section', { class: 'panel panel-pad' },
     h('h2', { class: 'section-title' }, t('dev.history')),
@@ -288,6 +292,8 @@ export async function renderDevice(main, id) {
     h('div', { class: 'menu-list' },
       state.user.isAdmin && !ti ? h('button', { type: 'button', title: t('hs.menuHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; openHostScript(d, () => renderDevice(main, id)); } },
         t('hs.menu')) : null,
+      state.user.isAdmin ? h('button', { type: 'button', title: t('dsnmp.menuHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; openDeviceSnmp(d, () => renderDevice(main, id)); } },
+        t('dsnmp.menu')) : null,
       d.ip ? h('button', { type: 'button', title: ti ? t('dev.deepTi') : t('dev.deepHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; deep(e.currentTarget); } }, t('dev.deep')) : null,
       // what this device sent by itself (syslog, traps, Windows events): the messages page for this sender only
       d.ip && state.user.serverPages ? h('button', { type: 'button', onclick: () => navigate(`/events?from=${encodeURIComponent(d.ip)}`) }, t('ev.deviceMessages')) : null,

@@ -180,7 +180,7 @@ function checkOf(m0, ctx, pin) {
       if (!net.isIP(ip)) {
         try { ip = (await dnsLookup(m.target, { family: 4 })).address; } catch { return { ok: false, ms: null, message: 'name not found (DNS)' }; }
       }
-      return snmpCheck(ip, m.port, ctx.communities?.(ip) || ['public'], o, m.timeout_s);
+      return snmpCheck(ip, m.port, ctx.communities?.(ip, m) || ['public'], o, m.timeout_s);
     })().catch((e) => ({ ok: false, ms: null, message: e.message }));
   }
   if (['dns', 'mail', 'ldap', 'ntp', 'mssql', 'sip', 'dicom'].includes(m.type)) {

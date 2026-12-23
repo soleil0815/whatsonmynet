@@ -40,7 +40,7 @@ const iso = (ms) => new Date(ms).toISOString();
 
 // Never in a package, whatever their value: setting keys and option fields with secrets
 const SECRET_NAME = /(pass|secret|token|community|credential|cookie|apikey|api_key|private|totp|recovery|bindpassword)/i;
-const NEVER_SETTING = /(^_keycheck$|password|secret|token|community|\.ca$)/i;
+const NEVER_SETTING = /(^_keycheck$|^privacy\.|password|secret|token|community|\.ca$)/i;
 // "password=…", "token: …", "access_token=…", "X-Api-Key: …" in free text (log lines, error messages)
 const SECRET_IN_TEXT = /([\w-]*(?:password|passwort|kennwort|passwd|secret|token|community|api[-_]?key))(["'\s]*[:=]\s*["']?)([^\s"',;&]+)/gi;
 // "Authorization: Bearer …" / "authorization=Basic …": scheme and value; a bare "Bearer …" as well
@@ -375,6 +375,7 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
     const snmp = new Map(db.prepare('SELECT * FROM snmp_status').all().map((r) => [r.device_id, r]));
     const printers = new Map(db.prepare('SELECT * FROM printer_status').all().map((r) => [r.device_id, r]));
     const reports = new Map(db.prepare('SELECT device_id, at, data FROM host_reports').all().map((r) => [r.device_id, r]));
+    const ownSnmp = new Set(db.prepare('SELECT device_id FROM device_snmp').pluck().all());
     const mons = new Map(db.prepare('SELECT device_id, COUNT(*) n FROM monitors WHERE device_id IS NOT NULL GROUP BY device_id').all().map((r) => [r.device_id, r.n]));
     const out = [];
     for (const d of db.prepare('SELECT id, name, type, vendor, model, os, ip, mac, hostname, location_id, auto_watch, auto_fields, first_seen, last_seen, created_at FROM devices ORDER BY id').all()) {
@@ -387,6 +388,8 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
         hostname: an.anon(d.hostname), location_id: d.location_id, first_seen: d.first_seen, last_seen: d.last_seen, created_at: d.created_at,
         auto_watch: parse(d.auto_watch, null), auto_fields: Object.keys(parse(d.auto_fields)), monitors: mons.get(d.id) || 0, source: sourceOf(db, d.id),
         snmp: s ? { kind: s.kind, at: s.at, ok: !!s.ok, error: an.anon(s.error), data: shape(parse(s.data)), alerts: Object.keys(parse(s.alerts)).length } : null,
+        // its own SNMP access set (never which one)
+        snmp_access_own: ownSnmp.has(d.id),
         printer: p ? { at: p.at, ok: !!p.ok, error: an.anon(p.error), data: shape(parse(p.data)) } : null,
         script: r ? { at: r.at, gone: reportGone(r.at), version: rd.script || null, pools: poolsOut(rd.pools, an), data: shape(rd) } : null,
         values: vals });
