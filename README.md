@@ -214,7 +214,7 @@ Then the "ping not possible" notice of the scan is gone and ping monitors work. 
 
 ### SNMP
 
-By default the scan asks devices with the community `public` (SNMP v2c, else v1) for name, description and vendor ID - read-only. Own communities go under *Settings → Scan*; they are stored encrypted. Devices that only speak SNMPv3 are asked with up to five users from *Settings → Scan → SNMPv3 accesses* (authentication and encryption, passwords stored encrypted). Devices without SNMP (e.g. simple TP-Link switches) are still recognised, just with fewer details.
+By default the scan asks devices with the community `public` (SNMP v2c, else v1) for name, description and vendor ID - read-only. Own communities go under *Settings → Scan*; they are stored encrypted. Devices that only speak SNMPv3 are asked with up to five users from *Settings → Scan → SNMPv3 accesses* (authentication and encryption, passwords stored encrypted). A device with access data of its own gets them on its own page (*More → SNMP access*). Devices without SNMP (e.g. simple TP-Link switches) are still recognised, just with fewer details.
 
 ## Sign-in with Active Directory (from version 0.3)
 

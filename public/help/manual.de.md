@@ -495,6 +495,28 @@ Geräte vom Typ *Drucker*, *Switch* und *NAS* werden per SNMP gefragt (nur lesen
 - Die Passwörter werden verschlüsselt gespeichert und nie an den Browser geschickt: Das Feld bleibt leer und behält das gespeicherte Passwort; was du eintippst, ersetzt es. Im Diagnosepaket steht nur „(gesetzt)“.
 - Traps werden weiter mit Community angenommen (v1/v2c).
 
+**Eigener Zugang für ein einzelnes Gerät (ab 0.67):** Hat jedes Gerät eigene Zugangsdaten - etwa drei NAS mit demselben Benutzer und drei verschiedenen Passwörtern -, trägst du sie am Gerät ein: Gerät im Inventar öffnen, *Mehr → SNMP-Zugang* (nur für Administratoren). Zur Wahl stehen *wie in den Einstellungen* (Voreinstellung), *eigene Community* oder *eigener SNMPv3-Benutzer*. **Testen** fragt das Gerät mit dem, was gerade im Fenster steht, ohne es zu speichern. Eine Obergrenze für die Zahl der Geräte gibt es nicht.
+
+- Der eigene Zugang wird immer zuerst probiert. Antwortet das Gerät darauf nicht, folgen die Zugänge aus *Einstellungen → Scan* wie bei jedem anderen Gerät.
+- Er gilt für alles, was dieses Gerät per SNMP fragt: Abfrage von Drucker, Switch, NAS und USV, überwachte Ports, ARP-Tabelle eines Routers, Scan und Sensoren vom Typ *SNMP-Wert*. Scan und Sensoren ohne zugeordnetes Gerät finden ihn über die IP-Adresse; tragen zwei Geräte dieselbe Adresse (zwei Standorte), nehmen sie dort nur die Zugänge aus den Einstellungen.
+- Gespeichert wird verschlüsselt. Community und Passwörter werden nicht wieder angezeigt; ein leeres Feld behält das gespeicherte. Im Diagnosepaket steht nur, ob ein eigener Zugang gesetzt ist.
+- Scan-Agenten bekommen die eigenen Zugänge der Geräte nicht. Für Außenstellen gibt es die SNMP-Auswahl des Agenten.
+- Schickt das Gerät auch Traps mit einer eigenen Community, trägst du diese zusätzlich unter *Meldungen → Empfang einstellen* ein.
+
+**Empfehlungen: SNMP sicher und mit wenig Aufwand**
+
+Hunderte Drucker einzeln auf SNMPv3 umzustellen, lohnt sich selten. Oft bringt es mehr, zu begrenzen, **wer** überhaupt fragen darf - dann ist auch die Community `public` vertretbar.
+
+1. **Nur WhatsOnMyNet fragen lassen.** Am wenigsten Arbeit macht eine Regel an zentraler Stelle: Liegen Drucker und Switches in einem eigenen Netz (VLAN), erlaubt die Firewall UDP 161 dorthin nur von der IP-Adresse des WhatsOnMyNet-Servers. Eine Regel ersetzt so hunderte Einstellungen. Sie wirkt aber nicht zwischen Geräten im selben Netz.
+2. **Oder am Gerät selbst.** Viele Switches, NAS und Drucker haben dafür eine Liste erlaubter Adressen (je nach Hersteller *Zugriffsliste*, *ACL*, *Trusted Hosts*, *IP-Filter* oder die eingebaute Firewall). Für viele Drucker auf einmal geht das über die Verwaltungssoftware des Herstellers.
+3. **Den Standby mit eintragen.** Nutzt du die Ausfallsicherung, fragt nach einem Ausfall der Standby - von **seiner** Adresse aus. Trage also beide Adressen ein, die des Masters und die des Standbys. Nimmt ein Gerät nur **eine** Adresse an, hast du drei Möglichkeiten: die Begrenzung an der Firewall machen (Punkt 1, dort gehen beliebig viele Adressen); einen kleinen Adressbereich eintragen, in dem beide Server liegen (z. B. `10.0.10.8/30` für 10.0.10.8 bis 10.0.10.11), falls das Gerät Bereiche kennt; oder für dieses Gerät statt der Begrenzung SNMPv3 nehmen. Sonst bekommt der Standby nach der Übernahme keine Antwort und meldet die SNMP-Sensoren dieses Geräts als gestört.
+4. **Niemanden vergessen, der sonst noch fragt:** den Scan-Agenten einer Außenstelle, andere Überwachungsprogramme - und bei Druckern den **Druckserver** bzw. die Arbeitsplätze. Windows fragt Netzwerkdrucker am Anschluss ebenfalls per SNMP (*SNMP-Status aktiviert*); wird das gesperrt, kann der Drucker dort als „Offline“ erscheinen.
+5. **Nur Lesen.** WhatsOnMyNet schreibt nie. Schalte am Gerät den Schreibzugriff ab (Community `private`, *Read/Write*, *Set Community*).
+6. **SNMPv3 dort, wo es sich lohnt:** Switches, Router, Firewalls und NAS. Bei v1/v2c gehen Community und Werte unverschlüsselt durchs Netz, und eine Absenderadresse lässt sich im selben Netz fälschen - die Begrenzung auf eine Adresse ersetzt v3 also nicht, wo es auf Vertraulichkeit ankommt.
+7. **Nichts nach außen:** UDP 161 und 162 gehören nie ins Internet freigegeben.
+
+Danach an einem Gerät mit *Mehr → SNMP-Zugang → Testen* prüfen, ob WhatsOnMyNet noch Antwort bekommt, bevor du die Einstellung auf alle verteilst.
+
 ![Drucker](img/printer-de.png)
 
 - **Drucker**: Toner bzw. Tinte je Farbe, Trommel, Resttoner, Seitenzähler, Störungen und Display-Text. Unter 15 % kommt eine Meldung - einmal pro Kartusche. Viele Farbdrucker nennen für Farbtoner keinen Füllstand, nur „vorhanden“ (gestreifter Balken); meldet der Drucker selbst „wenig“ oder „leer“ (wie auf seinem Display), zeigt WhatsOnMyNet das so an und meldet es genauso.
@@ -1034,7 +1056,7 @@ Beim Koppeln übernimmt der Standby **alle Daten des Masters** (Geräte, Monitor
 
 - Einmal am Tag sichert WhatsOnMyNet die Datenbank komprimiert nach `data/backups/` (`whatsonmynet-….sqlite.gz`, das erste Mal eine Stunde nach dem Start); vor jedem Update der Datenbank zusätzlich. Aufbewahrt werden standardmäßig die 10 neuesten (Sicherungen mit *Jetzt sichern* zählen mit), von den Kopien vor Updates und vor dem Einspielen ebenso je die 10 neuesten. Die Anzahl stellst du unter *Einstellungen → Sicherung → Aufbewahrung* ein (1 - 90); beim Speichern werden überzählige gleich gelöscht, die ältesten zuerst. Ältere unkomprimierte Sicherungen werden einmal komprimiert.
 - *Einstellungen → Sicherung*: Sicherung herunterladen, jetzt sichern, einzelne Sicherungen löschen (Papierkorb in der Liste, mit Rückfrage), Sicherung einspielen - `.sqlite` oder `.sqlite.gz` (der aktuelle Stand wird vorher gesichert, dann startet das Programm neu). Schlüssel (Agenten, Rechner-Skripte, Hyper-V/KVM, /metrics), die geheimen Links der Statusseiten, Kennwörter, Zwei-Faktor-Anmeldung, Rollen und Standort-Beschränkungen der Benutzer sowie Standort und SNMP-Auswahl der Agenten bleiben dabei auf dem heutigen Stand (ein seither herabgestufter Benutzer bekommt seine alten Rechte nicht zurück; wer nur auf Standorte beschränkt ist, die es in der Sicherung nicht gibt, wird deaktiviert); seither gelöschte Schlüssel kommen nicht zurück, seither gelöschte Konten nur deaktiviert. Zum Öffnen von Hand: `gunzip -k whatsonmynet-….sqlite.gz`.
-- **Bewahre `data/secret.key` (bzw. `WOMN_SECRET`) mit auf** - ohne ihn sind gespeicherte Passwörter in einer Sicherung unlesbar.
+- **Bewahre `data/secret.key` (bzw. `WOMN_SECRET`) mit auf** - ohne ihn sind gespeicherte Passwörter in einer Sicherung unlesbar, und in eine neue Installation lässt sie sich nicht einspielen. Er ist in den Sicherungen nicht enthalten: Sichere den ganzen Ordner `data` mit (z. B. über die Sicherung des Servers) oder lege den Schlüssel einmal getrennt ab, etwa im Passwortmanager.
 - Updates: in Dockhand/Watchtower oder `docker compose pull && docker compose up -d`. Einmal im Monat erscheint ein Sicherheits-Update mit neuen Paketen.
 
 **Was ist neu?** Ein Klick auf die Versionsnummer unten links im Menü zeigt *Über WhatsOnMyNet*: die Änderungen der letzten Versionen, den Link zum Quellcode, die Website und einen Kaffee-Link. Den Kaffee-Link gibt es auch direkt unten im Menü. Das geht für alle Benutzer, nicht nur für Administratoren.
@@ -1049,6 +1071,23 @@ Beim Koppeln übernimmt der Standby **alle Daten des Masters** (Geräte, Monitor
 - Klappt das Nachsehen nicht, steht dort warum (kein Internet, ein Proxy bricht TLS auf …); die zuletzt gefundene Version bleibt stehen. Die monatlichen Sicherheits-Updates (`…-s1`) zählen nicht als neue Version - die holen Dockhand, Watchtower oder derselbe Befehl.
 - Auf einem Standby der Ausfallsicherung steht, was der Master gefunden hat; nachgesehen wird nur auf dem aktiven System. Master und Standby sollten immer dieselbe Version haben.
 - Nennt eine veränderte Fassung über `WOMN_SOURCE_URL` keine GitHub-Seite als Quellcode, sieht sie nicht nach Updates.
+
+## Verschlüsselung: was wie gespeichert wird
+
+Für alle, die es genau wissen wollen.
+
+| Was | Verfahren |
+|---|---|
+| Zugangsdaten für andere Systeme (SMTP, AD-Dienstkonto, SNMP-Communities und SNMPv3-Passwörter, Proxmox, Controller, Cloud, Datenbanken, Netzlaufwerke, Benachrichtigungskanäle) | **AES-256-GCM**, je Wert ein eigener zufälliger 96-Bit-Startwert (IV). GCM erkennt jede Veränderung: Ein manipulierter Wert lässt sich nicht mehr entschlüsseln. |
+| Geheimnis der Zwei-Faktor-Anmeldung | ebenfalls AES-256-GCM |
+| Passwörter lokaler Benutzer | nicht verschlüsselt, sondern gehasht: **scrypt** (N = 16384, r = 8, p = 1, 128 Bit zufälliges Salt je Passwort, 512 Bit Ergebnis). Sie lassen sich nicht zurückrechnen. |
+| Passwörter von Active-Directory-Benutzern | werden nicht gespeichert |
+| Sitzungen, Wiederherstellungscodes und die Schlüssel von Rechner-Skripten, Scan-Agenten, Hyper-V/KVM und der API | lange Zufallswerte, gespeichert nur als SHA-256-Hash |
+| Verbindungen (HTTPS der Oberfläche, Syslog über TLS, SMTP, LDAP über TLS) | mindestens **TLS 1.2** |
+
+**Der Schlüssel:** 256 Bit, beim ersten Start zufällig erzeugt, in `data/secret.key` (nur für den Dienst lesbar). Alternativ `WOMN_SECRET` als Umgebungsvariable: Daraus wird der Schlüssel per SHA-256 abgeleitet - nimm dafür einen langen Zufallswert, z. B. aus `openssl rand -base64 32`, kein ausgedachtes Passwort.
+
+**Was das schützt - und was nicht:** Wer nur die Datenbank oder eine Sicherung aus `data/backups/` in die Hand bekommt, kann die Zugangsdaten nicht lesen; der Schlüssel ist in den Sicherungen absichtlich nicht enthalten. Wer den ganzen Ordner `data` kopieren kann oder root auf dem Server ist, kann sie entschlüsseln - das gilt für jeden Dienst, der ohne Passworteingabe startet. Nicht verschlüsselt sind das Inventar, die Messwerte, die Meldungen und die geheimen Links der Statusseiten; auch der private Schlüssel des HTTPS-Zertifikats liegt als Datei im Ordner `data/tls`. Wer auch das schützen will, verschlüsselt den Datenträger des Servers (z. B. LUKS) und die Server-Sicherung.
 
 ## Fehlerbehebung
 

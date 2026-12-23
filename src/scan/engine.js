@@ -18,7 +18,7 @@ import { tcpProbe, ping, pingAvailable, netbios, reverseDns, snmpSystem, httpPro
 import { lookupVendor } from './oui.js';
 import { readRouterArp } from './routerarp.js';
 import { classify, isTelematik, isTelematikVendor } from './classify.js';
-import { snmpCredentials } from '../snmpcreds.js';
+import { createDeviceSnmp } from '../devicesnmp.js';
 
 export const MAX_TOTAL_HOSTS = 16384;
 const MAX_WEB_PROBES = 4;
@@ -100,9 +100,8 @@ export function createScanner({ db, settings, inventory, probe = tcpProbe }) {
   const insertResult = db.prepare(`INSERT INTO scan_results(scan_id,ip,mac,hostname,vendor,detected_type,confidence,facts,status,location_id)
     VALUES(@scan_id,@ip,@mac,@hostname,@vendor,@detected_type,@confidence,@facts,'pending',@location_id)`);
 
-  // communities and SNMPv3 users
-  function communities() { return snmpCredentials(settings); }
-
+  // the access of the device at this address (if it has its own), then communities and SNMPv3 users
+  const access = createDeviceSnmp({ db, settings });
 
   /**
    * Routed subnets have no ARP here - ask the routers/firewalls of the inventory for their ARP table instead.
@@ -113,12 +112,12 @@ export function createScanner({ db, settings, inventory, probe = tcpProbe }) {
     const ifaces = localInterfaces();
     const routed = targets.filter((t) => !ifaces.some((i) => cidrContains(i.cidr, t.cidr.split('/')[0])));
     if (!routed.length) return new Map();
-    const routers = db.prepare("SELECT ip FROM devices WHERE type IN ('router','firewall') AND ip IS NOT NULL AND ip<>'' LIMIT 10").all();
+    const routers = db.prepare("SELECT id, ip FROM devices WHERE type IN ('router','firewall') AND ip IS NOT NULL AND ip<>'' LIMIT 10").all();
     const out = new Map();
     for (const r of routers) {
       // Cancelled: each router may take many seconds (SNMP time-outs) and a new scan waits for this one
       if (stopped()) break;
-      try { for (const [ip, mac] of await readRouterArp(r.ip, communities())) if (!out.has(ip)) out.set(ip, mac); } catch (e) { log.debug(`Router ARP ${r.ip}: ${e.message}`); }
+      try { for (const [ip, mac] of await readRouterArp(r.ip, access.forDevice(r.id))) if (!out.has(ip)) out.set(ip, mac); } catch (e) { log.debug(`Router ARP ${r.ip}: ${e.message}`); }
     }
     if (out.size) log.info(`Router ARP: ${out.size} MAC address(es) from ${routers.length} router(s)`);
     return out;
@@ -135,7 +134,7 @@ export function createScanner({ db, settings, inventory, probe = tcpProbe }) {
     open.sort((a, b) => a - b);
     const [rdns, snmpInfo, nbInfo] = await Promise.all([
       reverseDns(ip),
-      settings.get('scan.snmp') ? snmpSystem(ip, communities()) : null,
+      settings.get('scan.snmp') ? snmpSystem(ip, access.forIp(ip)) : null,
       nb !== null ? nb : netbios(ip),
     ]);
     const http = [];

@@ -6,6 +6,8 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Eigener SNMP-Zugang für ein einzelnes Gerät: Im Inventar unter Mehr → SNMP-Zugang trägst du eine Community oder einen SNMPv3-Benutzer ein, die nur für dieses Gerät gelten - für Netze, in denen jedes Gerät eigene Zugangsdaten hat. Mit Test vor dem Speichern, verschlüsselt gespeichert; ohne Eintrag gelten wie bisher die Zugänge aus Einstellungen → Scan
+- Handbuch: Empfehlungen, wie SNMP mit wenig Aufwand sicher wird - etwa nur die Adressen von WhatsOnMyNet zulassen (Master und Standby). Neuer Abschnitt Verschlüsselung: welche Daten mit welchem Verfahren gespeichert werden
 - Wartung: neueste Pakete des Basis-Images (Alpine) - jede Version baut jetzt auf dem neuesten Basis-Image ihrer Node-Linie, wie die Sicherheitsupdates
 
 ## 0.66.1 - 2026-12-17

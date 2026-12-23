@@ -839,6 +839,12 @@ export const MIGRATIONS = [
   { sql: "ALTER TABLE proxmox_hosts ADD COLUMN trust TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('proxmox_hosts') WHERE name = 'trust'" },
   // 52: the same for scan agents
   { sql: "ALTER TABLE agents ADD COLUMN trust TEXT NOT NULL DEFAULT ''", unless: "SELECT 1 FROM pragma_table_info('agents') WHERE name = 'trust'" },
+  // 53: SNMP access data of a single device (devicesnmp.js), encrypted - a table of its own, because the rows of
+  // "devices" go to the browser as they are
+  { sql: `CREATE TABLE device_snmp (
+       device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+       data TEXT NOT NULL,
+       updated_at TEXT NOT NULL);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'device_snmp'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

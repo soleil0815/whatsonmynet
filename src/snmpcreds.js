@@ -95,12 +95,15 @@ export function rememberAccess(ip, cred) {
 }
 /** The accesses with the one that worked last time for this device first */
 export function orderFor(ip, creds) {
+  // the access of the device itself (devicesnmp.js marks how many) always first: after a single lost answer another one
+  // that also works (e.g. "public") must not take its place for good
+  if (creds.own) return [...creds.slice(0, creds.own), ...orderFor(ip, creds.slice(creds.own))];
   const k = remembered.get(String(ip));
   if (!k) return creds;
   const i = creds.findIndex((c) => keyOf(c) === k);
   return i <= 0 ? creds : [creds[i], ...creds.slice(0, i), ...creds.slice(i + 1)];
 }
-export function forgetAccess() { remembered.clear(); }
+export function forgetAccess(ip) { if (ip) remembered.delete(String(ip)); else remembered.clear(); }
 
 /** A v3 session (read-only use: GET/GETNEXT/GETBULK only) */
 export function v3Session(ip, u, { timeout, retries = 1, port = 161 } = {}) {

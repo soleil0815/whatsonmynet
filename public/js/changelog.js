@@ -3,8 +3,12 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Eigener SNMP-Zugang für ein einzelnes Gerät: Im Inventar unter Mehr → SNMP-Zugang trägst du eine Community oder einen SNMPv3-Benutzer ein, die nur für dieses Gerät gelten - für Netze, in denen jedes Gerät eigene Zugangsdaten hat. Mit Test vor dem Speichern, verschlüsselt gespeichert; ohne Eintrag gelten wie bisher die Zugänge aus Einstellungen → Scan',
+    'Handbuch: Empfehlungen, wie SNMP mit wenig Aufwand sicher wird - etwa nur die Adressen von WhatsOnMyNet zulassen (Master und Standby). Neuer Abschnitt Verschlüsselung: welche Daten mit welchem Verfahren gespeichert werden',
     'Wartung: neueste Pakete des Basis-Images (Alpine) - jede Version baut jetzt auf dem neuesten Basis-Image ihrer Node-Linie, wie die Sicherheitsupdates',
   ], en: [
+    'SNMP access of its own for a single device: in the inventory under More → SNMP access you enter a community or an SNMPv3 user that applies to this device only - for networks where every device has its own access data. With a test before saving, stored encrypted; without an entry the accesses of Settings → Scan apply as before',
+    'Manual: recommendations for making SNMP safe with little effort - e.g. allowing only the addresses of WhatsOnMyNet (master and standby). New section on encryption: which data is stored with which method',
     'Maintenance: newest packages of the base image (Alpine) - every version now builds on the newest base image of its Node line, as the security updates do',
   ] },
   { version: '0.66.1', date: '2026-12-17', de: [
