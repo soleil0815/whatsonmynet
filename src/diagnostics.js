@@ -40,7 +40,7 @@ const iso = (ms) => new Date(ms).toISOString();
 
 // Never in a package, whatever their value: setting keys and option fields with secrets
 const SECRET_NAME = /(pass|secret|token|community|credential|cookie|apikey|api_key|private|totp|recovery|bindpassword)/i;
-const NEVER_SETTING = /(^_keycheck$|password|secret|token|community|\.ca$)/i;
+const NEVER_SETTING = /(^_keycheck$|^privacy\.|password|secret|token|community|\.ca$)/i;
 // "password=…", "token: …", "access_token=…", "X-Api-Key: …" in free text (log lines, error messages)
 const SECRET_IN_TEXT = /([\w-]*(?:password|passwort|kennwort|passwd|secret|token|community|api[-_]?key))(["'\s]*[:=]\s*["']?)([^\s"',;&]+)/gi;
 // "Authorization: Bearer …" / "authorization=Basic …": scheme and value; a bare "Bearer …" as well

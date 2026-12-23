@@ -1089,6 +1089,35 @@ Für alle, die es genau wissen wollen.
 
 **Was das schützt - und was nicht:** Wer nur die Datenbank oder eine Sicherung aus `data/backups/` in die Hand bekommt, kann die Zugangsdaten nicht lesen; der Schlüssel ist in den Sicherungen absichtlich nicht enthalten. Wer den ganzen Ordner `data` kopieren kann oder root auf dem Server ist, kann sie entschlüsseln - das gilt für jeden Dienst, der ohne Passworteingabe startet. Nicht verschlüsselt sind das Inventar, die Messwerte, die Meldungen und die geheimen Links der Statusseiten; auch der private Schlüssel des HTTPS-Zertifikats liegt als Datei im Ordner `data/tls`. Wer auch das schützen will, verschlüsselt den Datenträger des Servers (z. B. LUKS) und die Server-Sicherung.
 
+## Datenschutz und Freigabe
+
+WhatsOnMyNet speichert auch Daten, die zu Personen gehören: Konten, Gerätenamen, IP-Adressen und je nach Einstellung Meldungen mit Kontonamen. In einer Firma, Behörde oder einem Verein gehören dazu ein paar Unterlagen. Dieser Abschnitt sagt, welche das meist sind. **Er ist keine Rechtsberatung**; im Zweifel entscheiden der Datenschutzbeauftragte, die Leitung oder ein Anwalt. Die Angaben beziehen sich auf die DSGVO und Deutschland, in anderen Ländern gelten teils andere Regeln.
+
+**Am besten in dieser Reihenfolge, bevor Meldungen von Arbeitsplatzrechnern gesammelt werden:**
+
+1. **Leitung**: den Einsatz schriftlich freigeben lassen. Auch ein Netzwerkscan sollte nur mit Auftrag laufen.
+2. **Datenschutzbeauftragter**: einbeziehen, Zweck und Rechtsgrundlage festlegen. Er sagt auch, ob eine Datenschutz-Folgenabschätzung (Art. 35 DSGVO) nötig ist.
+3. **Betriebsrat oder Personalrat**: beteiligen, wenn es einen gibt. Der Betriebsrat bestimmt mit, wenn Technik Verhalten oder Leistung der Beschäftigten überwachen kann (§ 87 Abs. 1 Nr. 6 BetrVG). Anmeldeereignisse gehören dazu, auch wenn niemand sie so auswerten will. Für Personalräte gelten die Personalvertretungsgesetze.
+4. **Beschäftigte informieren**: was gespeichert wird, wozu und wie lange (Art. 13 DSGVO).
+5. **Verzeichnis von Verarbeitungstätigkeiten** ergänzen (Art. 30 DSGVO). Das Blatt dafür liefert WhatsOnMyNet.
+
+### Das Verzeichnisblatt ausfüllen und drucken
+
+Unter *Einstellungen → Datenschutz* (nur Administratoren) steht das Blatt fast fertig:
+
+- **Das trägt WhatsOnMyNet selbst ein**, nach den heutigen Einstellungen: welche Daten gespeichert werden, wie lange (Meldungen, Prüfungen, Protokoll, Sicherungen …), über welche Dienste Benachrichtigungen gehen und wie die Daten geschützt sind.
+- **Das ergänzt du**: Verantwortlicher, Datenschutzbeauftragter, Ansprechpartner, Rechtsgrundlage und ob der Betriebsrat beteiligt wurde. Für Zweck und betroffene Personen gibt es einen Vorschlag; prüfe, ob er bei euch stimmt.
+- **Speichern**, dann **Drucken / als PDF**. Gedruckt wird nur das Blatt. Was leer ist, erscheint als Linie zum Ausfüllen von Hand; am Ende stehen Zeilen für die Unterschriften.
+
+Der Ausdruck zeigt den Stand des Tages. Änderst du Aufbewahrung, Kanäle oder Windows-Ereignisse, druck ihn neu aus. Deine Angaben bleiben gespeichert und stehen nicht im Diagnosepaket.
+
+### Weniger speichern
+
+- **Meldungen kürzer aufbewahren**: *Meldungen → Empfang einstellen*. Voreingestellt sind 30 Tage.
+- **Nur nötige Windows-Ereignisse annehmen**: Fehlgeschlagene Anmeldungen (4625) reichen meist, um Angriffe zu erkennen. Erfolgreiche (4624) zeigen, wer wann gearbeitet hat; nimm sie nur an, wenn es dafür einen Grund gibt.
+- **Zugriff begrenzen**: Rollen und Standorte unter *Einstellungen → Benutzer*.
+- **Protokoll der Änderungen**: Es wird nicht automatisch gelöscht. Verlangen eure Regeln eine Frist, halte das unter *Bemerkungen* fest.
+
 ## Fehlerbehebung
 
 - **Oberfläche nicht erreichbar**: Firewall des Hosts für den HTTPS-Port öffnen. Mit Host-Netzwerk zeigt Docker/Dockhand keine Port-Zuordnung - das ist richtig so.

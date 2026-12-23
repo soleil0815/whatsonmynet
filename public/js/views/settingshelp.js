@@ -25,6 +25,7 @@ export const HELP_HEADINGS = {
   backup: ['Sicherung und Updates', 'Backup and updates'],
   failover: ['Ausfallsicherung: Master und Standby', 'Failover: master and standby'],
   diag: ['Fehlerbehebung', 'Troubleshooting'],
+  privacy: ['Datenschutz und Freigabe', 'Privacy and approval'],
   audit: null,
   about: ['Sicherung und Updates', 'Backup and updates'],
 };

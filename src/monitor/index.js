@@ -20,8 +20,8 @@ import { createDeviceSnmp } from '../devicesnmp.js';
 
 const HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 const MAX_PARALLEL = 25;
-const KEEP_CHECKS_DAYS = 7;
-const KEEP_HOURLY_DAYS = 400;
+export const KEEP_CHECKS_DAYS = 7;
+export const KEEP_HOURLY_DAYS = 400;
 const parse = (s, def) => { try { return JSON.parse(s); } catch { return def; } };
 const iso = (d = new Date()) => d.toISOString();
 const hourOf = (d) => `${d.toISOString().slice(0, 13)}:00`;

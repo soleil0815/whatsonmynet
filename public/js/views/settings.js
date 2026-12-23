@@ -16,6 +16,7 @@ import { SECTIONS, settingsNav } from './settingsnav.js';
 import { sectionHelp } from './settingshelp.js';
 import { failoverSettings, lockForEditing } from './failover.js';
 import { diagnosticsSettings } from './diagnostics.js';
+import { privacySettings } from './privacy.js';
 import { checkText } from '../checktext.js';
 import { apiSettings } from './apisettings.js';
 import { v3Fields, testResult } from './snmpaccess.js';
@@ -33,7 +34,7 @@ export async function renderSettings(main, section = 'general') {
       settingsNav(section, (s) => navigate(`/settings/${s}`)),
       body)));
   const all = ['general', 'scan', 'smtp', 'printers', 'snmpdev', 'notify'].includes(section) ? await get('/settings') : null;
-  const view = { general, scan, printers, snmpdev, docker, hostscripts: (b, _s, reload) => hostScriptsSettings(b, reload), plugins: (b, _s, reload) => pluginsSettings(b, reload), api: apiSettings, ad, agents, backup, failover: failoverSettings, diag: diagnosticsSettings, smtp, notify, https, users, ignored, audit, about }[section];
+  const view = { general, scan, printers, snmpdev, docker, hostscripts: (b, _s, reload) => hostScriptsSettings(b, reload), plugins: (b, _s, reload) => pluginsSettings(b, reload), api: apiSettings, ad, agents, backup, failover: failoverSettings, diag: diagnosticsSettings, privacy: privacySettings, smtp, notify, https, users, ignored, audit, about }[section];
   await view(body, all, () => renderSettings(main, section));
   // what this section is for, in plain words, above everything else
   const help = sectionHelp(section);

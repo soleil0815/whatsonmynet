@@ -2,6 +2,7 @@
 import { searchAll } from '../search.js';
 import { parseV3, v3FromForm, communitiesFromForm, snmpCredentials } from '../snmpcreds.js';
 import { createDeviceSnmp } from '../devicesnmp.js';
+import { createPrivacy } from '../privacy.js';
 import { snmpSystem } from '../scan/probes.js';
 import net from 'node:net';
 import express from 'express';
@@ -767,6 +768,10 @@ export function createApi(ctx) {
     audit(req, 'settings.autowatch', req.body.enabled ? 'on' : 'off');
     res.json(settings.publicGroup('autowatch'));
   });
+  // Record of processing activities (Art. 30 GDPR): what the program knows by itself and what was typed
+  const privacy = createPrivacy({ db, settings, failover: ctx.failover });
+  r.get('/privacy', admin, (_req, res) => res.json(privacy.get()));
+  r.put('/privacy', admin, (req, res) => { const out = privacy.save(req.body); audit(req, 'settings.privacy'); res.json(out); });
   // Is there a newer version? (Settings → About) - asks GitHub only from here or once a day when switched on
   r.get('/update', admin, (_req, res) => res.json(ctx.updateCheck.status()));
   r.post('/update/check', admin, async (req, res) => {

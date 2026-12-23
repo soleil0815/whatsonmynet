@@ -39,7 +39,7 @@ Network inventory, monitoring and sensors in one container: WhatsOnMyNet scans y
 | 💻 **Machines without agent** | Windows and Linux report through a small script: CPU, RAM, drives, services, updates, antivirus, temperatures |
 | 🔔 **Notifications** | E-mail, Telegram, Teams, Slack, Discord, Matrix, Signal, ntfy, Gotify, Pushover, Home Assistant, webhook and 100 more through Apprise |
 | 🛟 **Failover** | A second WhatsOnMyNet as standby takes over when the master fails and hands back afterwards, measurements included; it knows everything the master knows, the messages too - paired with a code |
-| 🔒 **Security** | HTTPS from the first start, Active Directory, two-factor sign-in, rights per location, passwords encrypted, read-only access to other systems |
+| 🔒 **Security** | HTTPS from the first start, Active Directory, two-factor sign-in, rights per location, passwords encrypted, read-only access to other systems; a sheet for the GDPR record of processing activities, ready to print |
 
 | | | |
 |---|---|---|

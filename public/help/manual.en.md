@@ -1090,6 +1090,35 @@ For everyone who wants to know exactly.
 
 **What this protects - and what not:** whoever gets only the database or a backup from `data/backups/` cannot read the access data; the key is left out of the backups on purpose. Whoever can copy the whole folder `data` or is root on the server can decrypt them - this holds for every service that starts without a password being typed. Not encrypted are the inventory, the measured values, the messages and the secret links of the status pages; the private key of the HTTPS certificate lies as a file in the folder `data/tls` too. To protect these as well, encrypt the disk of the server (e.g. LUKS) and the server backup.
 
+## Privacy and approval
+
+WhatsOnMyNet also keeps data that belongs to persons: accounts, device names, IP addresses and, depending on the settings, messages with account names. In a company, authority or association this needs some paperwork. This section says what that usually is. **It is no legal advice**; when in doubt, the data protection officer, the management or a lawyer decides. It refers to the GDPR and Germany, other countries have partly different rules.
+
+**Best in this order, before messages of workstations are collected:**
+
+1. **Management**: have the use approved in writing. A network scan should only run with a mandate, too.
+2. **Data protection officer**: involve them, decide on purpose and legal basis. They also say whether a data protection impact assessment (Art. 35 GDPR) is needed.
+3. **Works council**: involve it if there is one. In Germany it has a say when technology can monitor the behaviour or performance of employees (section 87(1) no. 6 BetrVG). Logon events count, even if nobody wants to evaluate them that way. Staff councils of authorities have laws of their own.
+4. **Inform the employees**: what is kept, what for and how long (Art. 13 GDPR).
+5. Add to the **record of processing activities** (Art. 30 GDPR). WhatsOnMyNet supplies the sheet.
+
+### Fill in and print the record sheet
+
+Under *Settings → Privacy* (administrators only) the sheet is almost ready:
+
+- **WhatsOnMyNet fills in itself**, from the settings of today: which data is kept, how long (messages, checks, log, backups …), which services notifications go through and how the data is protected.
+- **You add**: controller, data protection officer, contact, legal basis and whether the works council was involved. There is a suggestion for the purpose and the data subjects; check that it is true for you.
+- **Save**, then **Print / as PDF**. Only the sheet is printed. What is empty appears as a line to fill in by hand; at the end there are lines for the signatures.
+
+The printout shows the state of the day. If you change periods, channels or Windows events, print it again. Your details stay saved and are not part of the diagnostic package.
+
+### Keep less
+
+- **Keep messages for a shorter time**: *Messages → Receiving settings*. The default is 30 days.
+- **Accept only the Windows events you need**: failed logons (4625) are usually enough to notice attacks. Successful ones (4624) show who worked when; accept them only if there is a reason.
+- **Limit access**: roles and locations under *Settings → Users*.
+- **Log of changes**: it is not deleted automatically. If your rules ask for a period, note it under *Remarks*.
+
 ## Troubleshooting
 
 - **Interface not reachable**: open the host firewall for the HTTPS port. With host networking Docker/Dockhand shows no port mapping - that is correct.
