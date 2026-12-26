@@ -32,6 +32,8 @@ export const DEVICE_PICKS = {
   switch: [],
   host: [['hostOnline', 1], ['hostCpu', 1], ['hostMem', 1], ['hostDisk', 1, SYSTEM_DRIVE], ['hostTempMax', 1], ['servicesFailed', 1], ['hostPool', 8], ['localCheck', 20]],
 };
+// The internet line of a router, once someone switches it on: connected, and slower than on that day
+export const LINE_PICKS = [['lineState', 1], ['lineSyncDown', 1]];
 const NODE_KINDS = ['pve', 'vmware', 'hyperv', 'xcpng', 'nutanix', 'ovirt', 'libvirt'];
 export function hostPicks(kind) {
   if (kind === 'pbs') return [['datastore', 3], ['tasksFailed', 1]];
@@ -145,6 +147,21 @@ export function createAutoWatch({ db, settings, monitoring }) {
     return n;
   }
 
+  /** The internet line was just switched on for a device: its first sensors (only while the setting is on) */
+  async function forLine(deviceId, lang) {
+    if (!on()) return 0;
+    const d = db.prepare('SELECT id, name FROM devices WHERE id=?').get(deviceId);
+    if (!d) return 0;
+    let n = 0;
+    for (const x of pick(metricsFor(db, d.id, limits()), LINE_PICKS, takenOn("type='sensor' AND device_id=?", d.id))) {
+      const label = deviceValueLabel(x, lang === 'en' ? 'en' : 'de');
+      // three failures of a minute each: the short break when the provider renews the connection at night is no alarm
+      n += await sensor({ type: 'sensor', device_id: d.id, name: sensorName(d.name, label).slice(0, 120), interval_s: x.metric === 'lineState' ? 60 : 300, fail_threshold: 3,
+        options: { metric: x.metric, key: '', op: x.op, threshold: x.threshold ?? '', label: label.slice(0, 120) } });
+    }
+    return n;
+  }
+
   async function forHost(h) {
     const w = parse(h.auto_watch, null);
     if (!w || w.done || !h.last_ok) return 0;
@@ -204,6 +221,7 @@ export function createAutoWatch({ db, settings, monitoring }) {
       if (timer) setImmediate(() => { tick(); });
       return true;
     },
+    forLine,
     tick,
     start() { if (!timer) { timer = setInterval(() => { tick(); }, 60 * 1000); timer.unref(); setTimeout(() => { tick(); }, 5000).unref(); } },
     stop() { clearInterval(timer); timer = null; },

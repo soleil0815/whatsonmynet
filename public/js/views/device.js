@@ -14,6 +14,7 @@ import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn
 import { maintBadge, untilText } from '../maint.js';
 import { deviceConnections } from './settings.js';
 import { openDeviceSnmp } from './snmpaccess.js';
+import { internetLinePanel, internetLineFor } from './internetline.js';
 
 const FIELD_LABEL = (f) => t(`f.${f}`) !== `f.${f}` ? t(`f.${f}`) : f;
 
@@ -77,7 +78,7 @@ export function historyText(r) {
     case 'change': return t('hist.change', { field: FIELD_LABEL(d.field), from: d.from || '–', to: d.to || '–' });
     case 'edit': return t('hist.edit', { fields: (d.fields || []).map((f) => FIELD_LABEL(f.field)).join(', ') });
     case 'deep': return t('hist.deep', { n: d.ports ?? 0 });
-    case 'snmp': return t({ script: 'hist.script', controller: 'hist.controller' }[d.source] || 'hist.snmp', { fields: (d.fields || []).map((f) => (f.from ? `${FIELD_LABEL(f.field)} ${f.from} → ${f.to}` : `${FIELD_LABEL(f.field)} ${f.to}`)).join(', ') });
+    case 'snmp': return t({ script: 'hist.script', controller: 'hist.controller', UPnP: 'hist.upnp' }[d.source] || 'hist.snmp', { fields: (d.fields || []).map((f) => (f.from ? `${FIELD_LABEL(f.field)} ${f.from} → ${f.to}` : `${FIELD_LABEL(f.field)} ${f.to}`)).join(', ') });
     case 'replaced': return t('hist.replaced', { from: d.from, to: d.to });
     case 'linked': return t('hist.linked', { ip: d.ip || '–', mac: d.mac || '–' });
     case 'merged': return t('hist.merged', { name: d.name || '–', ip: d.ip || '–', mac: d.mac || '–' });
@@ -283,7 +284,7 @@ export async function renderDevice(main, id) {
         break;
       case 'network': view = h('div', { class: 'stack' }, detection, meta); break;
       case 'history': view = hist; break;
-      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
+      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, internetLineFor(d) ? internetLinePanel(d, () => renderDevice(main, id)) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
     }
     mount(content, view);
   }

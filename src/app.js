@@ -22,6 +22,7 @@ import { createUpdateCheck } from './updatecheck.js';
 import { createPrinters } from './printers.js';
 import { createDockerHosts } from './monitor/docker.js';
 import { createSnmpDevices } from './snmpdevices.js';
+import { createInternetLine } from './internetline.js';
 import { createHosts } from './hosts.js';
 import { syncStoredFacts } from './devicefill.js';
 import { createDirectory } from './auth/directory.js';
@@ -96,6 +97,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const printers = createPrinters({ db, settings, channels });
   const dockerHosts = createDockerHosts(db);
   const snmpDevices = createSnmpDevices({ db, settings, channels });
+  const internetLine = createInternetLine({ db });
   const plugins = createPlugins({ db });
   // the keys the machine scripts, Hyper-V/libvirt scripts and scan agents are told to trust: those of this server and
   // those of the other server of a master/standby pair (they send there when this one is down) - failover comes later
@@ -134,7 +136,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
     notify: (ids, ev) => channels.notifyIds(ids, { ...ev, at: new Date().toISOString() }) });
   // Failover: what only runs on the installation that is active (alone, master, or a standby that has taken over)
   const failover = createFailover({ db, settings, dataDir,
-    engines: [monitoring, nightly, printers, snmpDevices, reports, proxmox, autoWatch, eventRules, updateCheck],
+    engines: [monitoring, nightly, printers, snmpDevices, internetLine, reports, proxmox, autoWatch, eventRules, updateCheck],
     notify: (ev) => channels.notifyIds([], { ...ev, at: new Date().toISOString() }),
     certPem: () => tls?.current()?.cert || '',
     trustedKeys: () => tls?.trustedKeys?.() || [],
@@ -176,7 +178,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   if (listWorker.inThread()) events.setStorageWorker(() => listWorker.run('storage'));
   const checkpointer = createCheckpointer({ db });
   events.setWriteBrake(() => checkpointer.brake());
-  const ctx = { db, settings, events, eventWorker, listWorker, checkpointer, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
+  const ctx = { db, settings, events, eventWorker, listWorker, checkpointer, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, internetLine, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
     // replaced by server.js: loads a new certificate into the running HTTPS server
     applyTls: () => {} };
 

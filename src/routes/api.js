@@ -414,6 +414,33 @@ export function createApi(ctx) {
     audit(req, 'device.snmpTest', d.name);
     res.json(s ? { ok: true, access: s.access, version: s.version, name: s.name || '', descr: String(s.descr || '').slice(0, 160) } : { ok: false });
   });
+  // The internet line of a FRITZ!Box (UPnP, without a password): on - only when the box answers - or off with its sensors
+  r.put('/devices/:id/internet-line', editor, async (req, res) => {
+    const id = idParam(req);
+    visible(req, id);
+    const d = db.prepare('SELECT id, name, ip FROM devices WHERE id=?').get(id);
+    if (!d) throw new HttpError(404, 'err.notFound');
+    const on = req.body.on === true;
+    if (on) {
+      if (d.ip) await assertTargetsAllowed(db, req.user, [d.ip], { snmp: true });
+      const line = await ctx.internetLine.enable(id);
+      const sensors = await ctx.autoWatch.forLine(id, req.user.language);
+      audit(req, 'device.internetLine', `${d.name} · on`);
+      return res.json({ line, sensors });
+    }
+    ctx.internetLine.disable(id);
+    const gone = db.prepare("SELECT id FROM monitors WHERE type='sensor' AND device_id=? AND json_extract(options,'$.metric') GLOB 'line[A-Z]*'").pluck().all(id);
+    for (const m of gone) ctx.monitoring.remove(m);
+    audit(req, 'device.internetLine', `${d.name} · off${gone.length ? ` (${gone.length} sensor(s) removed)` : ''}`);
+    return res.json({ line: null, sensors: -gone.length });
+  });
+  r.post('/devices/:id/internet-line/poll', editor, async (req, res) => {
+    const id = idParam(req);
+    visible(req, id);
+    if (!ctx.internetLine.of(id)) throw new HttpError(404, 'err.notFound');
+    await assertTargetsAllowed(db, req.user, [db.prepare('SELECT ip FROM devices WHERE id=?').pluck().get(id)].filter(Boolean), { snmp: true });
+    res.json({ line: await ctx.internetLine.poll(id) });
+  });
   // The switch port a device is plugged into - not when the switch belongs to a location the user may not see
   const pluggedFor = (req, d) => {
     const p = d.mac ? ctx.snmpDevices.locate(d.mac) : null;
@@ -434,7 +461,7 @@ export function createApi(ctx) {
     res.json({ ...d, presence, monitors, links: { own, managedBy: links.managedBy }, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
       hostScript: req.user.role === 'admin' ? ctx.hosts.list().find((t) => t.device_id === d.id) || null : undefined,
       snmpAccess: req.user.role === 'admin' ? deviceSnmp.shape(d.id) : undefined,
-      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), history: inventory.historyOf(d.id) });
+      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), internetLine: ctx.internetLine.of(d.id), history: inventory.historyOf(d.id) });
   });
   // A non-admin sets only addresses he may scan: pollers and monitors of the device contact it (with the SNMP access data)
   // The web address of a device becomes the target of its automatic http monitor: the same rule as a monitor target

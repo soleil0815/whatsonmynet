@@ -151,6 +151,7 @@ export function createSensorChoices({ db, settings }) {
       const ids = new Set(db.prepare("SELECT id FROM devices WHERE type IN ('printer','nas','switch','ups')").all().map((r) => r.id));
       // routers, firewalls … whose ports are watched and were read by SNMP
       for (const r of db.prepare("SELECT d.id FROM devices d JOIN snmp_status s ON s.device_id=d.id WHERE d.watch_ports=1 AND s.kind='ports'").all()) ids.add(r.id);
+      for (const id of db.prepare('SELECT device_id FROM internet_line').pluck().all()) ids.add(id);
       for (const r of db.prepare('SELECT device_id FROM host_reports WHERE at >= ?').all(goneBefore())) ids.add(r.device_id);
       const idx = deviceIndex();
       for (const h of hostsAll()) {

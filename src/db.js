@@ -845,6 +845,13 @@ export const MIGRATIONS = [
        device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
        data TEXT NOT NULL,
        updated_at TEXT NOT NULL);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'device_snmp'" },
+  // 54: internet lines read over UPnP (internetline.js) - a row = switched on for this device
+  { sql: `CREATE TABLE internet_line (
+       device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+       at TEXT,
+       ok INTEGER NOT NULL DEFAULT 0,
+       error TEXT NOT NULL DEFAULT '',
+       data TEXT NOT NULL DEFAULT '{}');`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'internet_line'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

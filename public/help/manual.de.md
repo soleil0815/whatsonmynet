@@ -723,6 +723,26 @@ Die Seite zeigt je Controller alle Access Points, Switches und Gateways mit Mode
 
 Auch der **Scan** erkennt diese Geräte jetzt besser an ihren Modellnamen: UniFi (USW = Switch, UAP/U6/U7 = Access Point, UDM/UCG/USG = Gateway, Network-App = Server), Omada (EAP = Access Point, ER = Gateway, OC200/OC300 = Controller), MikroTik (CRS = Switch, cAP/wAP = Access Point) und Aruba Instant On.
 
+## FRITZ!Box: Internetleitung
+
+WhatsOnMyNet liest von einer FRITZ!Box, ob die Internetverbindung steht und seit wann, wie schnell die Leitung ist, wie viel gerade darüber läuft und welche öffentliche IP-Adresse sie hat. Das geht über UPnP, ohne Passwort und nur lesend.
+
+1. In der FRITZ!Box unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* **Statusinformationen über UPnP übertragen** einschalten (falls nicht zu sehen: erweiterte Ansicht oder „weitere Einstellungen“). Die Erlaubnis, dass Programme selbst Ports freigeben, ist dafür nicht nötig.
+2. In WhatsOnMyNet das Gerät öffnen, im Feld *Internetleitung* **Internetleitung überwachen** anhaken. Antwortet die Box nicht, steht dort, woran es liegen kann.
+
+Gelesen wird jede Minute über Port 49000. Zwei Sensoren entstehen gleich mit (wenn neue Geräte von selbst überwacht werden):
+
+- **Internetverbindung**: Alarm nach drei Fehlversuchen, also etwa drei Minuten. Die kurze nächtliche Trennung mancher Anbieter löst nichts aus.
+- **Tempo Download**: Alarm, wenn die Leitung langsamer ausgehandelt wird als 80 % des Wertes beim Einschalten.
+
+Über *Sensor anlegen* gibt es dazu Tempo Upload, Auslastung in beide Richtungen und *Öffentliche IP-Adresse bleibt …* für Anschlüsse mit fester Adresse.
+
+- **Ist das Internet weg, kommen Mails oder Telegram-Nachrichten über das Internet erst an, wenn es wieder da ist.** Willst du sofort Bescheid wissen, nimm zusätzlich einen Kanal im eigenen Netz (eigener Mailserver, Gotify, Home Assistant).
+- Das Tempo ist das, was die Box mit der Gegenstelle ausgehandelt hat, kein Geschwindigkeitstest. Hängt die Box hinter einem anderen Modem oder Router, kann es das Tempo des Netzwerkanschlusses sein.
+- Bei DS-Lite gibt es keine eigene öffentliche IPv4-Adresse.
+- Repeater und eine FRITZ!Box, die nur als WLAN-Zugangspunkt dient, haben keine eigene Internetverbindung.
+- *Internetleitung überwachen* abwählen löscht die zugehörigen Sensoren mit ihrem Verlauf.
+
 ## Firewall: OPNsense und pfSense
 
 Die Firewall ist in kleinen Netzen der Punkt, an dem alles hängt: Internetleitung und VPN zu Filialen, Rechenzentrum und Außendienst. Unter **Hinzufügen** → *Netzwerk und Firewall* → *OPNsense* bzw. *pfSense* liest WhatsOnMyNet ihre eigene Schnittstelle - **nur mit GET**, es wird nichts geändert, keine Prüfung und kein Update gestartet.
@@ -1091,32 +1111,23 @@ Für alle, die es genau wissen wollen.
 
 ## Datenschutz und Freigabe
 
-WhatsOnMyNet speichert auch Daten, die zu Personen gehören: Konten, Gerätenamen, IP-Adressen und je nach Einstellung Meldungen mit Kontonamen. In einer Firma, Behörde oder einem Verein gehören dazu ein paar Unterlagen. Dieser Abschnitt sagt, welche das meist sind. **Er ist keine Rechtsberatung**; im Zweifel entscheiden der Datenschutzbeauftragte, die Leitung oder ein Anwalt. Die Angaben beziehen sich auf die DSGVO und Deutschland, in anderen Ländern gelten teils andere Regeln.
+WhatsOnMyNet speichert auch Daten, die zu Personen gehören. In einer Firma, Behörde oder einem Verein gehört dafür ein Eintrag ins Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO). Das Blatt dazu liegt fertig unter *Einstellungen → Datenschutz* (nur Administratoren): Fristen, Empfänger und Schutzmaßnahmen trägt das Programm nach deinen Einstellungen ein, du ergänzt den Rest und druckst es aus. **Das ist keine Rechtsberatung.** Die Hinweise beziehen sich auf die DSGVO und Deutschland.
 
-**Am besten in dieser Reihenfolge, bevor Meldungen von Arbeitsplatzrechnern gesammelt werden:**
+**Was gespeichert wird und wie lange:**
 
-1. **Leitung**: den Einsatz schriftlich freigeben lassen. Auch ein Netzwerkscan sollte nur mit Auftrag laufen.
-2. **Datenschutzbeauftragter**: einbeziehen, Zweck und Rechtsgrundlage festlegen. Er sagt auch, ob eine Datenschutz-Folgenabschätzung (Art. 35 DSGVO) nötig ist.
-3. **Betriebsrat oder Personalrat**: beteiligen, wenn es einen gibt. Der Betriebsrat bestimmt mit, wenn Technik Verhalten oder Leistung der Beschäftigten überwachen kann (§ 87 Abs. 1 Nr. 6 BetrVG). Anmeldeereignisse gehören dazu, auch wenn niemand sie so auswerten will. Für Personalräte gelten die Personalvertretungsgesetze.
-4. **Beschäftigte informieren**: was gespeichert wird, wozu und wie lange (Art. 13 DSGVO).
-5. **Verzeichnis von Verarbeitungstätigkeiten** ergänzen (Art. 30 DSGVO). Das Blatt dafür liefert WhatsOnMyNet.
+| Daten | Dauer |
+|---|---|
+| Konten in WhatsOnMyNet: Benutzername, Name, E-Mail, Rolle, letzte Anmeldung | bis das Konto gelöscht wird; Sitzungen (mit IP-Adresse) höchstens 7 Tage |
+| Protokoll der Änderungen und der Anmeldungen über Active Directory | keine automatische Löschung |
+| Geräte: Name, IP- und MAC-Adresse, Standort, verantwortliche Person, Verlauf | bis das Gerät gelöscht wird; nur im Scan gesehene Geräte 365 Tage |
+| Meldungen der Geräte und Windows-Ereignisse, je nach Meldung mit Kontonamen | einstellbar, voreingestellt 30 Tage und höchstens 2 GB |
+| Messwerte der Überwachung | einzelne Prüfungen 7 Tage, Stundenwerte und Störungen 400 Tage |
+| Programmprotokoll | 30 Tage |
+| Tägliche Sicherungen (ohne die Meldungen) | einstellbar, voreingestellt die 10 neuesten |
 
-### Das Verzeichnisblatt ausfüllen und drucken
+**Vor dem Einsatz beteiligen:** die Leitung (schriftliche Freigabe), den Datenschutzbeauftragten und, wenn es ihn gibt, den Betriebsrat oder Personalrat. Der Betriebsrat bestimmt mit, sobald Technik Verhalten oder Leistung überwachen kann (§ 87 Abs. 1 Nr. 6 BetrVG), auch wenn das niemand vorhat. Die Beschäftigten müssen wissen, was gespeichert wird (Art. 13 DSGVO).
 
-Unter *Einstellungen → Datenschutz* (nur Administratoren) steht das Blatt fast fertig:
-
-- **Das trägt WhatsOnMyNet selbst ein**, nach den heutigen Einstellungen: welche Daten gespeichert werden, wie lange (Meldungen, Prüfungen, Protokoll, Sicherungen …), über welche Dienste Benachrichtigungen gehen und wie die Daten geschützt sind.
-- **Das ergänzt du**: Verantwortlicher, Datenschutzbeauftragter, Ansprechpartner, Rechtsgrundlage und ob der Betriebsrat beteiligt wurde. Für Zweck und betroffene Personen gibt es einen Vorschlag; prüfe, ob er bei euch stimmt.
-- **Speichern**, dann **Drucken / als PDF**. Gedruckt wird nur das Blatt. Was leer ist, erscheint als Linie zum Ausfüllen von Hand; am Ende stehen Zeilen für die Unterschriften.
-
-Der Ausdruck zeigt den Stand des Tages. Änderst du Aufbewahrung, Kanäle oder Windows-Ereignisse, druck ihn neu aus. Deine Angaben bleiben gespeichert und stehen nicht im Diagnosepaket.
-
-### Weniger speichern
-
-- **Meldungen kürzer aufbewahren**: *Meldungen → Empfang einstellen*. Voreingestellt sind 30 Tage.
-- **Nur nötige Windows-Ereignisse annehmen**: Fehlgeschlagene Anmeldungen (4625) reichen meist, um Angriffe zu erkennen. Erfolgreiche (4624) zeigen, wer wann gearbeitet hat; nimm sie nur an, wenn es dafür einen Grund gibt.
-- **Zugriff begrenzen**: Rollen und Standorte unter *Einstellungen → Benutzer*.
-- **Protokoll der Änderungen**: Es wird nicht automatisch gelöscht. Verlangen eure Regeln eine Frist, halte das unter *Bemerkungen* fest.
+**Weniger speichern:** Von den Windows-Anmeldungen reichen meist die fehlgeschlagenen (4625). Erfolgreiche (4624) zeigen, wer wann gearbeitet hat. Auswahl und Dauer stehen unter *Meldungen → Empfang einstellen*. Danach das Blatt neu ausdrucken.
 
 ## Fehlerbehebung
 

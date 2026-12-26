@@ -6,6 +6,11 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- FRITZ!Box: Auf der Geräteseite lässt sich die Internetleitung überwachen. WhatsOnMyNet liest jede Minute über UPnP, ob die Verbindung steht und seit wann, das Tempo der Leitung, den Verkehr und die öffentliche IP-Adresse - ohne Passwort und nur lesend. Sensoren für „Internetverbindung“ und „Tempo Download“ entstehen gleich mit, weitere (Upload, Auslastung, öffentliche IP bleibt gleich) legst du nach Bedarf an
+- Handbuch: Der Abschnitt „Datenschutz und Freigabe“ ist kürzer und zeigt in einer Tabelle, welche Daten gespeichert werden und wie lange
+
+## 0.67.0 - 2026-12-23
+
 - Eigener SNMP-Zugang für ein einzelnes Gerät: Im Inventar unter Mehr → SNMP-Zugang trägst du eine Community oder einen SNMPv3-Benutzer ein, die nur für dieses Gerät gelten - für Netze, in denen jedes Gerät eigene Zugangsdaten hat. Mit Test vor dem Speichern, verschlüsselt gespeichert; ohne Eintrag gelten wie bisher die Zugänge aus Einstellungen → Scan
 - Neu unter Einstellungen → Datenschutz: ein fertiges Blatt für das Verzeichnis von Verarbeitungstätigkeiten (DSGVO). Gespeicherte Daten, Fristen, Empfänger und Schutzmaßnahmen trägt WhatsOnMyNet aus den Einstellungen selbst ein, den Rest ergänzt du und druckst es aus, mit Zeilen für die Unterschriften. Im Handbuch steht dazu, wer vor dem Einsatz zu beteiligen ist (keine Rechtsberatung)
 - Handbuch: Empfehlungen, wie SNMP mit wenig Aufwand sicher wird - etwa nur die Adressen von WhatsOnMyNet zulassen (Master und Standby). Neuer Abschnitt Verschlüsselung: welche Daten mit welchem Verfahren gespeichert werden

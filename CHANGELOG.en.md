@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- FRITZ!Box: the internet line can be watched on the device page. Every minute WhatsOnMyNet reads over UPnP whether the connection is up and since when, the speed of the line, the traffic and the public IP address - without a password and read-only. Sensors for "Internet connection" and "download speed" are created right away, more (upload, load, public IP stays the same) as you need them
+- Manual: the section "Privacy and approval" is shorter and shows in a table which data is kept and how long
+
+## 0.67.0 - 2026-12-23
+
 - SNMP access of its own for a single device: in the inventory under More → SNMP access you enter a community or an SNMPv3 user that applies to this device only - for networks where every device has its own access data. With a test before saving, stored encrypted; without an entry the accesses of Settings → Scan apply as before
 - New under Settings → Privacy: a sheet ready for the record of processing activities (GDPR). WhatsOnMyNet fills in the data kept, periods, recipients and protective measures from its settings, you add the rest and print it, with lines for the signatures. The manual says who to involve before use (no legal advice)
 - Manual: recommendations for making SNMP safe with little effort - e.g. allowing only the addresses of WhatsOnMyNet (master and standby). New section on encryption: which data is stored with which method
