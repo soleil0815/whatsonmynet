@@ -77,7 +77,7 @@ export function nowParts(m) {
     return { main: t('smb.free', { size: fmtBytes(d.free) }), sub: t('smb.of', { total: fmtBytes(d.total), pct: pct(d.pct) }), tone: d.low ? 'bad' : 'ok', bar: 100 - d.pct };
   }
   if (d.state) {
-    const up = ['online', 'running', 'mains', 'ok', 'on', 'none'].includes(d.state);
+    const up = ['online', 'running', 'mains', 'ok', 'on', 'none', 'connected'].includes(d.state);
     if (d.uptime) parts.push(t('val.since', { time: fmtUptime(d.uptime) }));
     // UPS: battery charge and how long it lasts
     if (d.charge !== null && d.charge !== undefined) parts.push(t('ups.chargeShort', { n: d.charge }));
@@ -133,7 +133,7 @@ const METRIC_GROUP = {
   nodeOnline: 'machine', nodeCpu: 'machine', nodeMem: 'machine', nodeTemp: 'temps', storage: 'drives', datastore: 'drives',
   guestRunning: 'guests', backupAge: 'backup', backupFailed: 'backup', groupAge: 'backup', tasksFailed: 'backup',
   rfHealth: 'hardware', rfPower: 'hardware', rfFan: 'hardware', rfPsu: 'hardware', rfDrive: 'hardware', rfVolume: 'hardware', rfDriveLife: 'hardware', rfWatts: 'hardware',
-  netOnline: 'network', netClients: 'network', netCpu: 'network', netMem: 'network', clientsTotal: 'network', netUpdates: 'network',
+  netOnline: 'network', netClients: 'network', lineState: 'network', lineSyncDown: 'network', lineSyncUp: 'network', lineLoadDown: 'network', lineLoadUp: 'network', lineIp: 'network', netCpu: 'network', netMem: 'network', clientsTotal: 'network', netUpdates: 'network',
   fwGateway: 'network', fwGatewayDelay: 'network', fwGatewayLoss: 'network', fwTunnel: 'network', fwUpdates: 'care',
   cloudCheck: 'guests', cloudCpu: 'guests', dbState: 'databases', dbCpu: 'databases', dbStorage: 'databases', lbUnhealthy: 'network',
   cloudAlarms: 'cloud', cloudResources: 'cloud', costMonth: 'cloud',

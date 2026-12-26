@@ -17,6 +17,8 @@ const WORDS = {
   'restart required': 'Neustart nötig', 'no restart needed': 'kein Neustart nötig', 'replace battery': 'Akku tauschen', 'no UPS': 'keine USV',
   'no temperatures': 'keine Temperaturen', 'no faults': 'keine Störungen', 'system, fans, power supply normal': 'System, Lüfter und Netzteil in Ordnung',
   'switched off by hand': 'von Hand abgeschaltet', 'waiting for the first measurement': 'wartet auf die erste Messung', connected: 'verbunden', 'not connected': 'nicht verbunden',
+  disconnected: 'getrennt', unchanged: 'unverändert', 'no public IPv4 address': 'keine öffentliche IPv4-Adresse', 'no value while the line is not connected': 'kein Wert, solange die Leitung nicht verbunden ist',
+  'router does not answer over UPnP': 'Router antwortet nicht über UPnP', 'internet line not watched (switched off on the device page)': 'Internetleitung wird nicht überwacht (auf der Geräteseite ausgeschaltet)',
   'not running': 'läuft nicht', 'no handshake yet': 'noch kein Handshake',
   // states of IPsec (strongSwan) and OpenVPN tunnels as pfSense reports them
   connecting: 'verbindet', reconnecting: 'verbindet neu', rekeying: 'erneuert Schlüssel', deleting: 'wird abgebaut', installed: 'eingerichtet',
@@ -183,6 +185,8 @@ const PATTERNS = [
   [/^the command timeout is missing - plugins not run$/, 'der Befehl timeout fehlt - Plugins nicht ausgeführt'],
   [/^no sha256sum, shasum or openssl to check the file - not run$/, 'kein sha256sum, shasum oder openssl zum Prüfen der Datei - nicht ausgeführt'],
   [/^owner or rights not safe - not run \(owner must be root\)$/, 'Besitzer oder Rechte nicht sicher - nicht ausgeführt (Besitzer muss root sein)'],
+  // internet line
+  [/^now (\S+) \(expected (\S+)\)$/, 'jetzt $1 (erwartet $2)'],
   // switch ports
   [/^no traffic \(port (\w+)\)$/, (_, st) => `kein Verkehr (Port ${WORDS[st] || st})`],
   [/^measuring - value after the next query$/, 'wird gemessen - Wert nach der nächsten Abfrage'],

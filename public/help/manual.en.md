@@ -724,6 +724,26 @@ The page shows all access points, switches and gateways of each controller with 
 
 The **scan** now also recognises these devices better by their model names: UniFi (USW = switch, UAP/U6/U7 = access point, UDM/UCG/USG = gateway, Network app = server), Omada (EAP = access point, ER = gateway, OC200/OC300 = controller), MikroTik (CRS = switch, cAP/wAP = access point) and Aruba Instant On.
 
+## FRITZ!Box: internet line
+
+WhatsOnMyNet reads from a FRITZ!Box whether the internet connection is up and since when, how fast the line is, how much runs over it right now and which public IP address it has. This works over UPnP, without a password and read-only.
+
+1. In the FRITZ!Box, under *Home Network → Network → Network Settings*, switch on **Transmit status information over UPnP** (if you do not see it: advanced view or "additional settings"). Allowing programs to open ports by themselves is not needed.
+2. In WhatsOnMyNet open the device and tick **Watch the internet line** in the panel *Internet line*. If the box does not answer, it says there what the reason may be.
+
+It is read every minute over port 49000. Two sensors are created right away (when new devices are watched by themselves):
+
+- **Internet connection**: alarm after three failures, about three minutes. The short disconnection some providers make at night sets off nothing.
+- **Download speed**: alarm when the line is negotiated slower than 80 % of the value when you switched it on.
+
+*Add sensor* also offers upload speed, load in both directions and *Public IP address stays …* for lines with a fixed address.
+
+- **When the internet is down, mails or Telegram messages sent over the internet arrive only once it is back.** To know at once, also use a channel in your own network (own mail server, Gotify, Home Assistant).
+- The speed is what the box has negotiated with the other end, not a speed test. Behind another modem or router it may be the speed of the network port.
+- With DS-Lite there is no public IPv4 address of its own.
+- Repeaters, and a FRITZ!Box that only serves as a WiFi access point, have no internet connection of their own.
+- Unticking *Watch the internet line* deletes its sensors with their history.
+
 ## Firewall: OPNsense and pfSense
 
 In small networks the firewall is the point everything hangs on: internet line and VPN to branches, data centre and field staff. Under **Add** → *Network and firewall* → *OPNsense* or *pfSense* WhatsOnMyNet reads its own interface - **with GET only**, nothing is changed, no check and no update is started.
@@ -1092,32 +1112,23 @@ For everyone who wants to know exactly.
 
 ## Privacy and approval
 
-WhatsOnMyNet also keeps data that belongs to persons: accounts, device names, IP addresses and, depending on the settings, messages with account names. In a company, authority or association this needs some paperwork. This section says what that usually is. **It is no legal advice**; when in doubt, the data protection officer, the management or a lawyer decides. It refers to the GDPR and Germany, other countries have partly different rules.
+WhatsOnMyNet also keeps data that belongs to persons. In a company, authority or association this needs an entry in the record of processing activities (Art. 30 GDPR). The sheet for it is ready under *Settings → Privacy* (administrators only): the program fills in periods, recipients and protective measures from your settings, you add the rest and print it. **This is no legal advice.** The notes refer to the GDPR and Germany.
 
-**Best in this order, before messages of workstations are collected:**
+**What is kept and how long:**
 
-1. **Management**: have the use approved in writing. A network scan should only run with a mandate, too.
-2. **Data protection officer**: involve them, decide on purpose and legal basis. They also say whether a data protection impact assessment (Art. 35 GDPR) is needed.
-3. **Works council**: involve it if there is one. In Germany it has a say when technology can monitor the behaviour or performance of employees (section 87(1) no. 6 BetrVG). Logon events count, even if nobody wants to evaluate them that way. Staff councils of authorities have laws of their own.
-4. **Inform the employees**: what is kept, what for and how long (Art. 13 GDPR).
-5. Add to the **record of processing activities** (Art. 30 GDPR). WhatsOnMyNet supplies the sheet.
+| Data | Period |
+|---|---|
+| Accounts in WhatsOnMyNet: user name, name, email, role, last sign-in | until the account is deleted; sessions (with IP address) 7 days at most |
+| Log of changes and of sign-ins through Active Directory | not deleted automatically |
+| Devices: name, IP and MAC address, location, person responsible, history | until the device is deleted; devices only seen in a scan 365 days |
+| Messages of the devices and Windows events, depending on the message with account names | adjustable, by default 30 days and 2 GB at most |
+| Values of the monitoring | single checks 7 days, hourly values and outages 400 days |
+| Program log | 30 days |
+| Daily backups (without the messages) | adjustable, by default the newest 10 |
 
-### Fill in and print the record sheet
+**Involve before use:** the management (written approval), the data protection officer and, if there is one, the works council. In Germany it has a say as soon as technology can monitor behaviour or performance (section 87(1) no. 6 BetrVG), even if nobody intends to. The employees have to know what is kept (Art. 13 GDPR).
 
-Under *Settings → Privacy* (administrators only) the sheet is almost ready:
-
-- **WhatsOnMyNet fills in itself**, from the settings of today: which data is kept, how long (messages, checks, log, backups …), which services notifications go through and how the data is protected.
-- **You add**: controller, data protection officer, contact, legal basis and whether the works council was involved. There is a suggestion for the purpose and the data subjects; check that it is true for you.
-- **Save**, then **Print / as PDF**. Only the sheet is printed. What is empty appears as a line to fill in by hand; at the end there are lines for the signatures.
-
-The printout shows the state of the day. If you change periods, channels or Windows events, print it again. Your details stay saved and are not part of the diagnostic package.
-
-### Keep less
-
-- **Keep messages for a shorter time**: *Messages → Receiving settings*. The default is 30 days.
-- **Accept only the Windows events you need**: failed logons (4625) are usually enough to notice attacks. Successful ones (4624) show who worked when; accept them only if there is a reason.
-- **Limit access**: roles and locations under *Settings → Users*.
-- **Log of changes**: it is not deleted automatically. If your rules ask for a period, note it under *Remarks*.
+**Keep less:** of the Windows logons the failed ones (4625) are usually enough. Successful ones (4624) show who worked when. Selection and period are under *Messages → Receiving settings*. Print the sheet again afterwards.
 
 ## Troubleshooting
 

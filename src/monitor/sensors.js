@@ -8,6 +8,7 @@ import { proxmoxMetrics } from '../proxmox.js';
 import { nodeTempsInto } from '../hosts.js';
 import { certName, daysLeft } from '../hostfacts.js';
 import { RF_STATE } from '../redfish.js';
+import { lineOf, lineMetrics } from '../internetline.js';
 
 export const OPS = ['lt', 'le', 'gt', 'ge', 'eq', 'ne', 'contains', 'notcontains'];
 const OID = /^\.?([0-2])(\.\d{1,10}){2,40}$/;
@@ -91,8 +92,9 @@ function portMetrics(ports) {
  */
 export function metricsFor(db, deviceId, { printerThreshold = 15, nasThreshold = 90 } = {}) {
   const s = stateOf(db, deviceId);
-  if (!s?.data) return [];
-  const out = [];
+  // the internet line of a router comes on top of whatever else the device delivers
+  const out = lineMetrics(db, deviceId);
+  if (!s?.data) return out;
   if (s.kind === 'printer') {
     for (const x of s.data.supplies || []) {
       out.push({ metric: 'supply', key: x.key, name: x.description, value: x.pct, unit: '%', receptacle: !!x.receptacle, kind: 'number', op: 'le', threshold: printerThreshold });
@@ -192,8 +194,34 @@ let monitoringSince = Date.now();
 export function monitoringStarted(at = Date.now()) { monitoringSince = at; }
 const silentMs = (at) => Date.now() - Math.max(Date.parse(at), monitoringSince);
 
+/** The values of the internet line (internetline.js), read every minute */
+const LINE_STALE_MIN = 10;
+function lineCheck(db, m, o) {
+  const label = o.label || o.metric;
+  const x = lineOf(db, m.device_id);
+  const isState = o.metric === 'lineState';
+  if (!x) return { ok: false, ms: null, message: 'internet line not watched (switched off on the device page)' };
+  if (!x.at) return { ok: false, ms: null, message: 'no data yet' };
+  if (!x.ok) return { ok: false, ms: null, message: 'router does not answer over UPnP', data: isState ? { state: 'unknown' } : undefined };
+  if (silentMs(x.at) > LINE_STALE_MIN * 60 * 1000) return { ok: false, ms: null, message: 'no current data', data: isState ? { state: 'unknown' } : undefined };
+  const d = x.data;
+  if (isState) return { ok: d.status === 'connected', ms: null, message: `${label}: ${d.status}`, data: { state: d.status, ...(d.uptime >= 3600 ? { uptime: d.uptime } : {}) } };
+  // disconnected: that is what its own sensor says - one alarm, not five
+  if (d.status !== 'connected') return { ok: true, ms: null, message: `${label}: no value while the line is not connected` };
+  if (o.metric === 'lineIp') {
+    if (!d.ip) return { ok: false, ms: null, message: `${label}: no public IPv4 address`, data: { state: 'changed' } };
+    return d.ip === o.key ? { ok: true, ms: null, message: `${label}: unchanged`, data: { state: 'ok' } }
+      : { ok: false, ms: null, message: `${label}: now ${d.ip} (expected ${o.key})`, data: { state: 'changed' } };
+  }
+  const [v, unit, extra] = { lineSyncDown: [d.down, 'Mbit/s'], lineSyncUp: [d.up, 'Mbit/s'], lineLoadDown: [d.inPct, '%', bitRate(d.inBps)], lineLoadUp: [d.outPct, '%', bitRate(d.outBps)] }[o.metric] || [];
+  if (v === null || v === undefined) return { ok: false, ms: null, message: `${label}: no value` };
+  const alarm = alarmOf(o.op, v, o.threshold, unit, m.status === 'down');
+  return { ok: !alarm, ms: Math.round(v), message: `${label}: ${v} ${unit}${extra ? ` (${extra})` : ''}${alarm ? ` (${OP_TEXT[o.op]} ${o.threshold})` : ''}`, data: valueData(v, unit, o) };
+}
+
 export function sensorCheck(db, m, { staleMin = 180 } = {}) {
   const o = parse(m.options, {});
+  if (/^line[A-Z]/.test(String(o.metric || ''))) return lineCheck(db, m, o);
   const s = stateOf(db, m.device_id);
   if (!s) {
     // a machine whose script data was removed ("Remove script data" on its page): the device is still there

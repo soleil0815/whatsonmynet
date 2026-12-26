@@ -375,6 +375,9 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
     const snmp = new Map(db.prepare('SELECT * FROM snmp_status').all().map((r) => [r.device_id, r]));
     const printers = new Map(db.prepare('SELECT * FROM printer_status').all().map((r) => [r.device_id, r]));
     const reports = new Map(db.prepare('SELECT device_id, at, data FROM host_reports').all().map((r) => [r.device_id, r]));
+    // the internet line: state, speed, load - never its public address
+    const lines = new Map(db.prepare('SELECT * FROM internet_line').all().map((r) => [r.device_id, r]));
+    const lineOut = (l) => { const x = parse(l.data); return { at: l.at, ok: !!l.ok, error: l.error, status: x.status, uptime: x.uptime, access: x.access, down: x.down, up: x.up, inPct: x.inPct, outPct: x.outPct, model: x.model, os: x.os, ipv4: !!x.ip, ipv6: !!x.ip6 }; };
     const ownSnmp = new Set(db.prepare('SELECT device_id FROM device_snmp').pluck().all());
     const mons = new Map(db.prepare('SELECT device_id, COUNT(*) n FROM monitors WHERE device_id IS NOT NULL GROUP BY device_id').all().map((r) => [r.device_id, r.n]));
     const out = [];
@@ -390,6 +393,7 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
         snmp: s ? { kind: s.kind, at: s.at, ok: !!s.ok, error: an.anon(s.error), data: shape(parse(s.data)), alerts: Object.keys(parse(s.alerts)).length } : null,
         // its own SNMP access set (never which one)
         snmp_access_own: ownSnmp.has(d.id),
+        internet_line: lines.has(d.id) ? lineOut(lines.get(d.id)) : null,
         printer: p ? { at: p.at, ok: !!p.ok, error: an.anon(p.error), data: shape(parse(p.data)) } : null,
         script: r ? { at: r.at, gone: reportGone(r.at), version: rd.script || null, pools: poolsOut(rd.pools, an), data: shape(rd) } : null,
         values: vals });
