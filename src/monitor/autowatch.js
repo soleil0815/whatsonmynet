@@ -34,6 +34,8 @@ export const DEVICE_PICKS = {
 };
 // The internet line of a router, once someone switches it on: connected, and slower than on that day
 export const LINE_PICKS = [['lineState', 1], ['lineSyncDown', 1]];
+// ... and with a user of the box: the reserve of a DSL line, a new FRITZ!OS
+export const ACCESS_PICKS = [['lineMarginDown', 1], ['lineUpdate', 1]];
 const NODE_KINDS = ['pve', 'vmware', 'hyperv', 'xcpng', 'nutanix', 'ovirt', 'libvirt'];
 export function hostPicks(kind) {
   if (kind === 'pbs') return [['datastore', 3], ['tasksFailed', 1]];
@@ -148,12 +150,12 @@ export function createAutoWatch({ db, settings, monitoring }) {
   }
 
   /** The internet line was just switched on for a device: its first sensors (only while the setting is on) */
-  async function forLine(deviceId, lang) {
+  async function forLine(deviceId, lang, picks = LINE_PICKS) {
     if (!on()) return 0;
     const d = db.prepare('SELECT id, name FROM devices WHERE id=?').get(deviceId);
     if (!d) return 0;
     let n = 0;
-    for (const x of pick(metricsFor(db, d.id, limits()), LINE_PICKS, takenOn("type='sensor' AND device_id=?", d.id))) {
+    for (const x of pick(metricsFor(db, d.id, limits()), picks, takenOn("type='sensor' AND device_id=?", d.id))) {
       const label = deviceValueLabel(x, lang === 'en' ? 'en' : 'de');
       // three failures of a minute each: the short break when the provider renews the connection at night is no alarm
       n += await sensor({ type: 'sensor', device_id: d.id, name: sensorName(d.name, label).slice(0, 120), interval_s: x.metric === 'lineState' ? 60 : 300, fail_threshold: 3,

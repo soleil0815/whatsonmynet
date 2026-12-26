@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'FRITZ!Box mit eigenem Benutzer (freiwillig): Auf der Geräteseite hinterlegst du unter Internetleitung einen Benutzer der FRITZ!Box. Dann kommen Störabstand und Dämpfung der DSL-Leitung, FRITZ!OS-Updates und die Liste der angemeldeten Geräte dazu, mit Verweis ins Inventar. Geräte ohne Hostnamen bekommen den aus der FRITZ!Box. Nur lesend, das Kennwort liegt verschlüsselt, die Verbindung ist verschlüsselt und an diese Box gebunden',
+  ], en: [
+    'FRITZ!Box with a user of its own (optional): on the device page, under Internet line, you enter a user of the FRITZ!Box. Then the noise margin and attenuation of the DSL line, FRITZ!OS updates and the list of devices signed in come along, linked to the inventory. Devices without a host name get the one from the FRITZ!Box. Read-only, the password is stored encrypted, the connection is encrypted and bound to this box',
+  ] },
+  { version: '0.68.0', date: '2026-12-26', de: [
     'FRITZ!Box: Auf der Geräteseite lässt sich die Internetleitung überwachen. WhatsOnMyNet liest jede Minute über UPnP, ob die Verbindung steht und seit wann, das Tempo der Leitung, den Verkehr und die öffentliche IP-Adresse - ohne Passwort und nur lesend. Sensoren für „Internetverbindung“ und „Tempo Download“ entstehen gleich mit, weitere (Upload, Auslastung, öffentliche IP bleibt gleich) legst du nach Bedarf an',
     'Handbuch: Der Abschnitt „Datenschutz und Freigabe“ ist kürzer und zeigt in einer Tabelle, welche Daten gespeichert werden und wie lange',
   ], en: [

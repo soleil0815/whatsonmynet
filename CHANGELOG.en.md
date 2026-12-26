@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- FRITZ!Box with a user of its own (optional): on the device page, under Internet line, you enter a user of the FRITZ!Box. Then the noise margin and attenuation of the DSL line, FRITZ!OS updates and the list of devices signed in come along, linked to the inventory. Devices without a host name get the one from the FRITZ!Box. Read-only, the password is stored encrypted, the connection is encrypted and bound to this box
+
+## 0.68.0 - 2026-12-26
+
 - FRITZ!Box: the internet line can be watched on the device page. Every minute WhatsOnMyNet reads over UPnP whether the connection is up and since when, the speed of the line, the traffic and the public IP address - without a password and read-only. Sensors for "Internet connection" and "download speed" are created right away, more (upload, load, public IP stays the same) as you need them
 - Manual: the section "Privacy and approval" is shorter and shows in a table which data is kept and how long
 

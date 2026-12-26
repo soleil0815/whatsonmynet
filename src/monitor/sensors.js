@@ -8,7 +8,7 @@ import { proxmoxMetrics } from '../proxmox.js';
 import { nodeTempsInto } from '../hosts.js';
 import { certName, daysLeft } from '../hostfacts.js';
 import { RF_STATE } from '../redfish.js';
-import { lineOf, lineMetrics } from '../internetline.js';
+import { lineOf, lineMetrics, accessOf, ACCESS_METRICS } from '../internetline.js';
 
 export const OPS = ['lt', 'le', 'gt', 'ge', 'eq', 'ne', 'contains', 'notcontains'];
 const OID = /^\.?([0-2])(\.\d{1,10}){2,40}$/;
@@ -194,12 +194,33 @@ let monitoringSince = Date.now();
 export function monitoringStarted(at = Date.now()) { monitoringSince = at; }
 const silentMs = (at) => Date.now() - Math.max(Date.parse(at), monitoringSince);
 
+/** Values read with the user of the FRITZ!Box, every 15 minutes */
+function accessCheck(db, m, o, label, line) {
+  const a = accessOf(db, m.device_id);
+  if (!a) return { ok: false, ms: null, message: 'no FRITZ!Box user entered (device page)' };
+  if (!a.at) return { ok: false, ms: null, message: 'no data yet' };
+  if (!a.ok) return { ok: false, ms: null, message: { auth: 'FRITZ!Box refuses the sign-in', rights: 'FRITZ!Box user lacks rights', cert: 'certificate of the FRITZ!Box changed - save the access again' }[a.error] || 'FRITZ!Box does not answer (TR-064)' };
+  if (silentMs(a.at) > 60 * 60 * 1000) return { ok: false, ms: null, message: 'no current data' };
+  if (o.metric === 'lineUpdate') {
+    if (typeof a.data.update !== 'boolean') return { ok: false, ms: null, message: `${label}: no value` };
+    return a.data.update ? { ok: false, ms: null, message: `${label}: update available${a.data.updateVersion ? ` (${a.data.updateVersion})` : ''}`, data: { state: 'available' } }
+      : { ok: true, ms: null, message: `${label}: up to date`, data: { state: 'none' } };
+  }
+  const v = a.data.dsl?.[{ lineMarginDown: 'marginDown', lineMarginUp: 'marginUp', lineAttDown: 'attDown', lineAttUp: 'attUp' }[o.metric]];
+  if (v === null || v === undefined) {
+    return line?.ok && line.data.status !== 'connected' ? { ok: true, ms: null, message: `${label}: no value while the line is not connected` } : { ok: false, ms: null, message: `${label}: no value` };
+  }
+  const alarm = alarmOf(o.op, v, o.threshold, 'dB', m.status === 'down');
+  return { ok: !alarm, ms: Math.round(v), message: `${label}: ${v} dB${alarm ? ` (${OP_TEXT[o.op]} ${o.threshold})` : ''}`, data: valueData(v, 'dB', o) };
+}
+
 /** The values of the internet line (internetline.js), read every minute */
 const LINE_STALE_MIN = 10;
 function lineCheck(db, m, o) {
   const label = o.label || o.metric;
   const x = lineOf(db, m.device_id);
   const isState = o.metric === 'lineState';
+  if (ACCESS_METRICS.includes(o.metric)) return accessCheck(db, m, o, label, x);
   if (!x) return { ok: false, ms: null, message: 'internet line not watched (switched off on the device page)' };
   if (!x.at) return { ok: false, ms: null, message: 'no data yet' };
   if (!x.ok) return { ok: false, ms: null, message: 'router does not answer over UPnP', data: isState ? { state: 'unknown' } : undefined };
