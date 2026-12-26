@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'FRITZ!Box, Liste der angemeldeten Geräte: Repeater und andere Geräte mit mehreren MAC-Adressen werden jetzt im Inventar erkannt. Die zweite Adresse steht am Gerät unter „Weitere MAC-Adressen“. Stimmt nur die IP-Adresse überein, steht das als Hinweis dabei',
+  ], en: [
+    'FRITZ!Box, list of devices signed in: repeaters and other devices with several MAC addresses are now recognised in the inventory. The second address is shown on the device under "Further MAC addresses". When only the IP address is the same, it says so as a hint',
+  ] },
+  { version: '0.69.0', date: '2026-12-26', de: [
     'FRITZ!Box mit eigenem Benutzer (freiwillig): Auf der Geräteseite hinterlegst du unter Internetleitung einen Benutzer der FRITZ!Box. Dann kommen Störabstand und Dämpfung der DSL-Leitung, FRITZ!OS-Updates und die Liste der angemeldeten Geräte dazu, mit Verweis ins Inventar. Geräte ohne Hostnamen bekommen den aus der FRITZ!Box. Nur lesend, das Kennwort liegt verschlüsselt, die Verbindung ist verschlüsselt und an diese Box gebunden',
   ], en: [
     'FRITZ!Box with a user of its own (optional): on the device page, under Internet line, you enter a user of the FRITZ!Box. Then the noise margin and attenuation of the DSL line, FRITZ!OS updates and the list of devices signed in come along, linked to the inventory. Devices without a host name get the one from the FRITZ!Box. Read-only, the password is stored encrypted, the connection is encrypted and bound to this box',

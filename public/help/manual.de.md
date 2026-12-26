@@ -749,7 +749,7 @@ Freiwillig. Mit einem Benutzer der FRITZ!Box kommen über deren Schnittstelle TR
 
 - **DSL**: Störabstand und Dämpfung in beide Richtungen und was die Leitung könnte. Ein kleiner Störabstand (unter etwa 5 dB) heißt: Die Verbindung bricht leichter ab. Bei Kabel und Glasfaser entfallen diese Werte.
 - **FRITZ!OS**: ob ein Update bereitliegt.
-- **Angemeldete Geräte**: Name, Adresse, LAN oder WLAN, Gastzugang und ob das Gerät im Inventar steht. Geräte im Inventar ohne Hostnamen bekommen den aus der FRITZ!Box; vorhandene bleiben unverändert.
+- **Angemeldete Geräte**: Name, Adresse, LAN oder WLAN, Gastzugang und ob das Gerät im Inventar steht. Geräte im Inventar ohne Hostnamen bekommen den aus der FRITZ!Box; vorhandene bleiben unverändert. Verglichen wird nach MAC-Adresse. Ein Repeater hat mehrere: Passt die IP-Adresse und sehen beide MAC-Adressen nach demselben Gerät aus, steht „andere Schnittstelle“ dabei, und das Gerät merkt sich die zweite als weitere MAC-Adresse. „Gleiche IP, andere MAC“ ist nur ein Hinweis - die Adresse kann inzwischen ein anderes Gerät haben.
 
 1. In der FRITZ!Box unter *System → FRITZ!Box-Benutzer* einen eigenen Benutzer anlegen, z. B. `whatsonmynet`, mit der Berechtigung **FRITZ!Box Einstellungen** und sonst keiner, auch ohne Zugang aus dem Internet.
 2. Unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* **Zugriff für Apps erlauben** einschalten (in älteren Versionen „Zugriff für Anwendungen zulassen“).

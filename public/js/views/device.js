@@ -225,7 +225,7 @@ export async function renderDevice(main, id) {
   const locName = locations.find((l) => l.id === d.location_id)?.name;
   const val = (k, v) => (v ? [h('dt', {}, t(`f.${k}`)), h('dd', { class: ['ip', 'mac', 'serial'].includes(k) ? 'mono' : '' }, v)] : null);
   const details = h('dl', { class: 'kv' },
-    val('type', t(`type.${d.type}`)), val('location', locName), val('ip', d.ip), val('mac', d.mac), val('vendor', d.vendor), val('model', d.model),
+    val('type', t(`type.${d.type}`)), val('location', locName), val('ip', d.ip), val('mac', d.mac), d.moreMacs?.length ? [h('dt', {}, t('f.moreMacs')), h('dd', { class: 'mono' }, d.moreMacs.map((m) => h('div', {}, m)))] : null, val('vendor', d.vendor), val('model', d.model),
     val('hostname', d.hostname), val('os', d.os), val('owner', d.owner), val('tags', d.tags), val('web_url', d.web_url),
     val('serial', d.serial), val('supplier', d.supplier),
     val('purchase_date', d.purchase_date ? fmtDate(d.purchase_date, getLang(), false) : ''),
@@ -244,7 +244,7 @@ export async function renderDevice(main, id) {
       [h('dt', {}, t('dev.lastSeen')), h('dd', {}, d.last_seen ? fmtAgo(d.last_seen, t) : t('never'))]), notes);
   const typePanel = d.type === 'printer' ? printerPanel(d) : d.type === 'switch' ? switchPanel(d) : d.type === 'nas' ? nasPanel(d) : d.type === 'ups' ? upsPanel(d) : null;
   const netShort = !(d.plugged || d.mac || f.ports?.length || webRow) ? null : h('section', { class: 'panel panel-pad' }, h('h2', { class: 'section-title' }, t('dev.net')),
-    h('dl', { class: 'kv' }, pluggedLine(d.plugged), val('mac', d.mac),
+    h('dl', { class: 'kv' }, pluggedLine(d.plugged), val('mac', d.mac), d.moreMacs?.length ? [h('dt', {}, t('f.moreMacs')), h('dd', { class: 'mono' }, d.moreMacs.map((m) => h('div', {}, m)))] : null,
       f.ports?.length ? [h('dt', {}, t('dev.ports')), h('dd', {}, portList(f.ports, services))] : null, webRow));
 
   // Connections of this device (hypervisor, controller, management chip, Veeam …): in short on the state tab, whole

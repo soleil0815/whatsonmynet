@@ -4,6 +4,7 @@ import { parseV3, v3FromForm, communitiesFromForm, snmpCredentials } from '../sn
 import { createDeviceSnmp } from '../devicesnmp.js';
 import { createPrivacy } from '../privacy.js';
 import { ACCESS_METRICS } from '../internetline.js';
+import { matchHosts, moreMacs } from '../boxhosts.js';
 import { ACCESS_PICKS } from '../monitor/autowatch.js';
 import { snmpSystem } from '../scan/probes.js';
 import net from 'node:net';
@@ -450,11 +451,11 @@ export function createApi(ctx) {
   const lineAccessFor = (req, id) => {
     const a = ctx.internetLine.access(id);
     if (!a) return null;
-    const known = db.prepare('SELECT id, name, type FROM devices WHERE mac=? ORDER BY id LIMIT 1');
-    const byIp = db.prepare("SELECT id, name, type FROM devices WHERE ip=? AND (mac IS NULL OR mac='') ORDER BY id LIMIT 1");
-    const hosts = a.hosts.map((x) => {
-      const d = (x.mac && known.get(x.mac)) || (x.ip && byIp.get(x.ip)) || null;
-      return { ...x, known: !!d, device: d && seeDeviceId(req, d.id) ? d : null };
+    const byId = db.prepare('SELECT id, name, type, mac FROM devices WHERE id=?');
+    const found = matchHosts(db, id, a.hosts);
+    const hosts = a.hosts.map((x, i) => {
+      const m = found[i];
+      return { ...x, known: !!m, how: m?.how || null, device: m && seeDeviceId(req, m.id) ? byId.get(m.id) : null };
     });
     return { ...a, hosts, ...(req.user.role === 'admin' ? {} : { user: undefined, cert: undefined }) };
   };
@@ -493,7 +494,7 @@ export function createApi(ctx) {
     res.json({ ...d, presence, monitors, links: { own, managedBy: links.managedBy }, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
       hostScript: req.user.role === 'admin' ? ctx.hosts.list().find((t) => t.device_id === d.id) || null : undefined,
       snmpAccess: req.user.role === 'admin' ? deviceSnmp.shape(d.id) : undefined,
-      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), internetLine: ctx.internetLine.of(d.id), lineAccess: lineAccessFor(req, d.id), history: inventory.historyOf(d.id) });
+      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), internetLine: ctx.internetLine.of(d.id), lineAccess: lineAccessFor(req, d.id), moreMacs: moreMacs(db, d.id), history: inventory.historyOf(d.id) });
   });
   // A non-admin sets only addresses he may scan: pollers and monitors of the device contact it (with the SNMP access data)
   // The web address of a device becomes the target of its automatic http monitor: the same rule as a monitor target

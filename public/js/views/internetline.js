@@ -126,7 +126,10 @@ export function boxDevicesPanel(device) {
           h('td', {}, h('span', { class: `dot ${x.active ? 'dot-ok' : ''}`, 'aria-hidden': 'true' }), ' ', x.name || '–', h('span', { class: 'mono small muted', style: { display: 'block' } }, x.mac || '')),
           h('td', { class: 'mono' }, x.ip || '–'),
           h('td', {}, x.link ? t(`line.dev.${x.link}`) : '–', x.guest ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, t('line.dev.guest')) : null),
-          h('td', {}, x.device ? h('a', { href: `/devices/${x.device.id}`, 'data-link': true }, x.device.name) : h('span', { class: 'muted' }, t(x.known ? 'line.dev.other' : 'line.dev.unknown')))))))),
+          h('td', {}, x.device ? h('a', { href: `/devices/${x.device.id}`, 'data-link': true }, x.device.name) : h('span', { class: 'muted' }, t(x.known ? 'line.dev.other' : 'line.dev.unknown')),
+            // the inventory knows it by another MAC address: of the same device, or only the same address
+            x.device?.mac && x.how === 'more' ? h('span', { class: 'small muted', style: { display: 'block' }, title: t('line.dev.moreHint', { mac: x.device.mac }) }, t('line.dev.more')) : null,
+            x.device && x.how === 'ipOther' ? h('span', { class: 'small', style: { display: 'block' }, title: t('line.dev.ipOtherHint', { mac: x.device.mac }) }, t('line.dev.ipOther')) : null)))))),
       sorted.length > active.length && active.length ? h('button', { type: 'button', class: 'btn btn-sm btn-ghost', style: { marginTop: '8px' }, onclick: () => { all = !all; draw(); } },
         all ? t('line.dev.less') : t('line.dev.all', { n: sorted.length - active.length })) : null);
   }

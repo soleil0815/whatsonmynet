@@ -864,6 +864,12 @@ export const MIGRATIONS = [
        error TEXT NOT NULL DEFAULT '',
        data TEXT NOT NULL DEFAULT '{}',
        hosts TEXT NOT NULL DEFAULT '[]');`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'line_access'" },
+  // 56: further MAC addresses of a device (boxhosts.js): a repeater has one per interface
+  { sql: `CREATE TABLE device_macs (
+       mac TEXT PRIMARY KEY,
+       device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+       seen_at TEXT NOT NULL);
+     CREATE INDEX device_macs_device ON device_macs(device_id);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'device_macs'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

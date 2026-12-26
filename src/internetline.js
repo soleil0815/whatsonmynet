@@ -17,6 +17,7 @@ import { log } from './lib/log.js';
 import { encrypt, decrypt } from './lib/crypto.js';
 import { xmlText, servicePaths } from './lib/upnpxml.js';
 import { fillDevice } from './devicefill.js';
+import { learnMacs } from './boxhosts.js';
 import { boxCertificate, readBox, usableHostName } from './tr064.js';
 
 export const LINE_PORT = 49000;
@@ -187,12 +188,12 @@ export function createInternetLine({ db }) {
     db.prepare("UPDATE line_access SET at=?, ok=1, error='', data=?, hosts=CASE WHEN ? THEN ? ELSE hosts END WHERE device_id=?")
       .run(at, JSON.stringify(rest), hosts ? 1 : 0, JSON.stringify(hosts || []), id);
     fillDevice(db, id, { model: data.model, os: data.os, serial }, 'FRITZ!Box');
-    // names for devices of the inventory that have none yet (by MAC address); one that is there stays
-    const nameless = db.prepare("SELECT id FROM devices WHERE mac=? AND hostname='' AND id<>?").pluck();
-    for (const x of hosts || []) {
-      if (!x.mac || !usableHostName(x.host)) continue;
-      for (const d of nameless.all(x.mac, id)) fillDevice(db, d, { hostname: x.host }, 'FRITZ!Box');
-    }
+    if (!hosts) return;
+    // names for devices of the inventory that have none yet; one that is there stays. Not for a mere hint by address
+    const nameless = db.prepare("SELECT 1 FROM devices WHERE id=? AND hostname='' AND id<>?");
+    learnMacs(db, id, hosts).forEach((m, i) => {
+      if (['mac', 'more'].includes(m?.how) && usableHostName(hosts[i].host) && nameless.get(m.id, id)) fillDevice(db, m.id, { hostname: hosts[i].host }, 'FRITZ!Box');
+    });
   }
 
   const accessBusy = new Set();
