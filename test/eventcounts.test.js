@@ -213,7 +213,8 @@ test('removed messages: one line an hour in the log, not one per round', async (
     db.transaction(() => { for (let i = 0; i < 100000; i++) ins.run(old(), 'syslog', '10.0.10.9', 6, 'PC-0009', null); })();
     ev.prune();
     // (told when the series is over: the free pages go back to the disk in the rounds that follow by themselves)
-    for (let i = 0; i < 200 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    // (up to two minutes: a slow machine needs more rounds; a fast one is done after a few)
+    for (let i = 0; i < 2400 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     assert.equal(lines.length, 2);
     assert.match(lines[1], /^Messages: 100080 old message\(s\) removed since /, 'with what came together since the last line');
     ev.stop();

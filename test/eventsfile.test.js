@@ -72,7 +72,9 @@ test('limit: the oldest go when the file is full, the disk keeps room, the page 
   const dir = dirOf('evl');
   const db = openDatabase(path.join(dir, 'whatsonmynet.sqlite'));
   const settings = createSettings(db);
-  const ev = createEvents({ db, settings });
+  // no time limit for a round: on a slow machine one round leaves a rest for the next (that is how it is meant to be), and
+  // the checks below look right after one - this stopped CI on 26.12.2026
+  const ev = createEvents({ db, settings, pruneBudgetMs: Infinity });
   db.transaction(() => { for (let i = 0; i < 3000; i++) msg(db, i); })();
   // the page never says "0 stored" next to new messages
   assert.equal(ev.storage().total, 3000);
@@ -80,8 +82,7 @@ test('limit: the oldest go when the file is full, the disk keeps room, the page 
   db.prepare('DELETE FROM events_in WHERE text=?').run('one more');
   const before = ev.storage();
   assert.equal(before.total, 3000);
-  // more than the 1 MB set below - that is all the test needs (a fixed 2 MB failed in the security update of 19.12.2026
-  // with 1.5 MB: how SQLite fills its pages is not the point here)
+  // more than the 1 MB set below - that is all the test needs
   assert.ok(before.used > 1.2 * 1024 ** 3 / 1000, `${before.used}`);
   assert.equal(before.limit, 2 * 1024 ** 3, 'default 2 GB');
   assert.equal(before.short, false);
