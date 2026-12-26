@@ -432,6 +432,7 @@ export function createInventory(db) {
       db.prepare('UPDATE device_history SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE host_tokens SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE scan_results SET device_id=? WHERE device_id=?').run(keepId, dropId);
+      db.prepare('UPDATE device_macs SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE events_in SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare('UPDATE event_senders SET device_id=? WHERE device_id=?').run(keepId, dropId);
       db.prepare("UPDATE event_rules SET match=json_set(match, '$.deviceId', ?) WHERE json_extract(match, '$.deviceId') = ?").run(keepId, dropId);

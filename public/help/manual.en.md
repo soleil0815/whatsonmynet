@@ -750,7 +750,7 @@ Optional. With a user of the FRITZ!Box its interface TR-064 also gives:
 
 - **DSL**: noise margin and attenuation in both directions and what the line could do. A small noise margin (below about 5 dB) means the connection breaks more easily. Cable and fibre have no such values.
 - **FRITZ!OS**: whether an update is waiting.
-- **Devices signed in**: name, address, LAN or WiFi, guest access and whether the device is in the inventory. Devices of the inventory without a host name get the one from the FRITZ!Box; existing ones stay as they are.
+- **Devices signed in**: name, address, LAN or WiFi, guest access and whether the device is in the inventory. Devices of the inventory without a host name get the one from the FRITZ!Box; existing ones stay as they are. They are compared by MAC address. A repeater has several: when the IP address fits and both MAC addresses look like the same device, it says "another interface", and the device keeps the second one as a further MAC address. "Same IP, other MAC" is only a hint - another device may have the address by now.
 
 1. In the FRITZ!Box, under *System → FRITZ!Box Users*, create a user of its own, e.g. `whatsonmynet`, with the permission **FRITZ!Box Settings** and no other, without access from the internet.
 2. Under *Home Network → Network → Network Settings* switch on **Allow access for applications**.

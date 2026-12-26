@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- FRITZ!Box, list of devices signed in: repeaters and other devices with several MAC addresses are now recognised in the inventory. The second address is shown on the device under "Further MAC addresses". When only the IP address is the same, it says so as a hint
+
+## 0.69.0 - 2026-12-26
+
 - FRITZ!Box with a user of its own (optional): on the device page, under Internet line, you enter a user of the FRITZ!Box. Then the noise margin and attenuation of the DSL line, FRITZ!OS updates and the list of devices signed in come along, linked to the inventory. Devices without a host name get the one from the FRITZ!Box. Read-only, the password is stored encrypted, the connection is encrypted and bound to this box
 
 ## 0.68.0 - 2026-12-26
