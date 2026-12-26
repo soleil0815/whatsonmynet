@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { unzip } from '../src/lib/zip.js';
 import { startApp, tmp } from './helpers.js';
@@ -21,7 +20,6 @@ function selfSigned(name) {
 }
 const certA = selfSigned('fritz-a'); const certB = selfSigned('fritz-b');
 const box = { user: 'whatsonmynet', password: 'Sehr-Geheim-äß-1', rights: true, dsl: true, update: false, refused: 0, seen: [], nonce: 'n1', hostPath: '/devicehostlist.lua?sid=abc123' };
-const md5 = (s) => crypto.createHash('md5').update(s, 'utf8').digest('hex');
 const HOSTS = `<?xml version="1.0"?><List>
 <Item><Index>1</Index><IPAddress>10.0.10.21</IPAddress><MACAddress>02:11:22:33:44:21</MACAddress><Active>1</Active><HostName>PC-0021</HostName><InterfaceType>Ethernet</InterfaceType><X_AVM-DE_FriendlyName>B&amp;B &lt;Empfang&gt;</X_AVM-DE_FriendlyName><X_AVM-DE_Guest>0</X_AVM-DE_Guest></Item>
 <Item><Index>2</Index><IPAddress>10.0.10.22</IPAddress><MACAddress>02:11:22:33:44:22</MACAddress><Active>0</Active><HostName>PC-10-0-10-22</HostName><InterfaceType>802.11</InterfaceType><X_AVM-DE_Guest>1</X_AVM-DE_Guest></Item>
@@ -34,10 +32,12 @@ function handler(req, res) {
     box.seen.push([req.url, a]);
     if (req.url === '/tr64desc.xml') { res.end('<root><service><serviceType>urn:dslforum-org:service:Hosts:1</serviceType><controlURL>/upnp/control/hosts</controlURL></service></root>'); return; }
     const f = (k) => new RegExp(`${k}="?([^",]+)`).exec(a)?.[1];
-    const want = md5(`${md5(`${box.user}:HTTPS Access:${box.password}`)}:${box.nonce}:${f('nc')}:${f('cnonce')}:auth:${md5(`${req.method}:${req.url}`)}`);
-    if (f('nonce') !== box.nonce || f(' response') !== want) {
+    // (the calculation itself is checked against the example of RFC 7616 below)
+    const challenge = `Digest realm="HTTPS Access",nonce="${box.nonce}",algorithm=MD5,qop="auth"`;
+    const want = digestHeader(digestChallenge(challenge), { user: box.user, password: box.password, method: req.method, uri: req.url, nc: parseInt(f('nc') || '0', 16), cnonce: f('cnonce') });
+    if (a !== want) {
       if (a && f('nonce') === box.nonce) box.refused++;
-      res.writeHead(401, { 'WWW-Authenticate': `Digest realm="HTTPS Access",nonce="${box.nonce}",algorithm=MD5,qop="auth"` }).end();
+      res.writeHead(401, { 'WWW-Authenticate': challenge }).end();
       return;
     }
     if (req.url === box.hostPath) { res.end(HOSTS); return; }
