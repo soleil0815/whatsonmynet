@@ -742,7 +742,23 @@ It is read every minute over port 49000. Two sensors are created right away (whe
 - The speed is what the box has negotiated with the other end, not a speed test. Behind another modem or router it may be the speed of the network port.
 - With DS-Lite there is no public IPv4 address of its own.
 - Repeaters, and a FRITZ!Box that only serves as a WiFi access point, have no internet connection of their own.
-- Unticking *Watch the internet line* deletes its sensors with their history.
+- Unticking *Watch the internet line* deletes its sensors with their history, and a user entered here too.
+
+### More values with a FRITZ!Box user
+
+Optional. With a user of the FRITZ!Box its interface TR-064 also gives:
+
+- **DSL**: noise margin and attenuation in both directions and what the line could do. A small noise margin (below about 5 dB) means the connection breaks more easily. Cable and fibre have no such values.
+- **FRITZ!OS**: whether an update is waiting.
+- **Devices signed in**: name, address, LAN or WiFi, guest access and whether the device is in the inventory. Devices of the inventory without a host name get the one from the FRITZ!Box; existing ones stay as they are.
+
+1. In the FRITZ!Box, under *System → FRITZ!Box Users*, create a user of its own, e.g. `whatsonmynet`, with the permission **FRITZ!Box Settings** and no other, without access from the internet.
+2. Under *Home Network → Network → Network Settings* switch on **Allow access for applications**.
+3. In WhatsOnMyNet, on the device page under *Internet line*, choose **More values with a FRITZ!Box user** (administrators only). Saving checks the sign-in.
+
+It is read every 15 minutes. Sensors for *DSL: noise margin download* and *FRITZ!OS update* are created right away, more with *Add sensor*.
+
+**Security:** the permission "FRITZ!Box Settings" also allows changes in the FRITZ!Box, there is no read-only one. WhatsOnMyNet only asks for values. The password is stored encrypted in the database and is not sent itself when signing in (digest). The connection uses TLS (port 49443), and WhatsOnMyNet remembers the certificate of the box: if it shows another one, nothing is sent any more until an administrator saves the access again. If the box refuses the sign-in, WhatsOnMyNet asks again only after six hours, so that the box does not lock.
 
 ## Firewall: OPNsense and pfSense
 
@@ -1099,7 +1115,7 @@ For everyone who wants to know exactly.
 
 | What | Method |
 |---|---|
-| Access data for other systems (SMTP, AD service account, SNMP communities and SNMPv3 passwords, Proxmox, controllers, cloud, databases, network drives, notification channels) | **AES-256-GCM**, with a random 96-bit initial value (IV) of its own per value. GCM notices every change: a manipulated value can no longer be decrypted. |
+| Access data for other systems (SMTP, AD service account, SNMP communities and SNMPv3 passwords, Proxmox, controllers, cloud, databases, network drives, FRITZ!Box users, notification channels) | **AES-256-GCM**, with a random 96-bit initial value (IV) of its own per value. GCM notices every change: a manipulated value can no longer be decrypted. |
 | Secret of the two-factor sign-in | AES-256-GCM too |
 | Passwords of local users | not encrypted but hashed: **scrypt** (N = 16384, r = 8, p = 1, 128-bit random salt per password, 512-bit result). They cannot be calculated back. |
 | Passwords of Active Directory users | are not stored |

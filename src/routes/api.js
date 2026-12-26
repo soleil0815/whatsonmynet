@@ -3,6 +3,8 @@ import { searchAll } from '../search.js';
 import { parseV3, v3FromForm, communitiesFromForm, snmpCredentials } from '../snmpcreds.js';
 import { createDeviceSnmp } from '../devicesnmp.js';
 import { createPrivacy } from '../privacy.js';
+import { ACCESS_METRICS } from '../internetline.js';
+import { ACCESS_PICKS } from '../monitor/autowatch.js';
 import { snmpSystem } from '../scan/probes.js';
 import net from 'node:net';
 import express from 'express';
@@ -439,7 +441,37 @@ export function createApi(ctx) {
     visible(req, id);
     if (!ctx.internetLine.of(id)) throw new HttpError(404, 'err.notFound');
     await assertTargetsAllowed(db, req.user, [db.prepare('SELECT ip FROM devices WHERE id=?').pluck().get(id)].filter(Boolean), { snmp: true });
-    res.json({ line: await ctx.internetLine.poll(id) });
+    const line = await ctx.internetLine.poll(id);
+    await ctx.internetLine.pollAccess(id, { force: true });
+    res.json({ line, access: lineAccessFor(req, id) });
+  });
+  // A user of the FRITZ!Box for more values (TR-064): administrators only, kept encrypted, the password never sent back.
+  // Everybody who sees the box sees what was read with it; the devices signed in there with their place in the inventory
+  const lineAccessFor = (req, id) => {
+    const a = ctx.internetLine.access(id);
+    if (!a) return null;
+    const known = db.prepare('SELECT id, name, type FROM devices WHERE mac=? ORDER BY id LIMIT 1');
+    const byIp = db.prepare("SELECT id, name, type FROM devices WHERE ip=? AND (mac IS NULL OR mac='') ORDER BY id LIMIT 1");
+    const hosts = a.hosts.map((x) => {
+      const d = (x.mac && known.get(x.mac)) || (x.ip && byIp.get(x.ip)) || null;
+      return { ...x, known: !!d, device: d && seeDeviceId(req, d.id) ? d : null };
+    });
+    return { ...a, hosts, ...(req.user.role === 'admin' ? {} : { user: undefined, cert: undefined }) };
+  };
+  r.put('/devices/:id/line-access', admin, async (req, res) => {
+    const id = idParam(req);
+    await ctx.internetLine.setAccess(id, req.body);
+    const sensors = await ctx.autoWatch.forLine(id, req.user.language, ACCESS_PICKS);
+    audit(req, 'device.lineAccess', `${db.prepare('SELECT name FROM devices WHERE id=?').pluck().get(id)} · set`);
+    res.json({ access: lineAccessFor(req, id), sensors });
+  });
+  r.delete('/devices/:id/line-access', admin, (req, res) => {
+    const id = idParam(req);
+    if (!ctx.internetLine.removeAccess(id)) throw new HttpError(404, 'err.notFound');
+    const gone = db.prepare("SELECT id FROM monitors WHERE type='sensor' AND device_id=? AND json_extract(options,'$.metric') IN (SELECT value FROM json_each(?))").pluck().all(id, JSON.stringify(ACCESS_METRICS));
+    for (const m of gone) ctx.monitoring.remove(m);
+    audit(req, 'device.lineAccess', `${db.prepare('SELECT name FROM devices WHERE id=?').pluck().get(id)} · removed`);
+    res.json({ ok: true });
   });
   // The switch port a device is plugged into - not when the switch belongs to a location the user may not see
   const pluggedFor = (req, d) => {
@@ -461,7 +493,7 @@ export function createApi(ctx) {
     res.json({ ...d, presence, monitors, links: { own, managedBy: links.managedBy }, printer: d.type === 'printer' ? ctx.printers.status(d.id) : null, host: ctx.hosts.report(d.id), hardware: ctx.proxmox.hardwareOf(d.id), hasSensors: ctx.sensorChoices.hasValues(d.id, { withHosts: !req.scope }),
       hostScript: req.user.role === 'admin' ? ctx.hosts.list().find((t) => t.device_id === d.id) || null : undefined,
       snmpAccess: req.user.role === 'admin' ? deviceSnmp.shape(d.id) : undefined,
-      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), internetLine: ctx.internetLine.of(d.id), history: inventory.historyOf(d.id) });
+      snmp: ['switch', 'nas', 'ups'].includes(d.type) || d.watch_ports ? ctx.snmpDevices.status(d.id) : null, plugged: pluggedFor(req, d), internetLine: ctx.internetLine.of(d.id), lineAccess: lineAccessFor(req, d.id), history: inventory.historyOf(d.id) });
   });
   // A non-admin sets only addresses he may scan: pollers and monitors of the device contact it (with the SNMP access data)
   // The web address of a device becomes the target of its automatic http monitor: the same rule as a monitor target

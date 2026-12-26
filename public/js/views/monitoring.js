@@ -133,7 +133,7 @@ const METRIC_GROUP = {
   nodeOnline: 'machine', nodeCpu: 'machine', nodeMem: 'machine', nodeTemp: 'temps', storage: 'drives', datastore: 'drives',
   guestRunning: 'guests', backupAge: 'backup', backupFailed: 'backup', groupAge: 'backup', tasksFailed: 'backup',
   rfHealth: 'hardware', rfPower: 'hardware', rfFan: 'hardware', rfPsu: 'hardware', rfDrive: 'hardware', rfVolume: 'hardware', rfDriveLife: 'hardware', rfWatts: 'hardware',
-  netOnline: 'network', netClients: 'network', lineState: 'network', lineSyncDown: 'network', lineSyncUp: 'network', lineLoadDown: 'network', lineLoadUp: 'network', lineIp: 'network', netCpu: 'network', netMem: 'network', clientsTotal: 'network', netUpdates: 'network',
+  netOnline: 'network', netClients: 'network', lineState: 'network', lineSyncDown: 'network', lineSyncUp: 'network', lineLoadDown: 'network', lineLoadUp: 'network', lineIp: 'network', lineMarginDown: 'network', lineMarginUp: 'network', lineAttDown: 'network', lineAttUp: 'network', lineUpdate: 'care', netCpu: 'network', netMem: 'network', clientsTotal: 'network', netUpdates: 'network',
   fwGateway: 'network', fwGatewayDelay: 'network', fwGatewayLoss: 'network', fwTunnel: 'network', fwUpdates: 'care',
   cloudCheck: 'guests', cloudCpu: 'guests', dbState: 'databases', dbCpu: 'databases', dbStorage: 'databases', lbUnhealthy: 'network',
   cloudAlarms: 'cloud', cloudResources: 'cloud', costMonth: 'cloud',

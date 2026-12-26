@@ -11,14 +11,22 @@
 // (only the path of an address in its description is used, always on the box itself).
 import http from 'node:http';
 import net from 'node:net';
-import { HttpError } from './lib/http.js';
+import crypto from 'node:crypto';
+import { HttpError, line } from './lib/http.js';
 import { log } from './lib/log.js';
+import { encrypt, decrypt } from './lib/crypto.js';
+import { xmlText, servicePaths } from './lib/upnpxml.js';
 import { fillDevice } from './devicefill.js';
+import { boxCertificate, readBox, usableHostName } from './tr064.js';
 
 export const LINE_PORT = 49000;
 const EVERY_MS = 60 * 1000;
 const TIMEOUT_MS = 5000;
 const MAX_BYTES = 256 * 1024;
+// with an access of its own (tr064.js): every 15 minutes; after a refused sign-in only every 6 hours - the box counts
+// failed ones, blocks for a while and writes them into its log
+const ACCESS_EVERY_MS = 15 * 60 * 1000;
+const ACCESS_REFUSED_MS = 6 * 3600 * 1000;
 const OS_EVERY_MS = 6 * 3600 * 1000;
 const parse = (s) => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 
@@ -42,25 +50,9 @@ function request(ip, port, path, { method = 'GET', headers = {}, body = '' } = {
   });
 }
 
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-/** The text of the first element of this name (upper and lower case alike: the box writes some names either way) */
-export function xmlText(xml, name) {
-  const m = new RegExp(`<${name}(?:\\s[^>]{0,200})?>([^<]{0,500})</${name}>`, 'i').exec(xml);
-  return m ? m[1].replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => ENT[e]).trim() : '';
-}
 const number = (s) => (/^\d{1,20}$/.test(s) ? Number(s) : null);
 
-/** Where the box has its services: { service type: path } - from its description, else where they have always been */
-export function controlPaths(desc) {
-  const out = { ...DEFAULT_PATH };
-  for (const m of desc.matchAll(/<service>([\s\S]{0,2000}?)<\/service>/gi)) {
-    const type = xmlText(m[1], 'serviceType');
-    if (!(type in DEFAULT_PATH)) continue;
-    const url = xmlText(m[1], 'controlURL');
-    if (/^\/[A-Za-z0-9_./-]{1,200}$/.test(url) && !url.startsWith('//')) out[type] = url;
-  }
-  return out;
-}
+export const controlPaths = (desc) => servicePaths(desc, DEFAULT_PATH);
 
 const publicIp = (s) => (net.isIP(s) && s !== '0.0.0.0' && s !== '::' ? s : '');
 
@@ -118,6 +110,16 @@ export function lineOf(db, deviceId) {
   return r ? { at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data) } : null;
 }
 
+/** The access (TR-064) of a box and what it read last, without the password - null when there is none */
+export function accessOf(db, deviceId) {
+  const r = db.prepare('SELECT user, cert_id, at, ok, error, data, hosts FROM line_access WHERE device_id=?').get(deviceId);
+  if (!r) return null;
+  let hosts = []; try { hosts = JSON.parse(r.hosts) || []; } catch { /* none */ }
+  return { user: r.user, cert: r.cert_id, at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data), hosts };
+}
+/** Values that need the access */
+export const ACCESS_METRICS = ['lineMarginDown', 'lineMarginUp', 'lineAttDown', 'lineAttUp', 'lineUpdate'];
+
 /** What a sensor can watch on the line */
 export function lineMetrics(db, deviceId) {
   const x = lineOf(db, deviceId)?.data;
@@ -131,12 +133,27 @@ export function lineMetrics(db, deviceId) {
     Number.isFinite(x.inPct) ? num('lineLoadDown', x.inPct, '%', 'ge', 90) : null,
     Number.isFinite(x.outPct) ? num('lineLoadUp', x.outPct, '%', 'ge', 90) : null,
     // for a fixed address: the one of today is the expected one (the key)
+    ...accessMetrics(accessOf(db, deviceId)?.data, num),
     x.ip ? { metric: 'lineIp', key: x.ip, name: x.ip, value: x.ip, unit: '', kind: 'state' } : null,
   ].filter(Boolean);
 }
 
+function accessMetrics(a, num) {
+  const d = a?.dsl;
+  // the reserve above the noise: well under the one of today; VDSL runs with about 6 dB
+  const reserve = (v) => Math.max(1, Math.min(4, Math.floor(v - 2)));
+  return [
+    d?.marginDown ? num('lineMarginDown', d.marginDown, 'dB', 'lt', reserve(d.marginDown)) : null,
+    d?.marginUp ? num('lineMarginUp', d.marginUp, 'dB', 'lt', reserve(d.marginUp)) : null,
+    d?.attDown ? num('lineAttDown', d.attDown, 'dB', 'ge', Math.ceil(d.attDown + 3)) : null,
+    d?.attUp ? num('lineAttUp', d.attUp, 'dB', 'ge', Math.ceil(d.attUp + 3)) : null,
+    typeof a?.update === 'boolean' ? { metric: 'lineUpdate', key: '', name: '', value: a.update ? 'available' : 'none', unit: '', kind: 'state' } : null,
+  ];
+}
+
 export function createInternetLine({ db }) {
   let reader = readLine;
+  let box = { certificate: boxCertificate, read: readBox };
   let timer = null;
   let polling = false;
   const row = (id) => db.prepare('SELECT * FROM internet_line WHERE device_id=?').get(id);
@@ -164,13 +181,51 @@ export function createInternetLine({ db }) {
     return lineOf(db, id);
   }
 
+  /** What one reading with the access gives into the tables and the inventory */
+  function takeBox(id, data, at) {
+    const { hosts, serial, ...rest } = data;
+    db.prepare("UPDATE line_access SET at=?, ok=1, error='', data=?, hosts=CASE WHEN ? THEN ? ELSE hosts END WHERE device_id=?")
+      .run(at, JSON.stringify(rest), hosts ? 1 : 0, JSON.stringify(hosts || []), id);
+    fillDevice(db, id, { model: data.model, os: data.os, serial }, 'FRITZ!Box');
+    // names for devices of the inventory that have none yet (by MAC address); one that is there stays
+    const nameless = db.prepare("SELECT id FROM devices WHERE mac=? AND hostname='' AND id<>?").pluck();
+    for (const x of hosts || []) {
+      if (!x.mac || !usableHostName(x.host)) continue;
+      for (const d of nameless.all(x.mac, id)) fillDevice(db, d, { hostname: x.host }, 'FRITZ!Box');
+    }
+  }
+
+  const accessBusy = new Set();
+  /** One reading with the access of the box, if it has one and it is due */
+  async function pollAccess(id, { force = false } = {}) {
+    const a = db.prepare('SELECT a.*, d.ip, d.name FROM line_access a JOIN devices d ON d.id=a.device_id WHERE a.device_id=?').get(id);
+    if (!a || !a.ip || accessBusy.has(id)) return;
+    const every = !a.ok && ['auth', 'cert'].includes(a.error) ? ACCESS_REFUSED_MS : ACCESS_EVERY_MS;
+    // (a little less than the interval: the round of a minute is never on the dot)
+    if (!force && a.at && Date.now() - Date.parse(a.at) < every - 5000) return;
+    accessBusy.add(id);
+    try {
+      let data = null; let error = '';
+      try { data = await box.read({ ip: a.ip, user: a.user, password: decrypt(a.secret), cert: a.cert }); } catch (e) { error = e.reason || 'tr064'; log.debug?.(`FRITZ!Box ${a.name}: ${e.message}`); }
+      const at = new Date().toISOString();
+      // the access was changed or removed meanwhile: this answer belongs to the old one
+      const now = db.prepare('SELECT user, secret FROM line_access WHERE device_id=?').get(id);
+      if (!now || now.user !== a.user || now.secret !== a.secret) return;
+      if (data) takeBox(id, data, at);
+      else {
+        db.prepare('UPDATE line_access SET at=?, ok=0, error=? WHERE device_id=?').run(at, error, id);
+        if (a.ok) log.warn(`FRITZ!Box ${a.name}: no values with its user (${error})`);
+      }
+    } finally { accessBusy.delete(id); }
+  }
+
   async function pollAll() {
     if (polling) return 0;
     polling = true;
     try {
       const ids = db.prepare('SELECT device_id FROM internet_line ORDER BY device_id').pluck().all();
       for (let i = 0; i < ids.length; i += 10) {
-        await Promise.all(ids.slice(i, i + 10).map((id) => poll(id).catch((e) => log.warn(`Internet line of device ${id}: ${e.message}`))));
+        await Promise.all(ids.slice(i, i + 10).map((id) => poll(id).then(() => pollAccess(id)).catch((e) => log.warn(`Internet line of device ${id}: ${e.message}`))));
       }
       return ids.length;
     } finally { polling = false; }
@@ -189,8 +244,43 @@ export function createInternetLine({ db }) {
       db.prepare("INSERT OR IGNORE INTO internet_line(device_id, at, ok, error, data) VALUES(?, NULL, 0, '', '{}')").run(id);
       return poll(id);
     },
-    disable: (id) => db.prepare('DELETE FROM internet_line WHERE device_id=?').run(id).changes > 0,
+    disable(id) {
+      db.prepare('DELETE FROM line_access WHERE device_id=?').run(id);
+      return db.prepare('DELETE FROM internet_line WHERE device_id=?').run(id).changes > 0;
+    },
+    pollAccess,
+    access: (id) => accessOf(db, id),
+    /** Keeps an access - only one the box accepts. An empty password keeps the stored one, for the same user and box */
+    async setAccess(id, input) {
+      const d = db.prepare('SELECT id, name, ip FROM devices WHERE id=?').get(id);
+      if (!d || !row(id)) throw new HttpError(404, 'err.notFound');
+      if (!d.ip) throw new HttpError(400, 'err.noIp');
+      const user = line(input?.user, 64).trim();
+      if (!user) throw new HttpError(400, 'err.lineUser', undefined, 'user');
+      const typed = typeof input?.password === 'string' ? input.password.slice(0, 256) : '';
+      const old = db.prepare('SELECT user, secret, cert FROM line_access WHERE device_id=?').get(id);
+      let cert;
+      try { cert = await box.certificate(d.ip); } catch (e) { log.info(`FRITZ!Box ${d.name}: ${e.message}`); throw new HttpError(502, 'err.line.tls'); }
+      // the stored password goes only to the box it was entered for
+      if (!typed && (!old || old.user !== user || old.cert !== cert)) throw new HttpError(400, 'err.linePassword', undefined, 'password');
+      const password = typed || decrypt(old.secret);
+      let data;
+      try { data = await box.read({ ip: d.ip, user, password, cert }); } catch (e) {
+        log.info(`FRITZ!Box ${d.name}: access refused (${e.message})`);
+        const why = ['auth', 'rights', 'cert', 'tls'].includes(e.reason) ? e.reason : 'tr064';
+        throw new HttpError(why === 'auth' || why === 'rights' ? 400 : 502, `err.line.${why}`, undefined, why === 'auth' ? 'password' : undefined);
+      }
+      // (switched off while the box was being asked)
+      if (!row(id)) throw new HttpError(404, 'err.notFound');
+      const certId = new crypto.X509Certificate(cert).fingerprint256;
+      db.prepare(`INSERT INTO line_access(device_id, user, secret, cert, cert_id) VALUES(?,?,?,?,?)
+        ON CONFLICT(device_id) DO UPDATE SET user=excluded.user, secret=excluded.secret, cert=excluded.cert, cert_id=excluded.cert_id`).run(id, user, encrypt(password), cert, certId);
+      takeBox(id, data, new Date().toISOString());
+      return accessOf(db, id);
+    },
+    removeAccess: (id) => db.prepare('DELETE FROM line_access WHERE device_id=?').run(id).changes > 0,
     setReaderForTests(fn) { reader = fn; },
+    setBoxForTests(b) { box = { ...box, ...b }; },
     start() {
       if (timer) return;
       const run = () => pollAll().catch((e) => log.warn(`Internet line: ${e.message}`));

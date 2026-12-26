@@ -2,20 +2,21 @@
 // it alarms - so a message can be traced back to its source (nothing is hidden behind a red dot).
 // Plain facts; the interface puts them into words (DE/EN).
 import { stateOf, HYSTERESIS } from './sensors.js';
-import { lineOf } from '../internetline.js';
+import { lineOf, accessOf, ACCESS_METRICS } from '../internetline.js';
 
 const parse = (s, def = {}) => { try { return JSON.parse(s); } catch { return def; } };
 // Sensors that judge a state, not a number against a limit
 const STATE_METRICS = new Set(['localCheck', 'disk', 'raid', 'health', 'upsPower', 'service', 'hostOnline', 'nodeOnline', 'netOnline', 'guestRunning', 'port',
-  'printerErrors', 'rfHealth', 'rfPower', 'rfFan', 'rfPsu', 'rfDrive', 'rfMemory', 'rfCpu', 'cloudCheck', 'dbState', 'jobResult', 'm365Service', 'm365Sku', 'pool', 'hostPool', 'replication', 'fwGateway', 'fwTunnel', 'lineState', 'lineIp']);
+  'printerErrors', 'rfHealth', 'rfPower', 'rfFan', 'rfPsu', 'rfDrive', 'rfMemory', 'rfCpu', 'cloudCheck', 'dbState', 'jobResult', 'm365Service', 'm365Sku', 'pool', 'hostPool', 'replication', 'fwGateway', 'fwTunnel', 'lineState', 'lineIp', 'lineUpdate']);
 
 export function explain(db, settings, m) {
   const o = parse(m.options);
   const out = { type: m.type, interval_s: m.interval_s, timeout_s: m.timeout_s, fail_threshold: m.fail_threshold, last_check: m.last_check,
     last_message: m.last_message || '' };
   if (m.type === 'sensor' && /^line[A-Z]/.test(o.metric || '')) {
-    const x = lineOf(db, m.device_id);
-    out.source = { kind: x ? 'line' : null, at: x?.at || null, everyMin: x ? 1 : null, staleMin: 10, ok: x ? x.ok : null, kept: [] };
+    const box = ACCESS_METRICS.includes(o.metric);
+    const x = box ? accessOf(db, m.device_id) : lineOf(db, m.device_id);
+    out.source = { kind: x ? (box ? 'lineBox' : 'line') : null, at: x?.at || null, everyMin: x ? (box ? 15 : 1) : null, staleMin: box ? 60 : 10, ok: x ? x.ok : null, kept: [] };
     Object.assign(out, metricFacts(o));
   } else if (m.type === 'sensor') {
     const s = stateOf(db, m.device_id);

@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- FRITZ!Box mit eigenem Benutzer (freiwillig): Auf der Geräteseite hinterlegst du unter Internetleitung einen Benutzer der FRITZ!Box. Dann kommen Störabstand und Dämpfung der DSL-Leitung, FRITZ!OS-Updates und die Liste der angemeldeten Geräte dazu, mit Verweis ins Inventar. Geräte ohne Hostnamen bekommen den aus der FRITZ!Box. Nur lesend, das Kennwort liegt verschlüsselt, die Verbindung ist verschlüsselt und an diese Box gebunden
+
+## 0.68.0 - 2026-12-26
+
 - FRITZ!Box: Auf der Geräteseite lässt sich die Internetleitung überwachen. WhatsOnMyNet liest jede Minute über UPnP, ob die Verbindung steht und seit wann, das Tempo der Leitung, den Verkehr und die öffentliche IP-Adresse - ohne Passwort und nur lesend. Sensoren für „Internetverbindung“ und „Tempo Download“ entstehen gleich mit, weitere (Upload, Auslastung, öffentliche IP bleibt gleich) legst du nach Bedarf an
 - Handbuch: Der Abschnitt „Datenschutz und Freigabe“ ist kürzer und zeigt in einer Tabelle, welche Daten gespeichert werden und wie lange
 

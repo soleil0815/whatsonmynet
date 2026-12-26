@@ -17,6 +17,9 @@ const WORDS = {
   'restart required': 'Neustart nötig', 'no restart needed': 'kein Neustart nötig', 'replace battery': 'Akku tauschen', 'no UPS': 'keine USV',
   'no temperatures': 'keine Temperaturen', 'no faults': 'keine Störungen', 'system, fans, power supply normal': 'System, Lüfter und Netzteil in Ordnung',
   'switched off by hand': 'von Hand abgeschaltet', 'waiting for the first measurement': 'wartet auf die erste Messung', connected: 'verbunden', 'not connected': 'nicht verbunden',
+  'up to date': 'aktuell', 'no FRITZ!Box user entered (device page)': 'kein FRITZ!Box-Benutzer eingetragen (Geräteseite)', 'FRITZ!Box refuses the sign-in': 'FRITZ!Box lehnt die Anmeldung ab',
+  'FRITZ!Box user lacks rights': 'dem FRITZ!Box-Benutzer fehlen Rechte', 'FRITZ!Box does not answer (TR-064)': 'FRITZ!Box antwortet nicht (TR-064)',
+  'certificate of the FRITZ!Box changed - save the access again': 'Zertifikat der FRITZ!Box hat sich geändert - Zugang neu speichern',
   disconnected: 'getrennt', unchanged: 'unverändert', 'no public IPv4 address': 'keine öffentliche IPv4-Adresse', 'no value while the line is not connected': 'kein Wert, solange die Leitung nicht verbunden ist',
   'router does not answer over UPnP': 'Router antwortet nicht über UPnP', 'internet line not watched (switched off on the device page)': 'Internetleitung wird nicht überwacht (auf der Geräteseite ausgeschaltet)',
   'not running': 'läuft nicht', 'no handshake yet': 'noch kein Handshake',
@@ -186,6 +189,7 @@ const PATTERNS = [
   [/^no sha256sum, shasum or openssl to check the file - not run$/, 'kein sha256sum, shasum oder openssl zum Prüfen der Datei - nicht ausgeführt'],
   [/^owner or rights not safe - not run \(owner must be root\)$/, 'Besitzer oder Rechte nicht sicher - nicht ausgeführt (Besitzer muss root sein)'],
   // internet line
+  [/^update available(.*)$/, 'Update verfügbar$1'],
   [/^now (\S+) \(expected (\S+)\)$/, 'jetzt $1 (erwartet $2)'],
   // switch ports
   [/^no traffic \(port (\w+)\)$/, (_, st) => `kein Verkehr (Port ${WORDS[st] || st})`],

@@ -852,6 +852,18 @@ export const MIGRATIONS = [
        ok INTEGER NOT NULL DEFAULT 0,
        error TEXT NOT NULL DEFAULT '',
        data TEXT NOT NULL DEFAULT '{}');`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'internet_line'" },
+  // 55: the user of a FRITZ!Box for more values (tr064.js): password encrypted, the certificate of the box it goes to
+  { sql: `CREATE TABLE line_access (
+       device_id INTEGER PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+       user TEXT NOT NULL,
+       secret TEXT NOT NULL,
+       cert TEXT NOT NULL,
+       cert_id TEXT NOT NULL DEFAULT '',
+       at TEXT,
+       ok INTEGER NOT NULL DEFAULT 0,
+       error TEXT NOT NULL DEFAULT '',
+       data TEXT NOT NULL DEFAULT '{}',
+       hosts TEXT NOT NULL DEFAULT '[]');`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'line_access'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

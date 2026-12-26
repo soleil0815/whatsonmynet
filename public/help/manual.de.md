@@ -741,7 +741,23 @@ Gelesen wird jede Minute über Port 49000. Zwei Sensoren entstehen gleich mit (w
 - Das Tempo ist das, was die Box mit der Gegenstelle ausgehandelt hat, kein Geschwindigkeitstest. Hängt die Box hinter einem anderen Modem oder Router, kann es das Tempo des Netzwerkanschlusses sein.
 - Bei DS-Lite gibt es keine eigene öffentliche IPv4-Adresse.
 - Repeater und eine FRITZ!Box, die nur als WLAN-Zugangspunkt dient, haben keine eigene Internetverbindung.
-- *Internetleitung überwachen* abwählen löscht die zugehörigen Sensoren mit ihrem Verlauf.
+- *Internetleitung überwachen* abwählen löscht die zugehörigen Sensoren mit ihrem Verlauf, einen hinterlegten Benutzer ebenso.
+
+### Mehr Werte mit einem FRITZ!Box-Benutzer
+
+Freiwillig. Mit einem Benutzer der FRITZ!Box kommen über deren Schnittstelle TR-064 dazu:
+
+- **DSL**: Störabstand und Dämpfung in beide Richtungen und was die Leitung könnte. Ein kleiner Störabstand (unter etwa 5 dB) heißt: Die Verbindung bricht leichter ab. Bei Kabel und Glasfaser entfallen diese Werte.
+- **FRITZ!OS**: ob ein Update bereitliegt.
+- **Angemeldete Geräte**: Name, Adresse, LAN oder WLAN, Gastzugang und ob das Gerät im Inventar steht. Geräte im Inventar ohne Hostnamen bekommen den aus der FRITZ!Box; vorhandene bleiben unverändert.
+
+1. In der FRITZ!Box unter *System → FRITZ!Box-Benutzer* einen eigenen Benutzer anlegen, z. B. `whatsonmynet`, mit der Berechtigung **FRITZ!Box Einstellungen** und sonst keiner, auch ohne Zugang aus dem Internet.
+2. Unter *Heimnetz → Netzwerk → Netzwerkeinstellungen* **Zugriff für Apps erlauben** einschalten (in älteren Versionen „Zugriff für Anwendungen zulassen“).
+3. In WhatsOnMyNet auf der Geräteseite unter *Internetleitung* auf **Mehr Werte mit FRITZ!Box-Benutzer** (nur Administratoren). Beim Speichern wird die Anmeldung geprüft.
+
+Gelesen wird alle 15 Minuten. Sensoren für *DSL: Störabstand Download* und *FRITZ!OS-Update* entstehen gleich mit, weitere über *Sensor anlegen*.
+
+**Sicherheit:** Die Berechtigung „FRITZ!Box Einstellungen“ erlaubt in der FRITZ!Box auch Änderungen, eine reine Leseberechtigung gibt es dort nicht. WhatsOnMyNet fragt nur Werte ab. Das Kennwort liegt verschlüsselt in der Datenbank und wird bei der Anmeldung nicht selbst übertragen (Digest). Die Verbindung läuft über TLS (Port 49443), und WhatsOnMyNet merkt sich das Zertifikat der Box: Zeigt sie ein anderes, wird nichts mehr geschickt, bis ein Administrator den Zugang neu speichert. Lehnt die Box die Anmeldung ab, fragt WhatsOnMyNet erst nach sechs Stunden wieder, damit sie sich nicht sperrt.
 
 ## Firewall: OPNsense und pfSense
 
@@ -1098,7 +1114,7 @@ Für alle, die es genau wissen wollen.
 
 | Was | Verfahren |
 |---|---|
-| Zugangsdaten für andere Systeme (SMTP, AD-Dienstkonto, SNMP-Communities und SNMPv3-Passwörter, Proxmox, Controller, Cloud, Datenbanken, Netzlaufwerke, Benachrichtigungskanäle) | **AES-256-GCM**, je Wert ein eigener zufälliger 96-Bit-Startwert (IV). GCM erkennt jede Veränderung: Ein manipulierter Wert lässt sich nicht mehr entschlüsseln. |
+| Zugangsdaten für andere Systeme (SMTP, AD-Dienstkonto, SNMP-Communities und SNMPv3-Passwörter, Proxmox, Controller, Cloud, Datenbanken, Netzlaufwerke, FRITZ!Box-Benutzer, Benachrichtigungskanäle) | **AES-256-GCM**, je Wert ein eigener zufälliger 96-Bit-Startwert (IV). GCM erkennt jede Veränderung: Ein manipulierter Wert lässt sich nicht mehr entschlüsseln. |
 | Geheimnis der Zwei-Faktor-Anmeldung | ebenfalls AES-256-GCM |
 | Passwörter lokaler Benutzer | nicht verschlüsselt, sondern gehasht: **scrypt** (N = 16384, r = 8, p = 1, 128 Bit zufälliges Salt je Passwort, 512 Bit Ergebnis). Sie lassen sich nicht zurückrechnen. |
 | Passwörter von Active-Directory-Benutzern | werden nicht gespeichert |
