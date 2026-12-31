@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht
+
+## 0.72.0 - 2026-12-31
+
 - Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt
 
 ## 0.71.0 - 2026-12-31

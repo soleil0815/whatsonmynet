@@ -1,5 +1,5 @@
 // More values of a FRITZ!Box with a user of its own (TR-064): quality of the DSL line, version of FRITZ!OS and whether
-// an update is there, the devices that are signed in to it. Read-only: only actions that begin with Get are ever asked.
+// an update is there, the devices that are signed in to it, the port forwards. Read-only: only actions that begin with Get are ever asked.
 //
 // Always over TLS (port 49443). The box has a certificate it made itself: the one shown when the access is saved is
 // kept, and from then on nothing is sent to any other. The sign-in is HTTP digest - the password itself is never sent.
@@ -9,14 +9,18 @@ import net from 'node:net';
 import { normalizeMac } from './lib/net.js';
 import { fetchTlsChain, toPem } from './auth/dccert.js';
 import { xmlText, servicePaths } from './lib/upnpxml.js';
+import { cleanForward } from './portforwards.js';
 
 export const TR064_PORT = 49443;
 const TIMEOUT_MS = 8000;
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_HOSTS = 1000;
+const MAX_FORWARDS = 300;
+const FORWARDS_MS = 30_000;
 const svc = (name) => `urn:dslforum-org:service:${name}:1`;
 const DEFAULT_PATHS = { [svc('DeviceInfo')]: '/upnp/control/deviceinfo', [svc('Hosts')]: '/upnp/control/hosts',
-  [svc('WANDSLInterfaceConfig')]: '/upnp/control/wandslifconfig1', [svc('UserInterface')]: '/upnp/control/userif' };
+  [svc('WANDSLInterfaceConfig')]: '/upnp/control/wandslifconfig1', [svc('UserInterface')]: '/upnp/control/userif',
+  [svc('WANPPPConnection')]: '/upnp/control/wanpppconn1', [svc('WANIPConnection')]: '/upnp/control/wanipconnection1' };
 
 /** Error with a reason the page has words for: auth, rights, cert, tls, tr064 */
 const reason = (code, message = code) => Object.assign(new Error(message), { reason: code });
@@ -85,10 +89,11 @@ function session({ ip, port, user, password, cert }) {
   }
   return {
     get: (path) => call('GET', path),
-    async action(paths, type, name) {
+    async action(paths, type, name, args = {}) {
       if (!/^(X_AVM-DE_)?Get[A-Za-z]+$/.test(name)) throw new Error(`only reading: ${name}`);
+      const given = Object.entries(args).map(([k, v]) => `<${k}>${Number(v)}</${k}>`).join('');
       const r = await call('POST', paths[type], { 'Content-Type': 'text/xml; charset="utf-8"', SOAPAction: `"${type}#${name}"` },
-        `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${name} xmlns:u="${type}"/></s:Body></s:Envelope>`);
+        `<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:${name} xmlns:u="${type}">${given}</u:${name}></s:Body></s:Envelope>`);
       if (r.status === 200) return r.text;
       if (xmlText(r.text, 'errorCode') === '606' || r.status === 403) throw reason('rights', `${name}: not authorized`);
       throw reason('tr064', `${name}: status ${r.status}`);
@@ -125,7 +130,36 @@ export const usableHostName = (s) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(s 
 /** "154.08.02" → "8.02" (the first number is the model) */
 const osVersion = (s) => { const v = /^\d+\.(\d+)\.(\d+)/.exec(s); return v ? `${Number(v[1])}.${v[2]}` : ''; };
 
-/** One reading with the access: { model, serial, os, update, updateVersion, dsl, hosts, missing } */
+/**
+ * The port forwards, one by one as the interface has it - complete or null: a list with holes would make known ones look
+ * new next time. PPP is the usual way in (DSL), IP the one of cable and of a box behind another router.
+ */
+async function readForwards(s, paths, missing) {
+  const out = new Map(); let answered = false; let refused = false;
+  const until = Date.now() + FORWARDS_MS;
+  for (const type of ['WANPPPConnection', 'WANIPConnection'].map(svc)) {
+    let n;
+    try { n = int(xmlText(await s.action(paths, type, 'GetPortMappingNumberOfEntries'), 'NewPortMappingNumberOfEntries')); } catch (e) {
+      if (e.reason === 'rights') { refused = true; continue; }
+      if (e.reason === 'tr064') continue;
+      return null;
+    }
+    if (n === null) continue;
+    answered = true;
+    for (let i = 0; i < Math.min(n, MAX_FORWARDS); i++) {
+      if (Date.now() > until) return null;
+      let x;
+      try { x = await s.action(paths, type, 'GetGenericPortMappingEntry', { NewPortMappingIndex: i }); } catch { return null; }
+      const f = (k) => xmlText(x, `New${k}`);
+      const e = cleanForward({ remote: f('RemoteHost'), port: f('ExternalPort'), proto: f('Protocol'), inner: f('InternalPort'), client: f('InternalClient'), enabled: f('Enabled'), descr: f('PortMappingDescription') });
+      if (e) out.set([e.proto, e.port, e.remote, e.client, e.inner].join('|'), e);
+    }
+  }
+  if (!answered && refused) missing.push('Forwards');
+  return answered ? [...out.values()] : null;
+}
+
+/** One reading with the access: { model, serial, os, update, updateVersion, dsl, hosts, forwards, missing } */
 export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
   const s = session({ ip, port, user, password, cert });
   try {
@@ -153,6 +187,7 @@ export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
       const r = await s.get(path);
       if (r.status === 200) hosts = parseHosts(r.text);
     }
+    const forwards = await readForwards(s, paths, missing);
     const os = osVersion(xmlText(info, 'NewSoftwareVersion'));
     const up = xmlText(ui, 'NewUpgradeAvailable');
     const isUp = /^up$/i.test(xmlText(dsl, 'NewStatus'));
@@ -161,6 +196,6 @@ export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
       dsl: isUp ? { marginDown: dB(xmlText(dsl, 'NewDownstreamNoiseMargin')), marginUp: dB(xmlText(dsl, 'NewUpstreamNoiseMargin')),
         attDown: dB(xmlText(dsl, 'NewDownstreamAttenuation')), attUp: dB(xmlText(dsl, 'NewUpstreamAttenuation')),
         maxDown: mbit(xmlText(dsl, 'NewDownstreamMaxRate')), maxUp: mbit(xmlText(dsl, 'NewUpstreamMaxRate')) } : null,
-      hosts, missing };
+      hosts, forwards, missing };
   } finally { s.close(); }
 }

@@ -457,7 +457,13 @@ export function createApi(ctx) {
       const m = found[i];
       return { ...x, known: !!m, how: m?.how || null, device: m && seeDeviceId(req, m.id) ? byId.get(m.id) : null };
     });
-    return { ...a, hosts, ...(req.user.role === 'admin' ? {} : { user: undefined, cert: undefined }) };
+    // where a forward leads: the device with this address, if this user may see it
+    const at = db.prepare('SELECT id, name FROM devices WHERE ip=? LIMIT 2');
+    const forwards = a.forwards && { ...a.forwards, list: a.forwards.list.map((f) => {
+      const own = at.all(f.client);
+      return { ...f, name: a.hosts.find((h) => h.ip === f.client)?.name || '', device: own.length === 1 && seeDeviceId(req, own[0].id) ? own[0] : null };
+    }) };
+    return { ...a, hosts, forwards, ...(req.user.role === 'admin' ? {} : { user: undefined, cert: undefined }) };
   };
   r.put('/devices/:id/line-access', admin, async (req, res) => {
     const id = idParam(req);
@@ -465,6 +471,12 @@ export function createApi(ctx) {
     const sensors = await ctx.autoWatch.forLine(id, req.user.language, ACCESS_PICKS);
     audit(req, 'device.lineAccess', `${db.prepare('SELECT name FROM devices WHERE id=?').pluck().get(id)} · set`);
     res.json({ access: lineAccessFor(req, id), sensors });
+  });
+  r.put('/devices/:id/line-access/forwards', admin, (req, res) => {
+    const id = idParam(req); const on = req.body?.notify === true;
+    if (!ctx.internetLine.setForwardsNotify(id, on)) throw new HttpError(404, 'err.notFound');
+    audit(req, 'device.lineAccess', `${db.prepare('SELECT name FROM devices WHERE id=?').pluck().get(id)} · new port forwards: ${on ? 'notify' : 'no message'}`);
+    res.json({ notify: on });
   });
   r.delete('/devices/:id/line-access', admin, (req, res) => {
     const id = idParam(req);
