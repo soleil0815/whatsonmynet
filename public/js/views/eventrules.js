@@ -8,6 +8,7 @@ import { state, fail, navigate } from '../app.js';
 import { pageHead, field, input, select, btn, formData, onOffSwitch } from './common.js';
 import { lockForEditing, isReadOnly } from './failover.js';
 import { sevLabel } from './events.js';
+import { slug } from '../md.js';
 
 // The two shapes of an access log line; the first group is the address of the visitor
 //   203.0.113.9 - - [31/Dec/2026:12:00:00 +0100] "GET /x HTTP/1.1" 401 …
@@ -17,6 +18,18 @@ const WEB = {
   get any() { return this.status('\\d{3}'); },
   // errors of the server: the key is the site, where the line names it
   site: '\\] "[^"]*" 5\\d\\d |\\] [^"\\]]*5\\d\\d - [A-Z]+ https? (\\S+) "',
+  // signing in = POST to one of these addresses. Counted whatever the answer is: many programs answer a wrong password
+  // with 200 or a redirect (WordPress, Nextcloud, Synology), others with 400 or 401. The addresses:
+  //   …/login (Nextcloud, ownCloud, Gitea, Grafana, Immich, Paperless, UniFi, n8n …), wp-login.php and xmlrpc.php
+  //   (WordPress), connect/token (Bitwarden, Vaultwarden), auths/signin (Open WebUI), auth/login_flow (Home Assistant),
+  //   AuthenticateByName (Jellyfin, Emby), access/ticket (Proxmox), users/sign_in (GitLab), api/auth (Portainer),
+  //   api/tokens (Nginx Proxy Manager), flows/executor (authentik), firstfactor (Authelia), login-actions/authenticate
+  //   (Keycloak), logon (ownCloud Infinite Scale), SYNO.API.Auth (Synology), authLogin.cgi (QNAP), auth.owa (Exchange),
+  //   login_sid.lua (FRITZ!Box), _task=login (Roundcube)
+  get signIn() {
+    const path = '[^ "]*(?:/(?:login|log_in|signin|sign_in|logon|authenticate|authenticatebyname|firstfactor|login_sid\\.lua|authlogin\\.cgi|(?:wp-)?login\\.php|xmlrpc\\.php|(?:auth|login)\\.cgi|auth\\.owa|access/ticket|connect/token|api/auth|api/tokens)/?(?=[ ?"])|/auth/login_flow/|/flows/executor/|api=SYNO\\.API\\.Auth(?![.\\w])|_task=login)';
+    return `(?:^|\\s)([0-9a-f.:]+) \\S+ \\S+ \\[[^\\]]+\\] "POST (?=${path})| - POST https? \\S+ "(?=${path})[^"]*" \\[Client ([^\\]]+)\\]`;
+  },
   // what only somebody asks for who looks for a hole; at most 20 words
   scan: ['/.env', '/.git/', '/.aws/', '/.ssh/', '/.svn/', 'wp-login.php', 'xmlrpc.php', 'wp-config', '/phpmyadmin', '/pma/', '/cgi-bin/', '/vendor/phpunit', '/actuator/', '/boaform/', '/etc/passwd', 'eval-stdin.php', '/.vscode/', '/server-status', '/HNAP1', '/solr/admin'],
 };
@@ -51,8 +64,13 @@ export const RULE_PRESETS = [
   // Web servers and reverse proxies: the usual access log ("combined" of nginx and Apache, also Traefik) and the format of
   // the Nginx Proxy Manager. The sender is always the proxy, so it is counted per address of the visitor (the key)
   ['webLogin', { kind: 'syslog', words: ['401', '403'], regex: WEB.status('40[13]') }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  ['webGuess', { kind: 'syslog', words: ['POST'], regex: WEB.signIn }, { count: { n: 10, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   ['webScan', { kind: 'syslog', words: WEB.scan, regex: WEB.any }, { count: { n: 3, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   ['webErrors', { kind: 'syslog', regex: WEB.site }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  // refused sign-ins at a NAS, from its own syslog: Synology, QNAP (QuLog), TrueNAS (audit), Unraid, openmediavault, and
+  // PAM as many Linux systems have it. The key is the address it came from
+  ['nasLogin', { kind: 'syslog', regex: '(?:User|Benutzer) \\[[^\\]]*\\][^\\[]{0,30}\\[([0-9a-f.:]+)\\].{0,200}(?:failed to|konnte|fehlgeschlagen|gescheitert)|Source IP: ([0-9a-f.:]+),.{0,400}Action: (?:Login Fail|Failed to log)|"addr": ?"([^"]+)".{0,900}"event": ?"AUTHENTICATION".{0,900}"success": ?false|Unsuccessful login user \\S+ from ([0-9a-f.:]+)|Unauthorized login attempt from ([0-9a-f.:]+)|authentication failure;.{0,200}rhost=([0-9a-f.:]+)' },
+    { count: { n: 5, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   ['portDown', { regex: 'port\\s*(\\d+)\\D*down' }, { state: { open: true, closeRegex: 'port\\s*(\\d+)\\D*up', notifyClose: true } }],
   ['upsBattery', { words: ['on battery', 'auf Batterie'] }, { state: { open: true, closeWords: ['on line', 'online', 'on mains', 'Netzbetrieb'], notifyClose: true } }],
 ];
@@ -148,7 +166,7 @@ export async function openRuleForm(rule, done, preset = null) {
     notWords: input('notWords', list(m0.notWords), { autocomplete: 'off' }),
     kind: select('kind', [['', t('er.f.kindAll')], ['syslog', 'Syslog'], ['trap', 'SNMP-Traps']], m0.kind || ''),
     maxSeverity: select('maxSeverity', [['7', t('ev.f.all')], ['4', t('ev.f.warning')], ['3', t('ev.f.err')], ['2', t('ev.f.crit')]], String(m0.maxSeverity ?? 7)),
-    regex: input('regex', m0.regex || '', { placeholder: 'Port (\\d+) link down', autocomplete: 'off', spellcheck: 'false', class: 'mono', maxlength: 300 }),
+    regex: input('regex', m0.regex || '', { placeholder: 'Port (\\d+) link down', autocomplete: 'off', spellcheck: 'false', class: 'mono', maxlength: 1000 }),
   };
   // counting and open events
   const o = {
@@ -159,7 +177,7 @@ export async function openRuleForm(rule, done, preset = null) {
     open: h('input', { type: 'checkbox', name: 'open', checked: !!s0.open }),
     closeWords: input('closeWords', list(s0.closeWords), { autocomplete: 'off' }),
     closeIds: input('closeIds', s0.closeIds || '', { autocomplete: 'off', class: 'mono' }),
-    closeRegex: input('closeRegex', s0.closeRegex || '', { placeholder: 'Port (\\d+) link up', autocomplete: 'off', spellcheck: 'false', class: 'mono', maxlength: 300 }),
+    closeRegex: input('closeRegex', s0.closeRegex || '', { placeholder: 'Port (\\d+) link up', autocomplete: 'off', spellcheck: 'false', class: 'mono', maxlength: 1000 }),
     expireHours: input('expireHours', s0.expireHours ?? 0, { type: 'number', min: 0, max: 720 }),
     notifyClose: h('input', { type: 'checkbox', name: 'notifyClose', checked: !!s0.notifyClose }),
   };
@@ -173,8 +191,12 @@ export async function openRuleForm(rule, done, preset = null) {
   o.open.addEventListener('change', syncState); syncState();
   const name = input('name', v.name, { required: true, maxlength: 120 });
   const presetSel = rule ? null : select('preset', [['', t('er.f.presetNone')], ...RULE_PRESETS.map(([k]) => [k, t(`er.p.${k}`)])], '');
+  // rules for websites need the log of the reverse proxy: how to get it here is in the manual, per system
+  const webHint = h('div', { class: 'full note', hidden: true }, h('div', {}, t('er.f.webHint'), ' ',
+    h('a', { href: `/help#${slug(t('er.f.webHelp'))}`, target: '_blank', rel: 'noopener' }, t('er.f.webLink'))));
   presetSel?.addEventListener('change', () => {
     const p = RULE_PRESETS.find(([k]) => k === presetSel.value);
+    webHint.hidden = !presetSel.value.startsWith('web');
     if (!p) return;
     const m = { eventIds: '', source: '', channel: '', from: '', words: '', notWords: '', kind: '', maxSeverity: '7', regex: '', ...p[1] };
     for (const [k, el] of Object.entries(f)) el.value = list(m[k] ?? '');
@@ -212,6 +234,7 @@ export async function openRuleForm(rule, done, preset = null) {
   }
   const form = h('form', { class: 'form-grid' },
     presetSel ? h('div', { class: 'full' }, field(t('er.f.preset'), presetSel, t('er.f.presetHint'))) : null,
+    webHint,
     h('div', { class: 'full' }, field(t('er.name'), name)),
     h('h3', { class: 'full section-title', style: { margin: '6px 0 0' } }, t('er.f.which')),
     field(t('er.f.eventIds'), f.eventIds, t('er.f.eventIdsHint')),

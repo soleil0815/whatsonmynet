@@ -399,17 +399,18 @@ Under *Messages → Event rules* you set which messages go where - **apart from 
 
 ### Websites and reverse proxy: noticing attempted attacks
 
-A reverse proxy (Nginx Proxy Manager, nginx, Apache, Traefik) sees every request to your websites. When it sends its access log by syslog, WhatsOnMyNet reports what stands out. **Nothing is blocked by this** - tools such as CrowdSec or fail2ban at the proxy do that.
+A reverse proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) sees every request to your websites. When it sends its access log by syslog, WhatsOnMyNet reports what stands out. **Nothing is blocked by this** - tools such as CrowdSec or fail2ban at the proxy do that.
 
 **Nginx Proxy Manager:** create two files in its data folder, under `data/nginx/custom/`. The web interface cannot do this.
 
-1. `http_top.conf` - decides what is sent: only errors (status 4xx and 5xx) and requests for well-known attack paths. Normal requests stay at the proxy, which saves space and visitor data.
+1. `http_top.conf` - decides what is sent: only errors (status 4xx and 5xx), attempts to sign in and requests for well-known attack paths. Normal requests stay at the proxy, which saves space and visitor data.
 
 ```
-map "$status $request_uri" $womn {
+map "$status $request_method $request_uri" $womn {
     default 0;
     "~^[45]" 1;
     "~*(/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd)" 1;
+    "~* POST [^ ]*(log_?in|logon|sign_?in|auth|/ticket|/token|xmlrpc|firstfactor)" 1;
 }
 ```
 
@@ -422,15 +423,96 @@ access_log syslog:server=10.0.10.20:1514,tag=npm proxy if=$womn;
 3. Check and reload: `docker exec <container> nginx -t`, then `docker exec <container> nginx -s reload`. The proxy manager's own log goes on unchanged.
 4. In WhatsOnMyNet switch on syslog (UDP) in the receiving settings of the messages.
 
-**nginx without the proxy manager:** the same `map` into the `http` block, and into the `server` block `access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;` - an `access_log` that already stands there stays next to it; one that came from the `http` block so far has to be named again in the `server` block. **Apache and Traefik** write the same format (*combined*) but do not send it themselves: there rsyslog or Fluent Bit reads the log file. **Caddy** writes JSON; the ready-made rules do not fit it.
+5. Otherwise the sender is shown as the ID of the container (e.g. `e9662a841870`), and it changes whenever the container is built anew. For a readable name add the line `hostname: npm` to the proxy manager in `docker-compose.yml`, indented like `image:`, and run `docker compose up -d`.
+
+**How to check, with every system:** switch on syslog (UDP) in the receiving settings of the messages, then open one of your websites with `/.env` at the end. The request shows up under *Messages* shortly after (with Traefik only if the site answers with an error such as 404). In all examples `10.0.10.20` stands for the WhatsOnMyNet server.
+
+**nginx without the proxy manager** (also SWAG and others based on nginx): the same `map` as above into the `http` block, and this line into the `server` block:
+
+```
+access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;
+```
+
+An `access_log` that already stands in the `server` block stays next to it. One that came from the `http` block so far has to be named again in the `server` block, otherwise nginx no longer writes a log of its own there. Then `nginx -t` and reload.
+
+**Traefik** (in Docker): switch on the access log in `docker-compose.yml`, errors only, and Docker passes it on. Add these lines to the service `traefik`, then `docker compose up -d`:
+
+```
+services:
+  traefik:
+    command:
+      - --accesslog=true
+      - --accesslog.filters.statuscodes=400-599
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "udp://10.0.10.20:1514"
+        tag: traefik
+```
+
+If you set up Traefik with a `traefik.yml`, put the two `accesslog` lines there (`accessLog:` → `filters:` → `statusCodes: ["400-599"]`); Traefik does not allow mixing both. Traefik can only filter by status: sign-in attempts and attack paths a site answers without an error are therefore missing. If you need them, leave out the line with `filters` - but then every request arrives. Traefik's own messages arrive in WhatsOnMyNet this way too.
+
+**Caddy:** at the top of the `Caddyfile`, before the sites:
+
+```
+(womn) {
+    log {
+        output net udp/10.0.10.20:1514
+        format filter {
+            wrap json
+            fields {
+                request>headers delete
+                resp_headers delete
+            }
+        }
+    }
+}
+```
+
+and the line `import womn` into every site to be watched. If the site already has a `log` of its own, both get a name (`log womn {` in the example, `log file {` in your own), otherwise Caddy does not accept them. Then `caddy reload`. Caddy cannot leave out normal requests; WhatsOnMyNet still keeps only errors, sign-in attempts and attack paths from Caddy.
+
+**Apache** (Debian, Ubuntu): into the `VirtualHost`, next to the existing `CustomLog`:
+
+```
+CustomLog "|/usr/bin/logger -n 10.0.10.20 -P 1514 -d -t apache" combined "expr=%{REQUEST_STATUS} -ge 400 || %{REQUEST_URI} =~ m#/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd#i || (%{REQUEST_METHOD} == 'POST' && %{THE_REQUEST} =~ m#log_?in|logon|sign_?in|auth|/ticket|/token|xmlrpc|firstfactor#i)"
+```
+
+Then `apachectl configtest` and reload. Apache starts the program `logger` for this (package *bsdutils*, always there).
+
+**HAProxy:** into the `frontend` section. Remove an existing `option httplog` there, it sets another format. If HAProxy already writes a log of its own, format and selection apply to it as well:
+
+```
+log 10.0.10.20:1514 local0
+log-format "%ci - - [%trl] %{+Q}r %ST %B \"-\" \"-\""
+http-request set-var(txn.womn) bool(true) if { path_sub -i /.env /.git/ /.aws/ wp-login.php xmlrpc.php phpmyadmin /cgi-bin/ /etc/passwd }
+http-request set-var(txn.womn) bool(true) if METH_POST { url_sub -i login log_in logon signin sign_in auth /ticket /token xmlrpc firstfactor }
+http-response set-log-level silent if { status lt 400 } !{ var(txn.womn) -m bool }
+```
+
+Then `haproxy -c -f /etc/haproxy/haproxy.cfg` and reload.
+
+Other systems work too when they send the common format *combined* by syslog. With the proxy manager and Caddy the line also names the website, with the others it does not.
 
 **Ready-made rules** (new event rule):
 
 - **Refused requests:** from 20 times 401 or 403 in 10 minutes from one address - someone is trying passwords.
+- **Many sign-in attempts:** from 10 in 10 minutes from one address, whatever the site answers - many programs do not answer a wrong password with an error. Recognised are the sign-in addresses of Nextcloud, ownCloud, WordPress, Bitwarden/Vaultwarden, Open WebUI, Home Assistant, Jellyfin/Emby, Immich, Paperless, Gitea/Forgejo, GitLab, Grafana, Portainer, Proxmox, Nginx Proxy Manager, UniFi, authentik, Authelia, Keycloak, Roundcube, Exchange (OWA), Synology, QNAP and FRITZ!Box, and any other that ends in `/login`, `/signin` or `/logon`. When many people sit behind one address (e.g. an office), raise the number. Some sites also send to their sign-in address without a password, e.g. to prolong a session.
 - **Looking for holes:** from 3 requests in 10 minutes from one address for files such as `.env`, `wp-login.php` or `.git`. Bots do this to every public site all the time. If the site answers 404, nothing happened; this rule best goes to a quiet channel such as email.
-- **Server errors:** from 20 answers 5xx in 10 minutes, with the proxy manager per website - the application behind it is in trouble.
+- **Server errors:** from 20 answers 5xx in 10 minutes, with the proxy manager and Caddy per website - the application behind it is in trouble.
 
 Each address is reported only once as long as it goes on; after an hour of quiet the event closes. More than 20 notifications an hour go out collected. Some programs (e.g. sync clients) get many 401 in normal work: then raise the number, or enter their address under *Text contains none of*. When all requests show the same address such as `172.17.0.1`, the proxy does not see the real visitors in the Docker network; then nothing can be counted per visitor. IP addresses of visitors are personal data - they are deleted after the retention time that is set.
+
+### Failed sign-ins at a NAS
+
+The ready-made rule *NAS: failed sign-ins* counts per address they came from, from 5 in 10 minutes. It reads what the NAS itself sends by syslog, so it also notices attempts over SMB or from your own network. Switch it on once at the NAS; the target is the WhatsOnMyNet server, port 1514, UDP:
+
+- **Synology:** *Log Center → Log Sending*, format BSD (RFC 3164).
+- **QNAP:** *QuLog Center → QuLog Service → Log Sender → Send to Syslog Server*, with the **access log** as log type too, format RFC 3164.
+- **TrueNAS:** *System → Advanced Settings → Syslog*, with the audit logs included if offered.
+- **Unraid:** *Settings → Syslog Server*, remote server. **openmediavault:** *Diagnostics → System Logs → Remote*.
+- **UGREEN and Asustor:** it is not documented that they send their sign-ins by syslog. If they can be reached through a reverse proxy, the rule *Many sign-in attempts* helps.
+
+The wording is up to the maker and can change with version and language. So sign in wrongly once on purpose and use the test with the messages of the last 7 days in the form of the rule.
 
 ### How much space do the messages need?
 

@@ -398,17 +398,18 @@ Unter *Meldungen → Ereignisregeln* legst du fest, welche Meldungen wohin gehen
 
 ### Webseiten und Reverse Proxy: Angriffsversuche erkennen
 
-Ein Reverse Proxy (Nginx Proxy Manager, nginx, Apache, Traefik) sieht jeden Zugriff auf deine Webseiten. Schickt er sein Zugriffsprotokoll per Syslog, meldet WhatsOnMyNet Auffälligkeiten. **Blockiert wird dadurch nichts** - dafür sind Werkzeuge wie CrowdSec oder fail2ban am Proxy da.
+Ein Reverse Proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) sieht jeden Zugriff auf deine Webseiten. Schickt er sein Zugriffsprotokoll per Syslog, meldet WhatsOnMyNet Auffälligkeiten. **Blockiert wird dadurch nichts** - dafür sind Werkzeuge wie CrowdSec oder fail2ban am Proxy da.
 
 **Nginx Proxy Manager:** zwei Dateien im Datenordner anlegen, unter `data/nginx/custom/`. In der Weboberfläche geht das nicht.
 
-1. `http_top.conf` - legt fest, was geschickt wird: nur Fehler (Status 4xx und 5xx) und Aufrufe bekannter Angriffspfade. Normale Zugriffe bleiben beim Proxy, das spart Platz und Besucherdaten.
+1. `http_top.conf` - legt fest, was geschickt wird: nur Fehler (Status 4xx und 5xx), Anmeldeversuche und Aufrufe bekannter Angriffspfade. Normale Zugriffe bleiben beim Proxy, das spart Platz und Besucherdaten.
 
 ```
-map "$status $request_uri" $womn {
+map "$status $request_method $request_uri" $womn {
     default 0;
     "~^[45]" 1;
     "~*(/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd)" 1;
+    "~* POST [^ ]*(log_?in|logon|sign_?in|auth|/ticket|/token|xmlrpc|firstfactor)" 1;
 }
 ```
 
@@ -421,15 +422,96 @@ access_log syslog:server=10.0.10.20:1514,tag=npm proxy if=$womn;
 3. Prüfen und neu laden: `docker exec <Container> nginx -t`, danach `docker exec <Container> nginx -s reload`. Das eigene Protokoll des Proxy Managers läuft unverändert weiter.
 4. In WhatsOnMyNet unter *Meldungen → Empfang einstellen* Syslog (UDP) einschalten.
 
-**nginx ohne Proxy Manager:** dieselbe `map` in den `http`-Block, in den `server`-Block `access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;` - steht dort schon ein eigenes `access_log`, bleibt es daneben stehen; kam es bisher aus dem `http`-Block, muss es im `server`-Block noch einmal genannt werden. **Apache und Traefik** schreiben dasselbe Format (*combined*), schicken es aber nicht selbst: Dort liest rsyslog oder Fluent Bit die Protokolldatei. **Caddy** schreibt JSON, dafür passen die fertigen Regeln nicht.
+5. Als Absender steht sonst die Kennung des Containers da (z. B. `e9662a841870`), und sie ändert sich bei jedem Neuaufbau. Für einen lesbaren Namen in der `docker-compose.yml` beim Proxy Manager, gleich eingerückt wie `image:`, die Zeile `hostname: npm` ergänzen und `docker compose up -d` ausführen.
+
+**So prüfst du es, bei jedem System:** Syslog (UDP) unter *Meldungen → Empfang einstellen* einschalten, dann eine deiner Webseiten mit `/.env` am Ende aufrufen. Der Aufruf erscheint kurz darauf unter *Meldungen* (bei Traefik nur, wenn die Seite dabei mit einem Fehler wie 404 antwortet). In allen Beispielen steht `10.0.10.20` für den WhatsOnMyNet-Server.
+
+**nginx ohne Proxy Manager** (auch SWAG und andere auf nginx-Basis): dieselbe `map` wie oben in den `http`-Block, in den `server`-Block diese Zeile:
+
+```
+access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;
+```
+
+Steht im `server`-Block schon ein `access_log`, bleibt es daneben stehen. Kam es bisher aus dem `http`-Block, muss es im `server`-Block noch einmal genannt werden, sonst schreibt nginx dort kein eigenes Protokoll mehr. Danach `nginx -t` und neu laden.
+
+**Traefik** (in Docker): In der `docker-compose.yml` das Zugriffsprotokoll einschalten, nur Fehler, und Docker schickt es weiter. Diese Zeilen beim Dienst `traefik` ergänzen, danach `docker compose up -d`:
+
+```
+services:
+  traefik:
+    command:
+      - --accesslog=true
+      - --accesslog.filters.statuscodes=400-599
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "udp://10.0.10.20:1514"
+        tag: traefik
+```
+
+Wer Traefik über eine `traefik.yml` einstellt, trägt die beiden `accesslog`-Zeilen dort ein (`accessLog:` → `filters:` → `statusCodes: ["400-599"]`); beides mischen geht bei Traefik nicht. Traefik kann nur nach Status filtern: Anmeldeversuche und Angriffspfade, auf die eine Seite ohne Fehler antwortet, fehlen deshalb. Wer sie braucht, lässt die Zeile mit `filters` weg - dann kommt aber jeder Zugriff an. Auch Traefiks eigene Meldungen kommen so in WhatsOnMyNet an.
+
+**Caddy:** Oben ins `Caddyfile`, vor die Seiten:
+
+```
+(womn) {
+    log {
+        output net udp/10.0.10.20:1514
+        format filter {
+            wrap json
+            fields {
+                request>headers delete
+                resp_headers delete
+            }
+        }
+    }
+}
+```
+
+und in jede Seite, die überwacht werden soll, die Zeile `import womn`. Hat die Seite schon ein eigenes `log`, bekommen beide einen Namen (`log womn {` im Beispiel, `log datei {` im eigenen), sonst nimmt Caddy sie nicht an. Danach `caddy reload`. Caddy kann normale Zugriffe nicht weglassen; WhatsOnMyNet speichert von Caddy trotzdem nur Fehler, Anmeldeversuche und Angriffspfade.
+
+**Apache** (Debian, Ubuntu): in den `VirtualHost`, neben das vorhandene `CustomLog`:
+
+```
+CustomLog "|/usr/bin/logger -n 10.0.10.20 -P 1514 -d -t apache" combined "expr=%{REQUEST_STATUS} -ge 400 || %{REQUEST_URI} =~ m#/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd#i || (%{REQUEST_METHOD} == 'POST' && %{THE_REQUEST} =~ m#log_?in|logon|sign_?in|auth|/ticket|/token|xmlrpc|firstfactor#i)"
+```
+
+Danach `apachectl configtest` und neu laden. Apache startet dafür das Programm `logger` (Paket *bsdutils*, dort immer vorhanden).
+
+**HAProxy:** in den `frontend`-Abschnitt. Ein vorhandenes `option httplog` dort entfernen, es legt sonst ein anderes Format fest. Schreibt HAProxy schon ein eigenes Protokoll, gelten Format und Auswahl auch dafür:
+
+```
+log 10.0.10.20:1514 local0
+log-format "%ci - - [%trl] %{+Q}r %ST %B \"-\" \"-\""
+http-request set-var(txn.womn) bool(true) if { path_sub -i /.env /.git/ /.aws/ wp-login.php xmlrpc.php phpmyadmin /cgi-bin/ /etc/passwd }
+http-request set-var(txn.womn) bool(true) if METH_POST { url_sub -i login log_in logon signin sign_in auth /ticket /token xmlrpc firstfactor }
+http-response set-log-level silent if { status lt 400 } !{ var(txn.womn) -m bool }
+```
+
+Danach `haproxy -c -f /etc/haproxy/haproxy.cfg` und neu laden.
+
+Andere Systeme gehen auch, wenn sie das verbreitete Format *combined* per Syslog schicken. Beim Proxy Manager und bei Caddy nennt die Zeile auch die Webseite, bei den anderen nicht.
 
 **Fertige Regeln** (*Meldungen → Ereignisregeln → Neue Regel*):
 
 - **Abgelehnte Zugriffe:** ab 20-mal 401 oder 403 in 10 Minuten von einer Adresse - jemand probiert Passwörter.
+- **Viele Anmeldeversuche:** ab 10 in 10 Minuten von einer Adresse, egal wie die Seite antwortet - viele Programme beantworten ein falsches Passwort nicht mit einem Fehler. Erkannt werden die Anmeldeadressen von Nextcloud, ownCloud, WordPress, Bitwarden/Vaultwarden, Open WebUI, Home Assistant, Jellyfin/Emby, Immich, Paperless, Gitea/Forgejo, GitLab, Grafana, Portainer, Proxmox, Nginx Proxy Manager, UniFi, authentik, Authelia, Keycloak, Roundcube, Exchange (OWA), Synology, QNAP und FRITZ!Box, dazu jede andere, die auf `/login`, `/signin` oder `/logon` endet. Sitzen viele Leute hinter einer Adresse (z. B. ein Büro), die Zahl erhöhen. Manche Seiten schicken auch ohne Passwort an ihre Anmeldeadresse, z. B. zum Verlängern der Sitzung.
 - **Suche nach Lücken:** ab 3 Aufrufen in 10 Minuten von einer Adresse nach Dateien wie `.env`, `wp-login.php` oder `.git`. Das machen Bots bei jeder öffentlichen Seite ständig. Antwortet die Seite mit 404, ist nichts passiert; am besten geht diese Regel an einen ruhigen Kanal wie E-Mail.
-- **Serverfehler:** ab 20 Antworten 5xx in 10 Minuten, beim Proxy Manager je Webseite - die Anwendung dahinter ist gestört.
+- **Serverfehler:** ab 20 Antworten 5xx in 10 Minuten, beim Proxy Manager und bei Caddy je Webseite - die Anwendung dahinter ist gestört.
 
 Jede Adresse wird nur einmal gemeldet, solange sie weitermacht; nach einer Stunde Ruhe schließt sich das Ereignis. Mehr als 20 Meldungen in der Stunde gehen gesammelt hinaus. Manche Programme (z. B. Abgleich-Clients) bekommen beim normalen Arbeiten viele 401: Dann die Zahl erhöhen oder ihre Adresse unter *Text enthält keins davon* eintragen. Steht bei allen Zugriffen dieselbe Adresse wie `172.17.0.1`, sieht der Proxy im Docker-Netz die echten Besucher nicht; dann lässt sich nicht je Besucher zählen. IP-Adressen von Besuchern sind personenbezogene Daten - sie werden nach der eingestellten Aufbewahrungszeit gelöscht.
+
+### Fehlgeschlagene Anmeldungen am NAS
+
+Die fertige Regel *NAS: fehlgeschlagene Anmeldungen* zählt je Adresse, von der es kam, ab 5 in 10 Minuten. Sie liest, was das NAS selbst per Syslog schickt, und bemerkt deshalb auch Versuche über SMB oder aus dem eigenen Netz. Einmal am NAS einschalten, Ziel ist der WhatsOnMyNet-Server, Port 1514, UDP:
+
+- **Synology:** *Protokoll-Center → Protokolle senden*, Format BSD (RFC 3164).
+- **QNAP:** *QuLog Center → QuLog-Dienst → Protokollsender → An Syslog-Server senden*, als Protokolltyp auch das **Zugriffsprotokoll**, Format RFC 3164.
+- **TrueNAS:** *System → Erweiterte Einstellungen → Syslog*, dort auch die Audit-Protokolle mitschicken, falls angeboten.
+- **Unraid:** *Settings → Syslog Server*, entfernter Server. **openmediavault:** *Diagnose → Systemprotokolle → Entfernt*.
+- **UGREEN und Asustor:** Dafür ist nicht dokumentiert, dass sie ihre Anmeldungen per Syslog verschicken. Sind sie über einen Reverse Proxy erreichbar, hilft die Regel *Viele Anmeldeversuche*.
+
+Den Wortlaut bestimmt der Hersteller, er kann sich mit Version und Sprache ändern. Deshalb einmal absichtlich falsch anmelden und im Formular der Regel **Mit den Meldungen der letzten 7 Tage testen**.
 
 ### Wie viel Platz brauchen die Meldungen?
 
