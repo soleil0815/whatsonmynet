@@ -112,6 +112,12 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   const p = preset('webLogin');
   const made = rules.create({ name: 'Web', match: p[1], channels: [1], count: { ...p[2].count, n: 5 }, state: p[2].state, max_per_hour: 3 });
   assert.equal(made.count.perKey, true);
+  assert.equal(made.preset, '');
+  const kept = rules.create({ name: 'Tmp', preset: 'webScan', match: p[1], channels: [1], enabled: false });
+  rules.setEnabled(kept.id, true); rules.update(kept.id, { name: 'Umbenannt' });
+  assert.equal(rules.get(kept.id).preset, 'webScan', 'known as ready-made after renaming and switching');
+  assert.equal(rules.create({ name: 'x', preset: '<b>', match: p[1], channels: [1], enabled: false }).preset, '');
+  rules.remove(kept.id);
   rules.start();
   const put = db.prepare("INSERT INTO events_in(at,kind,source_ip,severity,host,app,text) VALUES(?,'syslog','10.0.10.8',6,'proxy','npm',?)");
   const hit = (ip, n = 1) => { for (let i = 0; i < n; i++) { const r = row(npm(ip, 401, '/')); const at = new Date(t += 1000).toISOString(); rules.onEvent({ ...r, at, id: Number(put.run(at, r.text).lastInsertRowid), device_id: null }); } };

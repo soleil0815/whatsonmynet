@@ -77,11 +77,20 @@ export const RULE_PRESETS = [
 
 const list = (a) => (Array.isArray(a) ? a.join(', ') : a || '');
 
+/** The ready-made rule this one was made from: as stored, or (made before that was kept) by its unchanged name */
+const presetOf = (r) => RULE_PRESETS.find(([k]) => k === r.preset || (!r.preset && r.name === t(`er.p.${k}`)));
+
+/** Asks and deletes; true when it is gone */
+async function removeRule(r) {
+  if (!await confirmDialog(t('delete'), t(presetOf(r) ? 'er.deletePreset' : 'er.deleteConfirm', { name: r.name }), t('delete'), t('cancel'), { danger: true })) return false;
+  try { await del(`/event-rules/${r.id}`); toast(t('deleted')); return true; } catch (e) { fail(e); return false; }
+}
+
 /** Long lists and expressions only begin here - all of it is in the form */
 const brief = (a) => (Array.isArray(a) && a.length > 6 ? `${a.slice(0, 5).join(', ')}, … (+${a.length - 5})` : list(a));
 
 /** A rule in one line: what it picks */
-function summary(m) {
+function summary(m, preset = null) {
   const parts = [];
   if (m.eventIds) parts.push(t('er.sum.ids', { ids: m.eventIds }));
   if (m.source) parts.push(t('er.sum.source', { v: m.source }));
@@ -91,7 +100,8 @@ function summary(m) {
   if (m.notWords?.length) parts.push(t('er.sum.not', { v: list(m.notWords) }));
   if (m.kind) parts.push(m.kind === 'trap' ? 'Traps' : 'Syslog');
   if ((m.maxSeverity ?? 7) < 7) parts.push(t('er.sum.sev', { v: sevLabel(m.maxSeverity) }));
-  if (m.regex) parts.push(t('er.sum.regex', { v: m.regex.length > 50 ? `${m.regex.slice(0, 40)}…` : m.regex }));
+  // (the expression of a ready-made rule says nothing its name does not)
+  if (m.regex && !(preset && preset[1].regex === m.regex)) parts.push(t('er.sum.regex', { v: m.regex.length > 50 ? `${m.regex.slice(0, 40)}…` : m.regex }));
   return parts.join(' · ');
 }
 /** Counting and open events in one line */
@@ -121,7 +131,7 @@ export async function renderEventRules(main) {
           toast(t(on ? 'switch.onDone' : 'switch.offDone', { name: r.name })); load();
         } })),
         h('td', {}, h('span', { class: 'name' }, r.name),
-          h('div', { class: 'sub' }, summary(r.match)),
+          h('div', { class: 'sub' }, summary(r.match, presetOf(r))),
           extras(r) ? h('div', { class: 'sub' }, extras(r)) : null,
           r.disabled_reason ? h('div', { class: 'sub bad-text' }, t('er.slowOff')) : null,
           r.blocked?.length ? h('div', { class: 'sub bad-text' }, t('er.blocked', { ids: r.blocked.join(', ') })) : null),
@@ -135,10 +145,8 @@ export async function renderEventRules(main) {
           r.failed24h ? h('div', { class: 'sub bad-text' }, t('er.failed', { n: r.failed24h })) : null),
         h('td', { class: 'min nowrap' }, isReadOnly() ? null : [
           btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => openRuleForm(r, load) }, 'edit'),
-          btn(t('delete'), { class: 'btn btn-sm btn-ghost', onclick: async () => {
-            if (!await confirmDialog(t('delete'), t('er.deleteConfirm', { name: r.name }), t('delete'), t('cancel'), { danger: true })) return;
-            try { await del(`/event-rules/${r.id}`); toast(t('deleted')); load(); } catch (e) { fail(e); }
-          } }, 'trash')])))))))
+          // a ready-made one is switched off here; deleting it is in its form, not next to "Edit"
+          presetOf(r) ? h('div', { class: 'sub' }, t('er.isPreset')) : btn(t('delete'), { class: 'btn btn-sm btn-ghost', onclick: async () => { if (await removeRule(r)) load(); } }, 'trash')])))))))
       : h('div', { class: 'panel panel-pad' }, h('p', { class: 'muted', style: { margin: '0 0 10px' } }, t('er.none')),
         isReadOnly() ? null : btn(t('er.new'), { class: 'btn btn-primary btn-sm', onclick: () => openRuleForm(null, load) }, 'plus')));
     lockForEditing(body);
@@ -194,10 +202,9 @@ export async function openRuleForm(rule, done, preset = null) {
   // rules for websites need the log of the reverse proxy: how to get it here is in the manual, per system
   const webHint = h('div', { class: 'full note', hidden: true }, h('div', {}, t('er.f.webHint'), ' ',
     h('a', { href: `/help#${slug(t('er.f.webHelp'))}`, target: '_blank', rel: 'noopener' }, t('er.f.webLink'))));
-  presetSel?.addEventListener('change', () => {
-    const p = RULE_PRESETS.find(([k]) => k === presetSel.value);
-    webHint.hidden = !presetSel.value.startsWith('web');
-    if (!p) return;
+  const own = rule ? presetOf(rule) : null;
+  webHint.hidden = !own?.[0].startsWith('web');
+  function fillFrom(p) {
     const m = { eventIds: '', source: '', channel: '', from: '', words: '', notWords: '', kind: '', maxSeverity: '7', regex: '', ...p[1] };
     for (const [k, el] of Object.entries(f)) el.value = list(m[k] ?? '');
     const x = p[2] || {};
@@ -205,6 +212,12 @@ export async function openRuleForm(rule, done, preset = null) {
     o.open.checked = !!x.state?.open; o.closeWords.value = list(x.state?.closeWords); o.closeIds.value = x.state?.closeIds || '';
     o.closeRegex.value = x.state?.closeRegex || ''; o.expireHours.value = String(x.state?.expireHours ?? 0); o.notifyClose.checked = !!x.state?.notifyClose;
     syncState();
+  }
+  presetSel?.addEventListener('change', () => {
+    const p = RULE_PRESETS.find(([k]) => k === presetSel.value);
+    webHint.hidden = !presetSel.value.startsWith('web');
+    if (!p) return;
+    fillFrom(p);
     if (!name.value.trim() || RULE_PRESETS.some(([k]) => name.value === t(`er.p.${k}`))) name.value = t(`er.p.${p[0]}`);
   });
   const selected = new Set(v.channels || []);
@@ -234,6 +247,7 @@ export async function openRuleForm(rule, done, preset = null) {
   }
   const form = h('form', { class: 'form-grid' },
     presetSel ? h('div', { class: 'full' }, field(t('er.f.preset'), presetSel, t('er.f.presetHint'))) : null,
+    own ? h('div', { class: 'full note' }, h('div', {}, t('er.f.fromPreset'), ' ', h('button', { type: 'button', class: 'btn-link', onclick: () => { fillFrom(own); toast(t('er.f.restored')); } }, t('er.f.restore')))) : null,
     webHint,
     h('div', { class: 'full' }, field(t('er.name'), name)),
     h('h3', { class: 'full section-title', style: { margin: '6px 0 0' } }, t('er.f.which')),
@@ -263,7 +277,7 @@ export async function openRuleForm(rule, done, preset = null) {
     h('div', { class: 'full' }, field(t('er.f.enabled'), h('input', { type: 'checkbox', name: 'enabled', checked: v.enabled }))));
   const m = modal(rule ? t('er.edit') : t('er.new'), form, { wide: true, onSubmit: async () => {
     const d = formData(form);
-    const payload = { name: d.name, enabled: d.enabled, match: readMatch(), channels: chans.filter((c) => d[`ch_${c.id}`]).map((c) => c.id),
+    const payload = { name: d.name, preset: rule ? own?.[0] || '' : presetSel.value, enabled: d.enabled, match: readMatch(), channels: chans.filter((c) => d[`ch_${c.id}`]).map((c) => c.id),
       mode: d.mode, digest_min: Number(d.digest_min), max_per_hour: Number(d.max_per_hour),
       count: { n: Number(d.count_n), minutes: Number(d.count_minutes), perSender: d.perSender, perKey: d.perKey },
       state: { open: d.open, closeWords: d.closeWords, closeIds: d.closeIds, closeRegex: d.closeRegex, expireHours: Number(d.expireHours), notifyClose: d.notifyClose } };
@@ -271,5 +285,6 @@ export async function openRuleForm(rule, done, preset = null) {
       if (rule) await put(`/event-rules/${rule.id}`, payload); else await post('/event-rules', payload);
       m.close(); toast(t('saved')); done?.();
     } catch (ex) { fail(ex); }
-  }, actions: [btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });
+  }, actions: [own ? btn(t('delete'), { class: 'btn btn-danger', onclick: async () => { if (await removeRule(rule)) { m.close(); done?.(); } } }) : null,
+    btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))].filter(Boolean) });
 }

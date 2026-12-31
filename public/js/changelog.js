@@ -9,6 +9,7 @@ export const CHANGELOG = [
     'OPNsense (ab 26.1) und pfSense: Portfreigaben mit Schnittstelle, Ziel und Quelle, neue und geänderte werden gemeldet. Dafür braucht der Benutzer ein Recht mehr, es steht in der Anleitung der Verbindung',
     'Meldungen: fertige Regeln für Webseiten hinter einem Reverse Proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) - viele Anmeldeversuche (Nextcloud, WordPress, Vaultwarden, Proxmox und andere), viele abgelehnte Zugriffe, Suche nach Lücken wie .env oder wp-login.php, viele Serverfehler. Regeln können dafür je Schlüssel zählen, z. B. je Besucheradresse. Einrichtung im Handbuch',
     'Meldungen: fertige Regel für fehlgeschlagene Anmeldungen am NAS (Synology, QNAP, TrueNAS, Unraid, openmediavault), gezählt je Adresse',
+    'Ereignisregeln: Fertige Regeln lassen sich in der Liste nicht mehr versehentlich löschen und mit einem Klick auf die ursprünglichen Bedingungen zurücksetzen',
   ], en: [
     'FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only',
     'FRITZ!Box with a user: WhatsOnMyNet warns when the web interface of the box can be reached from the internet, and takes its event log into the messages, e.g. refused sign-ins',
@@ -16,6 +17,7 @@ export const CHANGELOG = [
     'OPNsense (from 26.1 on) and pfSense: port forwards with interface, target and source, new and changed ones are reported. The user needs one more privilege for this, it is in the guide of the connection',
     'Messages: ready-made rules for websites behind a reverse proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) - many sign-in attempts (Nextcloud, WordPress, Vaultwarden, Proxmox and others), many refused requests, looking for holes such as .env or wp-login.php, many server errors. For this, rules can count per key, e.g. per address of the visitor. How to set it up is in the manual',
     'Messages: ready-made rule for failed sign-ins at a NAS (Synology, QNAP, TrueNAS, Unraid, openmediavault), counted per address',
+    'Event rules: ready-made rules can no longer be deleted by accident in the list, and one click puts the original conditions back',
   ] },
   { version: '0.72.0', date: '2026-12-31', de: [
     'Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt',

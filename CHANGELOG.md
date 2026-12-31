@@ -12,6 +12,7 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 - OPNsense (ab 26.1) und pfSense: Portfreigaben mit Schnittstelle, Ziel und Quelle, neue und geänderte werden gemeldet. Dafür braucht der Benutzer ein Recht mehr, es steht in der Anleitung der Verbindung
 - Meldungen: fertige Regeln für Webseiten hinter einem Reverse Proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) - viele Anmeldeversuche (Nextcloud, WordPress, Vaultwarden, Proxmox und andere), viele abgelehnte Zugriffe, Suche nach Lücken wie .env oder wp-login.php, viele Serverfehler. Regeln können dafür je Schlüssel zählen, z. B. je Besucheradresse. Einrichtung im Handbuch
 - Meldungen: fertige Regel für fehlgeschlagene Anmeldungen am NAS (Synology, QNAP, TrueNAS, Unraid, openmediavault), gezählt je Adresse
+- Ereignisregeln: Fertige Regeln lassen sich in der Liste nicht mehr versehentlich löschen und mit einem Klick auf die ursprünglichen Bedingungen zurücksetzen
 
 ## 0.72.0 - 2026-12-31
 

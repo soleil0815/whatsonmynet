@@ -12,6 +12,7 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 - OPNsense (from 26.1 on) and pfSense: port forwards with interface, target and source, new and changed ones are reported. The user needs one more privilege for this, it is in the guide of the connection
 - Messages: ready-made rules for websites behind a reverse proxy (Nginx Proxy Manager, nginx, Traefik, Caddy, Apache, HAProxy) - many sign-in attempts (Nextcloud, WordPress, Vaultwarden, Proxmox and others), many refused requests, looking for holes such as .env or wp-login.php, many server errors. For this, rules can count per key, e.g. per address of the visitor. How to set it up is in the manual
 - Messages: ready-made rule for failed sign-ins at a NAS (Synology, QNAP, TrueNAS, Unraid, openmediavault), counted per address
+- Event rules: ready-made rules can no longer be deleted by accident in the list, and one click puts the original conditions back
 
 ## 0.72.0 - 2026-12-31
 
