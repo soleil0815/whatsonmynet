@@ -425,7 +425,7 @@ export function createDiagnostics({ db, settings, failover = null, tls = null, t
         // firewalls: gateways and tunnels by state, the updates - never names, addresses or keys of peers
         gateways: ['opnsense', 'pfsense'].includes(data.kind) ? countBy(data.gateways || [], (g) => g.state) : undefined,
         tunnels: ['opnsense', 'pfsense'].includes(data.kind) ? countBy(data.tunnels || [], (x) => `${x.type} ${x.up ? 'up' : 'down'}`) : undefined,
-        updates: ['opnsense', 'pfsense'].includes(data.kind) && data.updates ? { state: data.updates.state, count: data.updates.count } : undefined, values: vals };
+        updates: ['opnsense', 'pfsense'].includes(data.kind) && data.updates ? { state: data.updates.state, count: data.updates.count } : undefined, port_forwards: db.prepare('SELECT COUNT(*) listed, COALESCE(SUM(open),0) open FROM firewall_forwards WHERE host_id=? AND listed=1').get(h.id), forwards_notify: !!h.forwards_notify, values: vals };
     });
   }
 

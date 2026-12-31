@@ -4,8 +4,10 @@
 export const CHANGELOG = [
   { version: 'next', de: [
     'FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht',
+    'OPNsense (ab 26.1) und pfSense: Portfreigaben mit Schnittstelle, Ziel und Quelle, neue und geänderte werden gemeldet. Dafür braucht der Benutzer ein Recht mehr, es steht in der Anleitung der Verbindung',
   ], en: [
     'FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only',
+    'OPNsense (from 26.1 on) and pfSense: port forwards with interface, target and source, new and changed ones are reported. The user needs one more privilege for this, it is in the guide of the connection',
   ] },
   { version: '0.72.0', date: '2026-12-31', de: [
     'Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt',

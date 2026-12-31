@@ -53,6 +53,8 @@ const TEXT = {
     silentHelp: 'Bitte am Rechner nachsehen: Läuft der Dienst, der die Meldungen schickt (NXLog, rsyslog …)? Hat jemand die Protokollierung ausgeschaltet?',
     silentAll: 'Es ist mindestens die Hälfte aller Absender: Dann liegt es wahrscheinlich am Empfang (Firewall, Adresse oder Zertifikat von WhatsOnMyNet).',
     fwd1: '🚪 {box}: neue Portfreigabe aus dem Internet - {list}', fwdN: '🚪 {box}: {n} neue Portfreigaben aus dem Internet - {list}', fwdAll: 'alle Ports', fwdWas: 'führte vorher zu {was}',
+    fwdFw1: '🚪 {box}: neue Portfreigabe in der Firewall - {list}', fwdFwN: '🚪 {box}: {n} neue Portfreigaben in der Firewall - {list}', fwdOnly: 'nur von {ip}',
+    fwdFwHelp: 'Selbst eingerichtet? Dann ist nichts zu tun, sie gilt ab jetzt als bekannt. Sonst in der Firewall unter Firewall → NAT nachsehen, wer die Regel angelegt hat.',
     fwdHelp: 'Selbst eingerichtet? Dann ist nichts zu tun, sie gilt ab jetzt als bekannt. Sonst in der FRITZ!Box unter Internet → Freigaben nachsehen: Dort steht auch, ob ein Gerät Ports selbst öffnen darf.',
     supplyLow: '🟠 {name}: {supply} nur noch {pct} %', supplyLowSays: '🟠 {name}: {supply} wird knapp (meldet der Drucker)',
     supplyWasteLow: '🟠 {name}: {supply} fast voll (noch {pct} % frei)', supplyWasteFullSoon: '🟠 {name}: {supply} fast voll (meldet der Drucker)',
@@ -108,6 +110,8 @@ const TEXT = {
     silentHelp: 'Please check on the computer: is the service that sends the messages running (NXLog, rsyslog …)? Has someone switched logging off?',
     silentAll: 'It is at least half of all senders: then the cause is probably the receiving side (firewall, address or certificate of WhatsOnMyNet).',
     fwd1: '🚪 {box}: new port forward from the internet - {list}', fwdN: '🚪 {box}: {n} new port forwards from the internet - {list}', fwdAll: 'all ports', fwdWas: 'led to {was} before',
+    fwdFw1: '🚪 {box}: new port forward in the firewall - {list}', fwdFwN: '🚪 {box}: {n} new port forwards in the firewall - {list}', fwdOnly: 'only from {ip}',
+    fwdFwHelp: 'Set up by yourself? Then there is nothing to do, it counts as known from now on. Otherwise look in the firewall under Firewall → NAT who made the rule.',
     fwdHelp: 'Set up by yourself? Then there is nothing to do, it counts as known from now on. Otherwise look in the FRITZ!Box under Internet → Permit Access: it also shows whether a device may open ports by itself.',
     supplyLow: '🟠 {name}: {supply} down to {pct} %', supplyLowSays: '🟠 {name}: {supply} running low (the printer reports)',
     supplyWasteLow: '🟠 {name}: {supply} almost full ({pct} % space left)', supplyWasteFullSoon: '🟠 {name}: {supply} almost full (the printer reports)',
@@ -163,7 +167,7 @@ export function eventText(ev, lang = 'de') {
     }
     case 'portForward': {
       const f = ev.forwards || [];
-      return fill(f.length === 1 ? T.fwd1 : T.fwdN, { box: ev.box || '', n: f.length, list: f.slice(0, 5).map((x) => forwardText(x, T)).join(', ') + (f.length > 5 ? ', …' : '') });
+      return fill(ev.firewall ? (f.length === 1 ? T.fwdFw1 : T.fwdFwN) : f.length === 1 ? T.fwd1 : T.fwdN, { box: ev.box || '', n: f.length, list: f.slice(0, 5).map((x) => forwardText(x, T)).join(', ') + (f.length > 5 ? ', …' : '') });
     }
     case 'supply': {
       const vars = { name: ev.device?.name || '', supply: ev.supply?.description || '', pct: ev.supply?.pct ?? '' };
@@ -212,12 +216,15 @@ const ruleWhat = (e, T, n) => {
 };
 
 /** "TCP 443 → nas (10.0.10.5)", with the port inside if it is another one */
-const forwardText = (f, T) => `${f.proto} ${f.port || T.fwdAll} → ${f.name ? `${f.name} (${f.client}${f.inner !== f.port ? `:${f.inner}` : ''})` : `${f.client}${f.inner !== f.port ? `:${f.inner}` : ''}`}`;
+const forwardText = (f, T) => {
+  const to = `${f.client}${f.inner && f.inner !== f.port ? `:${f.inner}` : ''}`;
+  return `${f.iface ? `${f.iface} ` : ''}${f.proto} ${f.port || T.fwdAll} → ${f.name ? `${f.name} (${to})` : to}`;
+};
 
 function details(ev, lang) {
   const T = TEXT[lang === 'en' ? 'en' : 'de'];
   if (ev.kind === 'portForward') {
-    return [...(ev.forwards || []).slice(0, 30).map((f) => `• ${forwardText(f, T)}${f.descr ? ` - ${f.descr}` : ''}${f.was ? `, ${fill(T.fwdWas, { was: f.was })}` : ''}`), '', T.fwdHelp].join('\n');
+    return [...(ev.forwards || []).slice(0, 30).map((f) => `• ${forwardText(f, T)}${f.descr ? ` - ${f.descr}` : ''}${f.source ? `, ${fill(T.fwdOnly, { ip: f.source })}` : ''}${f.was ? `, ${fill(T.fwdWas, { was: f.was })}` : ''}`), '', ev.firewall ? T.fwdFwHelp : T.fwdHelp].join('\n');
   }
   if (ev.kind === 'update') return ev.url || '';
   if (ev.kind === 'newDevices') {

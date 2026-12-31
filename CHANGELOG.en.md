@@ -7,6 +7,7 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 ## Next version (not released yet)
 
 - FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only
+- OPNsense (from 26.1 on) and pfSense: port forwards with interface, target and source, new and changed ones are reported. The user needs one more privilege for this, it is in the guide of the connection
 
 ## 0.72.0 - 2026-12-31
 

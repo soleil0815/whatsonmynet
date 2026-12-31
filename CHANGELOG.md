@@ -7,6 +7,7 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 ## Nächste Version (noch nicht veröffentlicht)
 
 - FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht
+- OPNsense (ab 26.1) und pfSense: Portfreigaben mit Schnittstelle, Ziel und Quelle, neue und geänderte werden gemeldet. Dafür braucht der Benutzer ein Recht mehr, es steht in der Anleitung der Verbindung
 
 ## 0.72.0 - 2026-12-31
 

@@ -895,6 +895,22 @@ export const MIGRATIONS = [
        PRIMARY KEY (device_id, key));
      ALTER TABLE line_access ADD COLUMN forwards_at TEXT;
      ALTER TABLE line_access ADD COLUMN forwards_notify INTEGER NOT NULL DEFAULT 1;`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'port_forwards'" },
+  // 59: the port forwards of OPNsense and pfSense (portforwards.js): item = the rule as text, place = where it comes in
+  { sql: `CREATE TABLE firewall_forwards (
+       host_id INTEGER NOT NULL REFERENCES proxmox_hosts(id) ON DELETE CASCADE,
+       key TEXT NOT NULL,
+       place TEXT NOT NULL,
+       target TEXT NOT NULL,
+       item TEXT NOT NULL,
+       listed INTEGER NOT NULL DEFAULT 1,
+       open INTEGER NOT NULL DEFAULT 1,
+       since TEXT NOT NULL,
+       open_last TEXT,
+       told INTEGER NOT NULL DEFAULT 0,
+       was TEXT NOT NULL DEFAULT '',
+       PRIMARY KEY (host_id, key));
+     ALTER TABLE proxmox_hosts ADD COLUMN forwards_at TEXT;
+     ALTER TABLE proxmox_hosts ADD COLUMN forwards_notify INTEGER NOT NULL DEFAULT 1;`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'firewall_forwards'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

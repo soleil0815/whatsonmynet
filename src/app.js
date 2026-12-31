@@ -114,7 +114,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const agents = createAgents({ db, settings, inventory, scanner, trustedKeys });
   const reports = createReports({ db, settings, mailer });
   const statusPages = createStatusPages({ db, shownStatus: (m) => monitoring.shownStatus(m) });
-  const proxmox = createProxmox({ db, settings, trustedKeys });
+  const proxmox = createProxmox({ db, settings, trustedKeys, channels });
   // Restart after a restore: the normal shutdown (Docker starts the container again)
   const backups = createBackups({ db, settings, dbFile: paths.db, backupsDir: paths.backups, restart: () => setTimeout(() => process.kill(process.pid, 'SIGTERM'), 800).unref() });
 

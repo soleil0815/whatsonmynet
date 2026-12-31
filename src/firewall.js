@@ -1,7 +1,7 @@
 // Firewalls: OPNsense (its own REST API, key and secret of a user of its own) and pfSense (the REST API package
 // "pfSense-pkg-RESTAPI" v2, a local user with only the GET privileges of the status endpoints). Read with GET only:
 // the gateways (the internet lines: online, latency, loss), the VPN tunnels (IPsec, WireGuard, OpenVPN) and the
-// version - on OPNsense also whether updates are waiting (as the firewall's own last check found them; no check is
+// version, the port forwards - on OPNsense also whether updates are waiting (as the firewall's own last check found them; no check is
 // started from here).
 //   { kind, name, version, latest, updates: { state, count, reboot, text } | null,
 //     gateways: [{ name, address, state, delay, loss, text }],
@@ -42,6 +42,29 @@ function reader(host, auth, missing) {
     if (j === null) throw new Error(`${path.split('?')[0]}: answer is not JSON - is this the address of the web interface?`);
     return j;
   };
+}
+
+/** The port forwards may fail without taking the rest along; null = not known, what was read before stays */
+const forwardsVia = async (get, path, privilege) => { try { return await get(path, privilege, { optional: true }); } catch { return null; } };
+const PROTO = (p) => (!p || p === 'any' ? 'any' : clip(p, 20).toUpperCase());
+const notAny = (s, not) => { const x = clip(s, 200); return !x || x === 'any' ? '' : `${not ? '!' : ''}${x}`; };
+
+/** The rules of OPNsense (Destination NAT, from 26.1 on). "no redirect" is an exception, not a way in */
+export function shapeOpnsenseForwards(j) {
+  if (!j || !Array.isArray(j.rows)) return null;
+  const on = (v) => v === '1' || v === 1 || v === true;
+  return j.rows.filter((r) => !on(r.nordr) && r.target).slice(0, 1000).map((r) => ({
+    iface: clip(r['%interface'] || r.interface || '*', 80), proto: PROTO(r.protocol), port: notAny(r['destination.port'], false), source: notAny(r['source.network'], on(r['source.not'])),
+    client: clip(r.target, 120), inner: clip(r['local-port'], 60), descr: clip(r.descr, 100), open: !on(r.disabled) }));
+}
+/** The rules of pfSense (Firewall → NAT → Port Forward) */
+export function shapePfsenseForwards(j) {
+  if (!j || !Array.isArray(j.data)) return null;
+  return j.data.filter((r) => r.nordr !== true && r.target).slice(0, 1000).map((r) => {
+    const src = String(r.source ?? '');
+    return { iface: clip(r.interface || '*', 80), proto: PROTO(r.protocol), port: clip(r.destination_port, 60).replace(':', '-'), source: notAny(src.replace(/^!/, ''), src.startsWith('!')),
+      client: clip(r.target, 120), inner: clip(r.local_port, 60), descr: clip(r.descr, 100), open: r.disabled !== true };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------- OPNsense
@@ -112,7 +135,9 @@ export async function readOpnsense(host) {
   const ipsec = await get('/api/ipsec/sessions/searchPhase1', 'Status: IPsec', { optional: true });
   const wireguard = await get('/api/wireguard/service/show', 'VPN: WireGuard: Status', { optional: true });
   const openvpn = await get('/api/openvpn/service/searchSessions', 'Status: OpenVPN', { optional: true });
-  return shapeOpnsense({ firmware, gateways, ipsec, wireguard, openvpn, missing });
+  // (from OPNsense 26.1 on; older ones do not know the address)
+  const forwards = shapeOpnsenseForwards(await forwardsVia(get, '/api/firewall/d_nat/searchRule?current=1&rowCount=-1', 'Firewall: NAT: Destination NAT'));
+  return { ...shapeOpnsense({ firmware, gateways, ipsec, wireguard, openvpn, missing }), forwards };
 }
 
 // ---------------------------------------------------------------------------------------------- pfSense
@@ -165,7 +190,8 @@ export async function readPfsense(host) {
   const wireguard = await get('/api/v2/status/wireguard/peers', 'api-v2-status-wireguard-peers-get', { optional: true });
   const ovpnServers = await get('/api/v2/status/openvpn/servers', 'api-v2-status-openvpn-servers-get', { optional: true });
   const ovpnClients = await get('/api/v2/status/openvpn/clients', 'api-v2-status-openvpn-clients-get', { optional: true });
-  return shapePfsense({ version, gateways, ipsec, wireguard, ovpnServers, ovpnClients, missing });
+  const forwards = shapePfsenseForwards(await forwardsVia(get, '/api/v2/firewall/nat/port_forwards', 'api-v2-firewall-nat-port-forwards-get'));
+  return { ...shapePfsense({ version, gateways, ipsec, wireguard, ovpnServers, ovpnClients, missing }), forwards };
 }
 
 export const FW_READERS = { opnsense: readOpnsense, pfsense: readPfsense };

@@ -453,6 +453,12 @@ export function createMonitoringApi(ctx) {
     audit(req, 'proxmox.device', `${h.name} → ${h.device_name || '-'}`);
     res.json(h);
   });
+  r.put('/proxmox/:id/forwards', admin, (req, res) => {
+    const id = idParam(req); const on = req.body?.notify === true;
+    if (!ctx.proxmox.setForwardsNotify(id, on)) throw new HttpError(404, 'err.notFound');
+    audit(req, 'proxmox.update', `${db.prepare('SELECT name FROM proxmox_hosts WHERE id=?').pluck().get(id)} · new port forwards: ${on ? 'notify' : 'no message'}`);
+    res.json({ notify: on });
+  });
   r.put('/proxmox/:id/script-tip', admin, (req, res) => {
     if (!db.prepare('UPDATE proxmox_hosts SET script_tip_hidden=? WHERE id=?').run(req.body.hidden ? 1 : 0, Number(req.params.id) || 0).changes) throw new HttpError(404, 'err.notFound');
     res.json({ hidden: !!req.body.hidden });
