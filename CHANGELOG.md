@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt
+
+## 0.71.0 - 2026-12-31
+
 - Meldungen: Warnung, wenn ein Rechner läuft, aber keine Meldungen mehr schickt - etwa weil NXLog abgestürzt ist oder jemand die Protokollierung ausgeschaltet hat. Beachtet werden nur Absender, die sonst regelmäßig melden; mehrere kommen in einer Nachricht. Abschaltbar unter Meldungen → Empfang einstellen und je Absender
 
 ## 0.70.0 - 2026-12-26

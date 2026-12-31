@@ -291,7 +291,7 @@ export function createChannels(db, mailer, settings = null) {
     const c = input && typeof input === 'object' ? input : {};
     if (PROVIDERS[type]) {
       const r = cleanProviderConfig(type, c, old);
-      if (r.bad) throw new HttpError(400, `err.chField.${r.bad}`);
+      if (r.bad) throw new HttpError(400, `err.chField.${r.bad}`, undefined, PROVIDERS[type].fields[r.bad] ? r.bad : 'url');
       return r.config;
     }
     if (type === 'email') {
@@ -322,7 +322,26 @@ export function createChannels(db, mailer, settings = null) {
     return { url, template, headerName, headerValue };
   }
 
-  function save(id, input) {
+  /**
+   * Before saving: what a service has to be asked for once when its address is entered (Synology Chat: the certificate).
+   * Without a new address the stored answer stays. Returns what save() takes as "extra".
+   */
+  async function prepare(id, input) {
+    const row = id ? db.prepare('SELECT * FROM channels WHERE id=?').get(id) : null;
+    const type = row ? row.type : input?.type;
+    const p = Object.hasOwn(PROVIDERS, String(type)) ? PROVIDERS[type] : null;
+    if (!p?.learn) return {};
+    const old = row ? readConfig(row) : {};
+    const typed = Object.keys(p.fields).some((k) => typeof input?.config?.[k] === 'string' && input.config[k].trim());
+    if (row && !typed) return { pin: old.pin || null };
+    const c = cleanConfig(type, input?.config, old);
+    try { return await p.learn(c); } catch (e) {
+      log.info(`Notification service ${type}: ${e.message}`);
+      throw new HttpError(502, e.certificate ? 'err.chCert' : 'err.chReach', String(e.code || e.message).slice(0, 100), 'url');
+    }
+  }
+
+  function save(id, input, extra = {}) {
     const old = id ? db.prepare('SELECT * FROM channels WHERE id=?').get(id) : null;
     if (id && !old) throw new HttpError(404, 'err.notFound');
     const type = old ? old.type : oneOf(input.type, CHANNEL_TYPES, null);
@@ -330,6 +349,7 @@ export function createChannels(db, mailer, settings = null) {
     const name = line(input.name, 80);
     if (!name) throw new HttpError(400, 'err.nameRequired');
     const cfg = cleanConfig(type, input.config, old ? readConfig(old) : {});
+    Object.assign(cfg, extra);
     // Display name of the sender: shown in every message (and as the sender name of a mail), so one sees where it
     // comes from - e.g. "Rechenzentrum Haus B" when several installations report to one chat
     const sender = line(input.config?.sender, 80);
@@ -399,8 +419,9 @@ export function createChannels(db, mailer, settings = null) {
   return {
     list: () => db.prepare('SELECT * FROM channels ORDER BY name').all().map(publicRow),
     get,
-    create: (input) => save(null, input),
-    update: (id, input) => save(id, input),
+    prepare,
+    create: (input, extra) => save(null, input, extra),
+    update: (id, input, extra) => save(id, input, extra),
     remove(id) {
       db.transaction(() => {
         if (!db.prepare('DELETE FROM channels WHERE id=?').run(id).changes) throw new HttpError(404, 'err.notFound');

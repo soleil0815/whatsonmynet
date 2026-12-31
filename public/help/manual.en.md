@@ -123,7 +123,7 @@ On the device page "Monitor" creates a fitting monitor. If the IP of a device ch
 **Notifications** (*Settings → Notifications → Add channel*): choose the service, follow the short guide in the form, save and check with **Test message**. The **display name** (sender) shows above every message where it comes from - handy when several installations report to the same chat. For e-mail it is the sender's name and appears in the subject, for ntfy, Gotify, Pushover & co. it is the title, for Discord and Mattermost the name of the bot.
 
 - **Common:** e-mail (through the SMTP server), Telegram bot, webhook with your own JSON template (e.g. for n8n or a script)
-- **Chat and messengers:** Discord, Slack, Microsoft Teams (Workflows; addresses on logic.azure.com were switched off by Microsoft on 30 Nov 2025 - the workflow's new address contains powerplatform.com), Google Chat, Mattermost, Rocket.Chat, Matrix/Element, Signal (through signal-cli-rest-api), WhatsApp (CallMeBot, to your own number)
+- **Chat and messengers:** Discord, Slack, Microsoft Teams (Workflows; addresses on logic.azure.com were switched off by Microsoft on 30 Nov 2025 - the workflow's new address contains powerplatform.com), Google Chat, Mattermost, Rocket.Chat, **Synology Chat** (a chat of your own on the Synology, with an app for the phone; a self-signed certificate is remembered when saving. When this Synology fails, the message about it does not arrive either - keep a second channel for that, e.g. email), Matrix/Element, Signal (through signal-cli-rest-api), WhatsApp (CallMeBot, to your own number)
 - **Push to the phone:** ntfy, Gotify, Pushover, Pushbullet, Home Assistant (companion app)
 - **Everything else:** Apprise - a bridge to more than 100 further services (SMS, Threema …)
 

@@ -1,5 +1,5 @@
 // More notification services, each with its own small setup: chat (Discord, Slack, Teams, Google Chat, Mattermost,
-// Rocket.Chat, Matrix, Signal, WhatsApp via CallMeBot), push to the phone (ntfy, Gotify, Pushover, Pushbullet,
+// Rocket.Chat, Synology Chat, Matrix, Signal, WhatsApp via CallMeBot), push to the phone (ntfy, Gotify, Pushover, Pushbullet,
 // Home Assistant) and Apprise (a bridge to more than 100 services).
 //
 // Every provider names its fields. Secret fields (tokens, keys and webhook addresses that work like a password) are
@@ -7,6 +7,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { config } from '../config.js';
+import { WEBHOOK_URL as SYNO_URL, tidyUrl, sendSynologyChat, learnCertificate } from './synologychat.js';
 
 const HTTP_URL = /^https?:\/\/[^\s"'<>]+$/i;
 /** Address check for a service: https, the host is the service's domain (or a subdomain of it), and a path follows */
@@ -29,13 +30,13 @@ const API = {
 export function setProviderApiForTests(name, url) { API[name] = url; }
 
 /** One HTTP request with a small, bounded answer; rejects on a status outside 2xx */
-export function request(method, url, { body = null, headers = {}, timeoutMs = 10_000 } = {}) {
+export function request(method, url, { body = null, headers = {}, timeoutMs = 10_000, tls = {} } = {}) {
   return new Promise((resolve, reject) => {
     let u;
     try { u = new URL(url); } catch { reject(new Error('invalid address')); return; }
     const lib = u.protocol === 'https:' ? https : http;
     const data = body === null ? null : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
-    const req = lib.request(u, { method, timeout: timeoutMs, agent: false,
+    const req = lib.request(u, { method, timeout: timeoutMs, agent: false, ...tls,
       headers: { 'User-Agent': `WhatsOnMyNet/${config.version}`, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}), ...headers } }, (res) => {
       const chunks = []; let size = 0;
       const settle = () => {
@@ -105,6 +106,12 @@ export const PROVIDERS = {
   rocketchat: {
     fields: { url: { kind: 'secret', re: HTTP_URL } },
     send: (c, m) => request('POST', c.url, { body: { text: m.full } }),
+  },
+  synologychat: {
+    fields: { url: { kind: 'secret', re: SYNO_URL, tidy: tidyUrl, badKey: 'synoUrl' } },
+    // looked up when the address is entered: the certificate to keep (see synologychat.js)
+    learn: (c) => learnCertificate(c.url),
+    send: (c, m) => sendSynologyChat(request, c, m),
   },
   matrix: {
     fields: {
@@ -188,14 +195,14 @@ export function publicConfig(type, c) {
 export function cleanProviderConfig(type, input, old = {}) {
   const out = {};
   for (const [k, f] of Object.entries(PROVIDERS[type].fields)) {
-    const raw = typeof input?.[k] === 'string' ? input[k].trim().slice(0, 2000) : '';
+    const raw = typeof input?.[k] === 'string' ? (f.tidy || String)(input[k].trim().slice(0, 2000)) : '';
     let v = raw;
     if (f.kind === 'secret' && !raw) v = input?.[`clear_${k}`] ? '' : (old[k] || '');
     if (!v && f.def && f.kind !== 'secret') v = f.def;
     if (/[\r\n]/.test(v)) return { bad: k };
     if (!v) { if (f.optional) { out[k] = ''; continue; } return { bad: k }; }
     if (f.kind === 'url' && !HTTP_URL.test(v)) return { bad: k };
-    if (f.re && !f.re.test(v)) return { bad: k };
+    if (f.re && !f.re.test(v)) return { bad: f.badKey || k };
     // an address the service has switched off: refused when typed in anew (a stored one still lets the channel be edited)
     if (raw && f.retired?.re.test(v)) return { bad: f.retired.key };
     out[k] = f.kind === 'url' ? base(v) : v;
