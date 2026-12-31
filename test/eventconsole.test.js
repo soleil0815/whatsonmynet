@@ -34,7 +34,7 @@ test('regular expressions: the dangerous shapes are refused, a slow one does not
   for (const ok of ['Port (\\d+) link down', '^Failed password for (\\S+) from', 'a{2,}b', '(ab){3}', 'error|fail']) assert.equal(checkRegexStatic(ok), ok);
   for (const b of ['$+)+a(', 'x*)+w\\*s\\(', '+)pu|nwod(', '1\\)w\\(', '>x<k\\)a>x<?(', '*)+]z-a[('].map(bad)) assert.throws(() => checkRegexStatic(b), (e) => e.code === 'err.regexUnsafe', b);
   assert.throws(() => checkRegexStatic('(unclosed'), (e) => e.code === 'err.regexInvalid');
-  assert.throws(() => checkRegexStatic('x'.repeat(301)), (e) => e.code === 'err.regexLong');
+  assert.throws(() => checkRegexStatic('x'.repeat(1001)), (e) => e.code === 'err.regexLong');
   // passes the shape check, backtracks without end: stopped by the time limit of the separate thread
   await assert.rejects(checkRegexTime(bad('$+)?s\\+w\\(^')), (e) => e.code === 'err.regexSlow');
   assert.ok((await checkRegexTime('Port (\\d+) link down', ['Port 7 link down'])) < 20);

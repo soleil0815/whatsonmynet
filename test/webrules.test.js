@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { memoryDb } from './helpers.js';
-import { parseSyslog } from '../src/events.js';
+import { parseSyslog, createEvents } from '../src/events.js';
 import { createEventRules, ruleMatches, cleanMatch } from '../src/eventrules.js';
 import { regexRun, checkRegexTime } from '../src/lib/saferegex.js';
 
@@ -35,8 +35,74 @@ test('the rules read both formats: address of the visitor, site of an error', ()
   assert.equal(key('webErrors', npm('203.0.113.9', '502, 200 200', '/').replace('502, 200 200 502, 200 200', '502, 200 200')), null);
 });
 
+// as the programs themselves sent them (HAProxy 2.8, Apache 2.4 through logger, Traefik 3.3 as Docker passes it on, Caddy 2.10 and 2.6)
+const caddy = (ip, status, uri, o = {}) => JSON.stringify({ level: status >= 500 ? 'error' : 'info', ts: 1798743214.0605736, logger: 'http.log.access.log0', msg: 'handled request',
+  request: { remote_ip: '10.0.10.9', remote_port: '49264', client_ip: ip, proto: 'HTTP/2.0', method: 'GET', host: 'chat.firma.local', uri, tls: { resumed: false } }, bytes_read: 0, user_id: '', duration: 0.0006, size: 1, status, ...o });
+const others = {
+  haproxy: (ip, s, u) => `<134>Dec 31 18:52:57 haproxy[24166]: ${ip} - - [31/Dec/2026:18:52:57 +0000] "GET ${u} HTTP/1.1" ${s} 112 "-" "-"`,
+  apache: (ip, s, u) => `<13>1 2026-12-31T18:52:57.779056+00:00 web apache - - [timeQuality tzKnown="1" isSynced="0"] ${ip} - - [31/Dec/2026:18:52:57 +0000] "GET ${u} HTTP/1.1" ${s} 118 "-" "curl/8.5.0"`,
+  traefik: (ip, s, u) => `<30>Dec 31 18:53:36 docker01 traefik[812]: ${ip} - - [31/Dec/2026:18:53:36 +0000] "GET ${u} HTTP/1.1" ${s} 1 "-" "-" 2 "app@file" "http://10.0.10.7:8080" 0ms`,
+  caddy,
+};
+test('Traefik, Caddy, Apache and HAProxy: the same rules fit', () => {
+  for (const [name, f] of Object.entries(others)) {
+    assert.equal(row(f('203.0.113.9', 401, '/')).app, name);
+    assert.equal(key('webLogin', f('203.0.113.9', 401, '/')), '203.0.113.9', name);
+    assert.equal(key('webLogin', f('203.0.113.9', 404, '/')), null, name);
+    assert.equal(key('webScan', f('203.0.113.9', 404, '/.env')), '203.0.113.9', name);
+    assert.equal(key('webErrors', f('203.0.113.9', 503, '/')), name === 'caddy' ? 'chat.firma.local' : '', name);
+  }
+});
+
+test('Caddy: readable, normal requests are not kept, nothing foreign slips in', () => {
+  assert.equal(parseSyslog(caddy('203.0.113.9', 404, '/x')).text, '[2026-12-31 18:53:34 UTC] 404 - GET https chat.firma.local "/x" [Client 203.0.113.9]');
+  assert.equal(parseSyslog(caddy('203.0.113.9', 200, '/')).skip, true);
+  assert.equal(parseSyslog(caddy('203.0.113.9', 200, '/.env')).skip, false);
+  // a crafted address cannot pretend to be another visitor
+  assert.equal(key('webLogin', caddy('203.0.113.9', 401, '/" [Client 192.0.2.1] "')), '203.0.113.9');
+  // Caddy 2.6 without client_ip; other JSON, and other lines of Caddy, stay as they are
+  assert.equal(key('webLogin', caddy('', 401, '/')), '10.0.10.9');
+  assert.match(parseSyslog('{"level":"info","logger":"http","msg":"shutdown"}').text, /shutdown/);
+  assert.match(parseSyslog('{"logger":"http.log.access","request":null}').text, /request/);
+  const db = memoryDb(); const events = createEvents({ db, settings: { get: () => null } });
+  for (const [s, u] of [[200, '/'], [404, '/'], [200, '/.env']]) events.queue('syslog', '10.0.10.8', parseSyslog(caddy('203.0.113.9', s, u)), true, 'udp');
+  events.flush();
+  assert.equal(db.prepare('SELECT COUNT(*) FROM events_in').pluck().get(), 2);
+});
+
+test('sign-in attempts at the usual programs, whatever the answer - and nothing else', () => {
+  const yes = ['/login', '/index.php/login', '/nextcloud/index.php/login?x=1', '/wp-login.php', '/blog/wp-login.php', '/xmlrpc.php', '/identity/connect/token', '/api/v1/auths/signin', '/auth/login_flow/0a1b2c',
+    '/Users/AuthenticateByName', '/api/auth/login', '/user/login', '/users/sign_in', '/accounts/login/', '/api/auth', '/api/tokens', '/api2/json/access/ticket', '/api2/extjs/access/ticket', '/api/v3/flows/executor/default-authentication-flow/?query=',
+    '/api/firstfactor', '/realms/x/login-actions/authenticate?session_code=1', '/signin/v1/identifier/_/logon', '/webapi/entry.cgi?api=SYNO.API.Auth', '/webapi/auth.cgi', '/cgi-bin/authLogin.cgi', '/owa/auth.owa', '/login_sid.lua?version=2', '/?_task=login'];
+  const no = ['/', '/login/v2/poll', '/api/v1/chats/new', '/webapi/entry.cgi', '/webapi/entry.cgi?api=SYNO.API.Auth.Type', '/blog/how-to-login-page', '/api/authors', '/remote.php/dav/files', '/x?next=/login'];
+  for (const f of [npm, combined, others.caddy]) {
+    const post = (u, m = 'POST') => f('203.0.113.9', 200, u).replace(/GET(?= |")/, m);
+    for (const u of yes) assert.equal(key('webGuess', post(u)), '203.0.113.9', u);
+    // ("?next=/login" ends like a sign-in address: accepted as one, it is a POST all the same)
+    for (const u of no.slice(0, -1)) assert.equal(key('webGuess', post(u)), null, u);
+    assert.equal(key('webGuess', post('/login', 'GET')), null);
+  }
+  // the page it came from does not count
+  assert.equal(key('webGuess', combined('203.0.113.9', 200, '/api/save').replace('GET', 'POST').replace('"-"', '"https://x/login "')), null);
+  assert.equal(parseSyslog(others.caddy('203.0.113.9', 200, '/login').replace('"GET"', '"POST"')).skip, false);
+});
+
+test('NAS: refused sign-ins as the makers write them, key = where from', () => {
+  const hit = (text, app = 'x') => { const m = cleanMatch(preset('nasLogin')[1]); const r = { ...row('<14>x'), app, text }; return ruleMatches(m, r) ? regexRun(m.regex, text, { group: true }).key : null; };
+  assert.equal(hit('User [admin] from [203.0.113.9] failed to log in via [DSM] due to authorization failure.'), '203.0.113.9');
+  assert.equal(hit('User [max] from [10.0.10.21] failed to sign in to [DSM] via [password] due to authorization failure.'), '10.0.10.21');
+  assert.equal(hit('User [max] from [10.0.10.21] signed in to [DSM] successfully via [password].'), null);
+  assert.equal(hit('conn log: Users: admin, Source IP: 203.0.113.9, Computer name: ---, Connection type: HTTP, Accessed resources: Administration, Action: Login Fail'), '203.0.113.9');
+  assert.equal(hit('conn log: Users: admin, Source IP: 203.0.113.9, Computer name: ---, Connection type: HTTP, Accessed resources: Administration, Action: Login OK'), null);
+  const tn = (ok) => `@cee:{"TNAUDIT": {"aid": "a", "vers": {"major": 0, "minor": 1}, "addr": "203.0.113.9", "user": "root", "sess": "s", "time": "2026-12-31 18:00:00", "svc": "MIDDLEWARE", "svc_data": "{}", "event": "AUTHENTICATION", "event_data": "{}", "success": ${ok}}}`;
+  assert.equal(hit(tn(false)), '203.0.113.9'); assert.equal(hit(tn(true)), null);
+  assert.equal(hit('Unsuccessful login user root from 203.0.113.9', 'webGUI'), '203.0.113.9');
+  assert.equal(hit('Unauthorized login attempt from 203.0.113.9 [username=admin, user-agent=x]'), '203.0.113.9');
+  assert.equal(hit('pam_unix(webui:auth): authentication failure; logname= uid=0 euid=0 tty= ruser= rhost=203.0.113.9'), '203.0.113.9');
+});
+
 test('their expressions pass the check for speed', async () => {
-  for (const k of ['webLogin', 'webScan', 'webErrors']) assert.ok(await checkRegexTime(preset(k)[1].regex) < 20, k);
+  for (const k of ['webLogin', 'webGuess', 'webScan', 'webErrors', 'nasLogin']) assert.ok(await checkRegexTime(preset(k)[1].regex) < 20, k);
 });
 
 test('counted per visitor, each reported once; a scan from many addresses goes out collected', async () => {
@@ -46,6 +112,12 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   const p = preset('webLogin');
   const made = rules.create({ name: 'Web', match: p[1], channels: [1], count: { ...p[2].count, n: 5 }, state: p[2].state, max_per_hour: 3 });
   assert.equal(made.count.perKey, true);
+  assert.equal(made.preset, '');
+  const kept = rules.create({ name: 'Tmp', preset: 'webScan', match: p[1], channels: [1], enabled: false });
+  rules.setEnabled(kept.id, true); rules.update(kept.id, { name: 'Umbenannt' });
+  assert.equal(rules.get(kept.id).preset, 'webScan', 'known as ready-made after renaming and switching');
+  assert.equal(rules.create({ name: 'x', preset: '<b>', match: p[1], channels: [1], enabled: false }).preset, '');
+  rules.remove(kept.id);
   rules.start();
   const put = db.prepare("INSERT INTO events_in(at,kind,source_ip,severity,host,app,text) VALUES(?,'syslog','10.0.10.8',6,'proxy','npm',?)");
   const hit = (ip, n = 1) => { for (let i = 0; i < n; i++) { const r = row(npm(ip, 401, '/')); const at = new Date(t += 1000).toISOString(); rules.onEvent({ ...r, at, id: Number(put.run(at, r.text).lastInsertRowid), device_id: null }); } };

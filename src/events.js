@@ -133,7 +133,28 @@ export function windowsFields(raw) {
 }
 
 /** The message part of a syslog message → the fields; a Windows event fills its own fields */
+/**
+ * A line of the access log of Caddy: JSON, it knows no other form by itself. Written like the one of the Nginx Proxy
+ * Manager, so it can be read and the ready-made rules fit. Caddy cannot leave out the normal requests: that is done
+ * here (skip) - kept are errors, attempts to sign in and what looks for holes, as the other proxies send it. null = something else
+ */
+const PROBE = /\/\.(?:env|git|aws|ssh|svn|vscode)|wp-login\.php|wp-config|xmlrpc\.php|phpmyadmin|\/cgi-bin\/|\/etc\/passwd|\/vendor\/phpunit/i;
+const SIGN_IN = /log_?in|logon|sign_?in|auth|\/ticket|\/token|xmlrpc|firstfactor/i;
+export function caddyAccess(text) {
+  if (!text.startsWith('{') || !text.includes('"http.log.access')) return null;
+  let j; try { j = JSON.parse(text); } catch { return null; }
+  const r = j?.request;
+  if (!r || !String(j.logger).startsWith('http.log.access') || !Number.isInteger(j.status)) return null;
+  const word = (s, n) => String(s ?? '').replace(/[\s"\[\]\u0000-\u001f\u007f]/g, (c) => encodeURIComponent(c)).slice(0, n) || '-';
+  const uri = word(r.uri, 1500);
+  const at = Number.isFinite(j.ts) && j.ts > 0 && j.ts < 1e11 ? new Date(j.ts * 1000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '-';
+  return { app: 'caddy', severity: 6, skip: j.status < 400 && !PROBE.test(uri) && !(r.method === 'POST' && SIGN_IN.test(uri)),
+    text: `[${at}] ${j.status} - ${/^[A-Z]{1,20}$/.test(r.method) ? r.method : 'OTHER'} ${r.tls ? 'https' : 'http'} ${word(r.host, 255)} "${uri}" [Client ${word(r.client_ip || r.remote_ip, 60)}]` };
+}
+
 function finish(out, rest) {
+  const c = caddyAccess(rest);
+  if (c) { delete out.stamp; return { ...out, ...c }; }
   // a source with a space ("Microsoft-Windows-Windows Defender") is no syslog tag to the parser above - in front of
   // "[id] [log]" it still is the source
   // (NXLog adds the process id: "Microsoft-Windows-Windows Defender[3120]: [1116] [...]")
@@ -480,6 +501,8 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     if (!rated && !allowed(addr)) return null;
     const device = deviceOf(addr);
     if (settings.get('events.onlyKnown') && !device) return null;
+    // a normal request in the log of Caddy (see caddyAccess)
+    if (ev.skip) { hear(addr); return null; }
     if (!idWanted(ev.eventId, ev.app)) { filtered++; hear(addr); return null; }
     const sev = Math.max(0, Math.min(7, Number(ev.severity) || 0));
     if (!sevWanted(addr, sev)) { filtered++; countDropped(addr); hear(addr); return null; }

@@ -229,7 +229,8 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
     const options = parse(r.options || '{}', {});
     return { id: r.id, name: r.name, enabled: !!r.enabled, match, channels: parse(r.channels, []), mode: r.mode, digest_min: r.digest_min, max_per_hour: r.max_per_hour,
       count: { perKey: false, ...(options.count || { n: 1, minutes: 10, perSender: false }) }, state: options.state || { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false },
-      disabled_reason: options.disabledReason || '', created_at: r.created_at, updated_at: r.updated_at };
+      // made from a ready-made rule (its name in the interface): not deleted with one click there
+      preset: options.preset || '', disabled_reason: options.disabledReason || '', created_at: r.created_at, updated_at: r.updated_at };
   }
   function rules() {
     if (!cache || now() - cacheAt > ROUND_MS) {
@@ -275,6 +276,8 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
     const perHour = Number(input.max_per_hour ?? old?.max_per_hour ?? 20);
     if (!Number.isInteger(perHour) || perHour < 1 || perHour > 500) throw new HttpError(400, 'err.rulePerHour', undefined, 'max_per_hour');
     const options = cleanOptions({ count: input.count ?? old?.count, state: input.state ?? old?.state });
+    const preset = String(input.preset ?? old?.preset ?? '');
+    if (/^[A-Za-z0-9]{1,30}$/.test(preset)) options.preset = preset;
     return { name, enabled: input.enabled === undefined ? (old ? old.enabled : true) : !!input.enabled, match, channels: known, mode, digest_min: digest, max_per_hour: perHour, options };
   }
 

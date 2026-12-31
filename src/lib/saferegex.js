@@ -3,7 +3,7 @@
 // guards, in this order:
 //   1. at saving: no backreferences, no quantified group that itself repeats or alternates (the classic catastrophic
 //      backtracking) - a fixed count like {8} counts as well, unless every repeated atom inside must stop at a required
-//      separator it cannot match ((\d+\.){3} is fine, (?:\*+ ?){8} is not) -, at most 300 characters;
+//      separator it cannot match ((\d+\.){3} is fine, (?:\*+ ?){8} is not) -, at most 1000 characters (the time is checked anyway);
 //   2. at saving: tried in a separate thread on hostile texts (also runs of its own characters) and on real messages -
 //      with a hard time limit (the thread is stopped when it does not answer);
 //   3. while running: every expression runs in a thread of its own (regexRun) with a hard time limit - a run that does
@@ -13,7 +13,7 @@
 import { Worker } from 'node:worker_threads';
 import { HttpError } from './http.js';
 
-export const MAX_REGEX = 300;
+export const MAX_REGEX = 1000;
 export const SLOW_MS = 20;
 /** A run in the thread that takes longer is stopped (and its rule switched off) */
 export const HARD_MS = 200;
