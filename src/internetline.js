@@ -19,6 +19,7 @@ import { xmlText, servicePaths } from './lib/upnpxml.js';
 import { fillDevice } from './devicefill.js';
 import { learnMacs } from './boxhosts.js';
 import { takeForwards, forwardsOf, tellForwards, setForwardsNotify, dropForwards } from './portforwards.js';
+import { newEntries, asMessage } from './boxlog.js';
 import { boxCertificate, readBox, usableHostName } from './tr064.js';
 
 export const LINE_PORT = 49000;
@@ -114,10 +115,10 @@ export function lineOf(db, deviceId) {
 
 /** The access (TR-064) of a box and what it read last, without the password - null when there is none */
 export function accessOf(db, deviceId) {
-  const r = db.prepare('SELECT user, cert_id, at, ok, error, data, hosts FROM line_access WHERE device_id=?').get(deviceId);
+  const r = db.prepare('SELECT user, cert_id, at, ok, error, data, hosts, log_on FROM line_access WHERE device_id=?').get(deviceId);
   if (!r) return null;
   let hosts = []; try { hosts = JSON.parse(r.hosts) || []; } catch { /* none */ }
-  return { user: r.user, cert: r.cert_id, at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data), hosts, forwards: forwardsOf(db, deviceId) };
+  return { user: r.user, cert: r.cert_id, at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data), hosts, forwards: forwardsOf(db, deviceId), log: !!r.log_on };
 }
 /** Values that need the access */
 export const ACCESS_METRICS = ['lineMarginDown', 'lineMarginUp', 'lineAttDown', 'lineAttUp', 'lineUpdate'];
@@ -153,7 +154,7 @@ function accessMetrics(a, num) {
   ];
 }
 
-export function createInternetLine({ db, channels = null }) {
+export function createInternetLine({ db, channels = null, message = null }) {
   let reader = readLine;
   let box = { certificate: boxCertificate, read: readBox };
   let timer = null;
@@ -185,11 +186,12 @@ export function createInternetLine({ db, channels = null }) {
 
   /** What one reading with the access gives into the tables and the inventory */
   function takeBox(id, data, at) {
-    const { hosts, serial, forwards, ...rest } = data;
+    const { hosts, serial, forwards, log: entries, ...rest } = data;
     db.prepare("UPDATE line_access SET at=?, ok=1, error='', data=?, hosts=CASE WHEN ? THEN ? ELSE hosts END WHERE device_id=?")
       .run(at, JSON.stringify(rest), hosts ? 1 : 0, JSON.stringify(hosts || []), id);
     fillDevice(db, id, { model: data.model, os: data.os, serial }, 'FRITZ!Box');
     if (forwards) takeForwards(db, id, forwards, at);
+    if (entries) takeLog(id, entries);
     if (!hosts) return;
     // names for devices of the inventory that have none yet; one that is there stays. Not for a mere hint by address
     const nameless = db.prepare("SELECT 1 FROM devices WHERE id=? AND hostname='' AND id<>?");
@@ -197,6 +199,16 @@ export function createInternetLine({ db, channels = null }) {
       if (['mac', 'more'].includes(m?.how) && usableHostName(hosts[i].host) && nameless.get(m.id, id)) fillDevice(db, m.id, { hostname: hosts[i].host }, 'FRITZ!Box');
     });
   }
+
+  /** New entries of the event log of the box → messages */
+  function takeLog(id, entries) {
+    const a = db.prepare('SELECT a.user, a.log_on, a.log_state, d.ip, d.name FROM line_access a JOIN devices d ON d.id=a.device_id WHERE a.device_id=?').get(id);
+    if (!a?.log_on) return;
+    const { state, news } = newEntries(entries, a.log_state ? parse(a.log_state) : null, a.user);
+    db.prepare('UPDATE line_access SET log_state=? WHERE device_id=?').run(JSON.stringify(state), id);
+    if (message && a.ip) for (const e of news) message(a.ip, asMessage(e, a.name));
+  }
+  const wantsLog = (id) => !!db.prepare('SELECT log_on FROM line_access WHERE device_id=?').pluck().get(id);
 
   const accessBusy = new Set();
   /** One reading with the access of the box, if it has one and it is due */
@@ -209,7 +221,7 @@ export function createInternetLine({ db, channels = null }) {
     accessBusy.add(id);
     try {
       let data = null; let error = '';
-      try { data = await box.read({ ip: a.ip, user: a.user, password: decrypt(a.secret), cert: a.cert }); } catch (e) { error = e.reason || 'tr064'; log.debug?.(`FRITZ!Box ${a.name}: ${e.message}`); }
+      try { data = await box.read({ ip: a.ip, user: a.user, password: decrypt(a.secret), cert: a.cert, withLog: !!a.log_on }); } catch (e) { error = e.reason || 'tr064'; log.debug?.(`FRITZ!Box ${a.name}: ${e.message}`); }
       const at = new Date().toISOString();
       // the access was changed or removed meanwhile: this answer belongs to the old one
       const now = db.prepare('SELECT user, secret FROM line_access WHERE device_id=?').get(id);
@@ -270,8 +282,9 @@ export function createInternetLine({ db, channels = null }) {
       // the stored password goes only to the box it was entered for
       if (!typed && (!old || old.user !== user || old.cert !== cert)) throw new HttpError(400, 'err.linePassword', undefined, 'password');
       const password = typed || decrypt(old.secret);
+      const withLog = typeof input?.log === 'boolean' ? input.log : old ? wantsLog(id) : true;
       let data;
-      try { data = await box.read({ ip: d.ip, user, password, cert }); } catch (e) {
+      try { data = await box.read({ ip: d.ip, user, password, cert, withLog }); } catch (e) {
         log.info(`FRITZ!Box ${d.name}: access refused (${e.message})`);
         const why = ['auth', 'rights', 'cert', 'tls'].includes(e.reason) ? e.reason : 'tr064';
         throw new HttpError(why === 'auth' || why === 'rights' ? 400 : 502, `err.line.${why}`, undefined, why === 'auth' ? 'password' : undefined);
@@ -281,7 +294,12 @@ export function createInternetLine({ db, channels = null }) {
       const certId = new crypto.X509Certificate(cert).fingerprint256;
       db.prepare(`INSERT INTO line_access(device_id, user, secret, cert, cert_id) VALUES(?,?,?,?,?)
         ON CONFLICT(device_id) DO UPDATE SET user=excluded.user, secret=excluded.secret, cert=excluded.cert, cert_id=excluded.cert_id`).run(id, user, encrypt(password), cert, certId);
+      // switched off, or another box: what was read before no longer counts
+      if (!withLog || (old && old.cert !== cert)) db.prepare('UPDATE line_access SET log_state=NULL WHERE device_id=?').run(id);
+      db.prepare('UPDATE line_access SET log_on=? WHERE device_id=?').run(withLog ? 1 : 0, id);
       takeBox(id, data, new Date().toISOString());
+      // (does not hold up the answer: a mail server may take its time)
+      if (channels) tellForwards(db, channels, id).catch((e) => log.warn(`FRITZ!Box ${d.name}: ${e.message}`));
       return accessOf(db, id);
     },
     setForwardsNotify: (id, on) => setForwardsNotify(db, id, on),

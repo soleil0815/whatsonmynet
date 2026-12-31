@@ -346,6 +346,8 @@ table.data { width: 100%; border-collapse: collapse; }
 .conf { display: inline-block; width: 34px; height: 4px; border-radius: 2px; background: var(--bg-2); vertical-align: middle; overflow: hidden; margin-left: 4px; }
 .conf i { display: block; height: 100%; background: var(--accent); }
 .conf.low i { background: var(--new); }
+.creds { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+.cred-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 0; }
 .history-list { display: grid; gap: 6px; }
 .history-list button { display: flex; gap: 10px; justify-content: space-between; text-align: left; width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; }
 .history-list button:hover { border-color: var(--accent); }

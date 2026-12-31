@@ -486,7 +486,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     const row = { at: at.toISOString(), kind, source_ip: addr, device_id: device, severity: Math.max(0, Math.min(7, Number(ev.severity) || 0)), facility: ev.facility ?? null,
       host: clip(ev.host, 120), app: clip(ev.app, 60), oid: clip(ev.oid, 200), text: clip(ev.text, TEXT_MAX) || '(empty)',
       event_id: Number.isInteger(ev.eventId) ? ev.eventId : null, channel: clip(ev.channel, 120), account: clip(ev.account, 120),
-      transport: ['udp', 'tcp', 'tls', 'trap'].includes(transport) ? transport : '', sent_at: lateOf(addr, ev, at) || null };
+      transport: ['udp', 'tcp', 'tls', 'trap', 'box'].includes(transport) ? transport : '', sent_at: lateOf(addr, ev, at) || null };
     return row;
   }
   /** Rows into the file in one transaction (one row per sender in the overview), then the rules and monitors */

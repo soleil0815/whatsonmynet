@@ -67,6 +67,8 @@ export function createSilentSenders({ db, settings, channels, heardAt = () => 0,
     const last = lastOf(s);
     if (now() - Math.max(last, startedAt) < STEADY_MIN_H * HOUR) return null;
     // the way it sent is switched off here: then it is no wonder
+    // read by WhatsOnMyNet itself (FRITZ!Box): it does not send
+    if (s.transport === 'box') return null;
     if (RECEIVER[s.transport] && !settings.get(RECEIVER[s.transport])) return null;
     const own = devices.all(s.source_ip);
     if (own.length !== 1) return null;

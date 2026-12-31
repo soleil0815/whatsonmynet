@@ -98,7 +98,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const printers = createPrinters({ db, settings, channels });
   const dockerHosts = createDockerHosts(db);
   const snmpDevices = createSnmpDevices({ db, settings, channels });
-  const internetLine = createInternetLine({ db, channels });
+  const internetLine = createInternetLine({ db, channels, message: (ip, ev) => events.queue('syslog', ip, ev, true, 'box') });
   const plugins = createPlugins({ db });
   // the keys the machine scripts, Hyper-V/libvirt scripts and scan agents are told to trust: those of this server and
   // those of the other server of a master/standby pair (they send there when this one is down) - failover comes later

@@ -22,6 +22,10 @@ export function cleanForward({ remote, port, proto, inner, client, enabled, desc
     client, inner: i, open: enabled === '1', descr: String(descr || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 100) };
 }
 
+/** The own web interface of the box as an entry of the list. descr: a word for the page and the message, not a text */
+export const REMOTE = '@remote';
+export const remoteAccess = (ip, r) => ({ proto: 'HTTPS', port: r.port, remote: '', client: ip, inner: r.port, open: r.on, descr: REMOTE });
+
 /**
  * What one reading makes of the known ones. old: Map key → { open, since, open_last, told, was, … } as stored; list:
  * [{ key, place, target, open }]; quiet = the first reading, or no messages wanted. → [{ …f, since, open_last, told, was }]
@@ -34,7 +38,8 @@ function judge(old, list, at, quiet) {
     // the same port led somewhere else until now
     const before = fresh ? [...old.values()].find((r) => r.open && r.key !== f.key && r.place === f.place && r.target !== f.target) : null;
     return { ...f, since: o && !fresh ? o.since : at, open_last: f.open ? at : o?.open_last ?? null,
-      told: fresh ? (quiet ? 1 : 0) : o?.told ?? 1, was: fresh ? before?.target ?? '' : o?.was ?? '' };
+      // (alwaysTell: said even at the first reading - someone may have forgotten to switch it off)
+      told: fresh ? (quiet && !f.alwaysTell ? 1 : 0) : o?.told ?? 1, was: fresh ? before?.target ?? '' : o?.was ?? '' };
   });
 }
 const longAgo = (at) => new Date(Date.parse(at) - KNOWN_MS).toISOString();
@@ -49,7 +54,7 @@ export function takeForwards(db, deviceId, list, at) {
     db.prepare('UPDATE port_forwards SET listed=0, open=0 WHERE device_id=?').run(deviceId);
     const put = db.prepare(`INSERT INTO port_forwards(device_id, key, proto, port, remote, client, inner, descr, listed, open, since, open_last, told, was) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)
       ON CONFLICT(device_id, key) DO UPDATE SET descr=excluded.descr, listed=1, open=excluded.open, since=excluded.since, open_last=excluded.open_last, told=excluded.told, was=excluded.was`);
-    for (const f of judge(old, list.map((x) => placed({ ...x, key: keyOf(x) })), at, !a.forwards_at || !a.forwards_notify)) {
+    for (const f of judge(old, list.map((x) => placed({ ...x, key: keyOf(x), alwaysTell: x.descr === REMOTE && !!a.forwards_notify })), at, !a.forwards_at || !a.forwards_notify)) {
       put.run(deviceId, f.key, f.proto, f.port, f.remote, f.client, f.inner, f.descr, f.open ? 1 : 0, f.since, f.open_last, f.told, f.was);
     }
     db.prepare('DELETE FROM port_forwards WHERE device_id=? AND listed=0 AND (open_last IS NULL OR open_last < ?)').run(deviceId, longAgo(at));

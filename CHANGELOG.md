@@ -7,6 +7,8 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 ## Nächste Version (noch nicht veröffentlicht)
 
 - FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht
+- FRITZ!Box mit Benutzer: WhatsOnMyNet warnt, wenn die Oberfläche der Box aus dem Internet erreichbar ist, und übernimmt ihr Ereignisprotokoll in die Meldungen, z. B. abgelehnte Anmeldungen
+- Geräte: SNMP-Zugang und FRITZ!Box-Benutzer stehen jetzt gemeinsam unter „Bearbeiten“ im Bereich Zugangsdaten
 - OPNsense (ab 26.1) und pfSense: Portfreigaben mit Schnittstelle, Ziel und Quelle, neue und geänderte werden gemeldet. Dafür braucht der Benutzer ein Recht mehr, es steht in der Anleitung der Verbindung
 - Meldungen: fertige Regeln für Webseiten hinter einem Reverse Proxy (Nginx Proxy Manager, nginx) - viele abgelehnte Zugriffe, Suche nach Lücken wie .env oder wp-login.php, viele Serverfehler. Regeln können dafür je Schlüssel zählen, z. B. je Besucheradresse. Einrichtung im Handbuch
 

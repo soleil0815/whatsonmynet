@@ -542,7 +542,7 @@ Devices of type *Printer*, *Switch* and *NAS* are queried via SNMP (read-only). 
 - The passwords are stored encrypted and never sent to the browser: the field stays empty and keeps the stored password; what you type replaces it. The diagnostics package only says "(set)".
 - Traps are still accepted with a community (v1/v2c).
 
-**Access of its own for a single device (from 0.67):** when every device has its own access data - e.g. three NAS with the same user and three different passwords -, enter them on the device: open it in the inventory, *More → SNMP access* (administrators only). Choose *as in the settings* (default), *its own community* or *its own SNMPv3 user*. **Test** asks the device with what the window shows right now, without saving it. There is no limit to the number of devices.
+**Access of its own for a single device (from 0.67):** when every device has its own access data - e.g. three NAS with the same user and three different passwords -, enter them on the device: open it in the inventory, *Edit → Access data* (administrators only). Choose *as in the settings* (default), *its own community* or *its own SNMPv3 user*. **Test** asks the device with what the window shows right now, without saving it. There is no limit to the number of devices.
 
 - Its own access is always tried first. If the device does not answer to it, the accesses of *Settings → Scan* follow as for any other device.
 - It applies to everything that asks this device by SNMP: printer, switch, NAS and UPS queries, watched ports, the ARP table of a router, the scan and sensors of type *SNMP value*. The scan and sensors without a device find it by the IP address; when two devices carry the same address (two locations), they use only the accesses of the settings there.
@@ -562,7 +562,7 @@ Switching hundreds of printers to SNMPv3 one by one is rarely worth it. Limiting
 6. **SNMPv3 where it pays off:** switches, routers, firewalls and NAS. With v1/v2c the community and the values cross the network unencrypted, and a sender address can be forged within the same network - so the limit to one address does not replace v3 where confidentiality matters.
 7. **Nothing to the outside:** never open UDP 161 and 162 to the internet.
 
-Afterwards check on one device with *More → SNMP access → Test* that WhatsOnMyNet still gets an answer, before you roll the setting out to all of them.
+Afterwards check on one device with *Edit → Access data → SNMP → Test* that WhatsOnMyNet still gets an answer, before you roll the setting out to all of them.
 
 ![Printer](img/printer-en.png)
 
@@ -796,12 +796,14 @@ Optional. With a user of the FRITZ!Box its interface TR-064 also gives:
 
 - **DSL**: noise margin and attenuation in both directions and what the line could do. A small noise margin (below about 5 dB) means the connection breaks more easily. Cable and fibre have no such values.
 - **FRITZ!OS**: whether an update is waiting.
-- **Port forwards**: which ports lead from the internet to which device, also those opened by devices themselves. When one is added, or a port suddenly leads somewhere else, a message goes to the default channels within about 15 minutes - also when you set it up yourself. At the first reading all that exist count as known. A forward that was open in the last 30 days is not reported again (a games console often opens its port anew every day). The message can be switched off on the device under *Port forwards from the internet*. **Limits:** permissions for IPv6 only are not listed by the FRITZ!Box this way; an "exposed host", its own remote access and VPN may be missing. What counts is always *Internet → Permit Access* in the FRITZ!Box.
+- **Port forwards**: which ports lead from the internet to which device, also those opened by devices themselves. When one is added, or a port suddenly leads somewhere else, a message goes to the default channels within about 15 minutes - also when you set it up yourself. At the first reading all that exist count as known. A forward that was open in the last 30 days is not reported again (a games console often opens its port anew every day). The message can be switched off on the device under *Port forwards from the internet*. **Limits:** permissions for IPv6 only are not listed by the FRITZ!Box this way; an "exposed host" and VPN may be missing. What counts is always *Internet → Permit Access* in the FRITZ!Box.
+- **Access to the box from the internet**: whether the web interface of the FRITZ!Box itself can be reached from outside (*Internet → Permit Access → FRITZ!Box Services*), and on which port. If so, there is a message - here already at the first reading, in case someone forgot to switch it off. A MyFRITZ! account alone opens nothing.
+- **Events**: new entries of *System → Events* go into the *messages* every 15 minutes, like syslog, with the time of the box in front. What is in the log already when you set it up is not taken over. Refused sign-ins at the box are warnings; the ready-made event rule *FRITZ!Box: refused sign-in* is for them. WhatsOnMyNet's own sign-ins are left out; when the same user signs in from another address, that shows. The log also tells when which device joins and leaves the WiFi - if you do not want that, switch it off in the same dialog, or take only notices and worse from this sender.
 - **Devices signed in**: name, address, LAN or WiFi, guest access and whether the device is in the inventory. Devices of the inventory without a host name get the one from the FRITZ!Box; existing ones stay as they are. They are compared by MAC address. A repeater has several: when the IP address fits and both MAC addresses look like the same device, it says "another interface", and the device keeps the second one as a further MAC address. "Same IP, other MAC" is only a hint - another device may have the address by now.
 
 1. In the FRITZ!Box, under *System → FRITZ!Box Users*, create a user of its own, e.g. `whatsonmynet`, with the permission **FRITZ!Box Settings** and no other, without access from the internet.
 2. Under *Home Network → Network → Network Settings* switch on **Allow access for applications**.
-3. In WhatsOnMyNet, on the device page under *Internet line*, choose **More values with a FRITZ!Box user** (administrators only). Saving checks the sign-in.
+3. In WhatsOnMyNet, on the device, choose **Edit → Access data → FRITZ!Box user** (administrators only). Saving checks the sign-in.
 
 It is read every 15 minutes. Sensors for *DSL: noise margin download* and *FRITZ!OS update* are created right away, more with *Add sensor*.
 
