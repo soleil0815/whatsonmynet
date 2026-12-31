@@ -1878,7 +1878,7 @@ async function updatePanel() {
 // Notification services: grouped for the picker, with the fields each one needs
 const CH_GROUPS = [
   ['common', 'mail', ['email', 'telegram', 'webhook']],
-  ['chat', 'chat', ['discord', 'slack', 'teams', 'googlechat', 'mattermost', 'rocketchat', 'matrix', 'signal', 'whatsapp']],
+  ['chat', 'chat', ['discord', 'slack', 'teams', 'googlechat', 'mattermost', 'rocketchat', 'synologychat', 'matrix', 'signal', 'whatsapp']],
   ['push', 'mobile', ['ntfy', 'gotify', 'pushover', 'pushbullet', 'homeassistant']],
   ['bridge', 'link', ['apprise']],
 ];
@@ -1889,6 +1889,7 @@ const CH_FIELDS = {
   googlechat: [['url', { secret: true, ph: 'https://chat.googleapis.com/v1/spaces/…' }]],
   mattermost: [['url', { secret: true, ph: 'https://chat.firma.local/hooks/…' }]],
   rocketchat: [['url', { secret: true, ph: 'https://chat.firma.local/hooks/…' }]],
+  synologychat: [['url', { secret: true, ph: 'https://nas.firma.local/webapi/entry.cgi?api=SYNO.Chat.External&…' }]],
   matrix: [['server', { ph: 'https://matrix.org' }], ['room', { ph: '!abc123:matrix.org' }], ['token', { secret: true }]],
   signal: [['server', { ph: 'http://signal-api:8080' }], ['number', { ph: '+4917612345678' }], ['recipients', { ph: '+4915112345678, group.…' }]],
   whatsapp: [['phone', { ph: '+4917612345678' }], ['apikey', { secret: true }]],
@@ -1955,7 +1956,7 @@ async function notify(body, s, reload) {
         const payload = { name, language, is_default: isDefault, enabled, type: ty, config };
         if (c) await put(`/channels/${c.id}`, payload); else await post('/channels', payload);
         dlg.close(); toast(t('saved')); reload();
-      } catch (ex) { fail(ex); }
+      } catch (ex) { fail(ex, form); }
     }, actions: [
       btn(t('cancel'), { onclick: () => dlg.close() }),
       h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });

@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt',
+  ], en: [
+    'Notifications: new channel "Synology Chat" - alarms on your own Synology and through the Chat app on the phone, without a chat service of others. Pasting the webhook address is enough; a self-signed certificate or one of your own CA is remembered when saving',
+  ] },
+  { version: '0.71.0', date: '2026-12-31', de: [
     'Meldungen: Warnung, wenn ein Rechner läuft, aber keine Meldungen mehr schickt - etwa weil NXLog abgestürzt ist oder jemand die Protokollierung ausgeschaltet hat. Beachtet werden nur Absender, die sonst regelmäßig melden; mehrere kommen in einer Nachricht. Abschaltbar unter Meldungen → Empfang einstellen und je Absender',
   ], en: [
     'Messages: a warning when a computer runs but sends no messages any more - because NXLog has crashed or someone switched logging off. Only senders that normally send regularly are watched; several come in one notification. Can be switched off under Messages → Receiving settings and per sender',

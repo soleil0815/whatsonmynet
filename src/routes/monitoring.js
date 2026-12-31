@@ -512,8 +512,8 @@ export function createMonitoringApi(ctx) {
     const list = channels.list();
     res.json(req.user.role === 'admin' ? list : list.map((c) => ({ id: c.id, name: c.name, type: c.type, is_default: c.is_default, enabled: c.enabled })));
   });
-  r.post('/channels', admin, (req, res) => { const c = channels.create(req.body); audit(req, 'channel.create', `${c.name} (${c.type})`); res.status(201).json(c); });
-  r.put('/channels/:id', admin, (req, res) => { const c = channels.update(idParam(req), req.body); audit(req, 'channel.update', c.name); res.json(c); });
+  r.post('/channels', admin, async (req, res) => { const c = channels.create(req.body, await channels.prepare(null, req.body)); audit(req, 'channel.create', `${c.name} (${c.type})`); res.status(201).json(c); });
+  r.put('/channels/:id', admin, async (req, res) => { const c = channels.update(idParam(req), req.body, await channels.prepare(idParam(req), req.body)); audit(req, 'channel.update', c.name); res.json(c); });
   r.delete('/channels/:id', admin, (req, res) => { channels.remove(idParam(req)); audit(req, 'channel.delete', req.params.id); res.json({ ok: true }); });
   r.post('/channels/:id/test', admin, async (req, res) => { await channels.test(idParam(req)); audit(req, 'channel.test', req.params.id); res.json({ ok: true }); });
 
