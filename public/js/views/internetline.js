@@ -17,7 +17,7 @@ const num = (v) => Number(v).toLocaleString(getLang() === 'en' ? 'en-GB' : 'de-D
 const rate = (bps) => (bps === null || bps === undefined ? '–' : bps >= 1e6 ? `${num(bps / 1e6)} Mbit/s` : `${num(bps / 1e3)} kbit/s`);
 const since = (sec) => fmtDate(new Date(Date.now() - sec * 1000).toISOString(), getLang());
 
-export function internetLinePanel(device, reload) {
+export function internetLinePanel(device, reload, editAccess = () => {}) {
   const box = h('section', { class: 'panel panel-pad' });
   const url = `/devices/${device.id}/internet-line`;
   const edit = state.user.canEdit;
@@ -61,10 +61,10 @@ export function internetLinePanel(device, reload) {
         connected && x.ip6 ? row('line.ip6', h('span', { class: 'mono' }, x.ip6)) : null,
         x.access ? row('line.access', x.access.replace(/^X_AVM-DE_/, '')) : null,
         accessRows(a, row, both),
-        a && state.user.isAdmin ? row('line.acc.row', a.user, ' ', btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => openAccess(device, a, reload) })) : null) : null,
+        a?.data?.remote ? row('line.remote', h('span', { class: `badge ${a.data.remote.on ? 'badge-warn' : 'badge-ok'}` }, a.data.remote.on ? t('line.remoteOn', { port: a.data.remote.port }) : t('line.remoteOff'))) : null) : null,
       a && !a.ok && a.at ? h('div', { class: 'note warn', style: { margin: '10px 0' } }, t(`line.acc.err.${['auth', 'rights', 'cert'].includes(a.error) ? a.error : 'other'}`)) : null,
       a?.ok && a.data.missing?.length ? h('div', { class: 'note warn', style: { margin: '10px 0' } }, t('line.missing', { list: a.data.missing.map((m) => t(`line.svc.${m}`)).join(', ') })) : null,
-      !a && state.user.isAdmin ? h('div', { style: { marginTop: '12px' } }, btn(t('line.acc.add'), { class: 'btn btn-sm', onclick: () => openAccess(device, null, reload) }, 'plus')) : null,
+      !a && state.user.isAdmin ? h('div', { style: { marginTop: '12px' } }, btn(t('line.acc.add'), { class: 'btn btn-sm', onclick: () => editAccess() }, 'edit')) : null,
       l.at ? h('p', { class: 'muted small', style: { margin: '12px 0 8px' } }, `${t('prn.checked')}: ${fmtDate(l.at, getLang())} (${fmtAgo(l.at, t)})`) : null,
       toggle());
   }
@@ -83,10 +83,11 @@ function accessRows(a, row, both) {
       : d.update === false ? h('span', { class: 'muted small' }, t('line.osOk')) : null) : null];
 }
 
-/** The user of the box: what to do there, user and password, checked when saving */
-function openAccess(device, a, reload) {
+/** The user of the box, from "Edit" of the device: what to do there, user and password, checked when saving */
+export function openAccess(device, a, reload) {
   const user = input('user', a?.user || '', { maxlength: 64, autocomplete: 'off', spellcheck: 'false', required: true });
   const password = h('input', { type: 'password', name: 'password', maxlength: 256, autocomplete: 'new-password', placeholder: a ? t('line.acc.keep') : '', required: !a });
+  const log = h('input', { type: 'checkbox', name: 'log', checked: a ? a.log : true });
   const url = `/devices/${device.id}/line-access`;
   const remove = a ? btn(t('line.acc.remove'), { class: 'btn btn-danger', onclick: async () => {
     if (!await confirmDialog(t('line.acc.remove'), t('line.acc.removeConfirm', { name: device.name }), t('line.acc.remove'), t('cancel'), { danger: true })) return;
@@ -95,12 +96,15 @@ function openAccess(device, a, reload) {
   const dlg = modal(t('line.acc.title', { name: device.name }), h('div', { class: 'stack' },
     h('p', { style: { margin: 0 } }, t('line.acc.lead')),
     h('ol', { class: 'small', style: { margin: 0, paddingLeft: '20px' } }, [1, 2, 3].map((n) => h('li', { style: { marginBottom: '4px' } }, t(`line.acc.step${n}`)))),
-    field(t('line.acc.user'), user), field(t('line.acc.password'), password, t('line.acc.stored'))), {
+    field(t('line.acc.user'), user), field(t('line.acc.password'), password, t('line.acc.stored')),
+    field(t('line.acc.log'), log, t('line.acc.logHint'))), {
     wide: true,
     actions: [remove, btn(t('cancel'), { onclick: () => dlg.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('line.acc.save'))].filter(Boolean),
     onSubmit: async () => {
       try {
-        const r = await put(url, { user: user.value.trim(), password: password.value });
+        // the values of the line are the base of all this
+        if (!device.internetLine) await put(`/devices/${device.id}/internet-line`, { on: true });
+        const r = await put(url, { user: user.value.trim(), password: password.value, log: log.checked });
         dlg.close(); toast(r.sensors > 0 ? t('line.acc.savedSensors', { n: r.sensors }) : t('line.acc.saved')); reload();
       } catch (e) { fail(e, dlg.form); }
     },
@@ -124,7 +128,7 @@ export function forwardsPanel(device) {
       h('thead', {}, h('tr', {}, ['line.fwd.port', 'line.fwd.target', 'line.fwd.since'].map((k) => h('th', {}, t(k))))),
       h('tbody', {}, f.list.map((x) => h('tr', { class: x.open ? '' : 'muted' },
         h('td', {}, h('span', { class: 'mono' }, `${x.proto} ${x.port || t('line.fwd.all')}`), x.open ? null : h('span', { class: 'badge', style: { marginLeft: '6px' } }, t('line.fwd.off')),
-          x.descr ? h('span', { class: 'small muted', style: { display: 'block', overflowWrap: 'anywhere' } }, x.descr) : null,
+          x.descr ? h('span', { class: 'small muted', style: { display: 'block', overflowWrap: 'anywhere' } }, x.descr === '@remote' ? t('line.fwd.remote') : x.descr) : null,
           x.remote ? h('span', { class: 'small muted', style: { display: 'block' } }, t('line.fwd.only', { ip: x.remote })) : null),
         h('td', {}, target(x)), h('td', {}, fmtDate(x.since, getLang()))))))) : h('p', { class: 'muted', style: { margin: 0 } }, t('line.fwd.none')),
     h('p', { class: 'muted small', style: { margin: '10px 0 8px' } }, t('line.fwd.limits')),

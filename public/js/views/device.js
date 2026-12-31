@@ -14,7 +14,7 @@ import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn
 import { maintBadge, untilText } from '../maint.js';
 import { deviceConnections } from './settings.js';
 import { openDeviceSnmp } from './snmpaccess.js';
-import { internetLinePanel, internetLineFor, boxDevicesPanel, forwardsPanel } from './internetline.js';
+import { internetLinePanel, internetLineFor, boxDevicesPanel, forwardsPanel, openAccess } from './internetline.js';
 
 const FIELD_LABEL = (f) => t(`f.${f}`) !== `f.${f}` ? t(`f.${f}`) : f;
 
@@ -213,13 +213,26 @@ export async function renderDevice(main, id) {
       h('dt', {}, t('dev.lastSeen')), h('dd', {}, d.last_seen ? `${fmtDate(d.last_seen, getLang())} (${fmtAgo(d.last_seen, t)})` : t('never')),
       h('dt', {}, t('dev.created')), h('dd', {}, fmtDate(d.created_at, getLang())),
       // administrators: which SNMP access is asked with (never the community or a password)
-      d.snmpAccess ? [h('dt', {}, t('dsnmp.menu')), h('dd', {}, t(`dsnmp.mode.${d.snmpAccess.mode}`), d.snmpAccess.v3 ? ` · ${d.snmpAccess.v3.user}` : '', ' ',
-        edit ? btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => openDeviceSnmp(d, () => renderDevice(main, id)) }) : null)] : null));
+      d.snmpAccess ? [h('dt', {}, t('dsnmp.menu')), h('dd', {}, t(`dsnmp.mode.${d.snmpAccess.mode}`), d.snmpAccess.v3 ? ` · ${d.snmpAccess.v3.user}` : '')] : null));
 
   const hist = h('section', { class: 'panel panel-pad' },
     h('h2', { class: 'section-title' }, t('dev.history')),
     h('ul', { class: 'timeline' }, d.history.map((r) => h('li', { class: r.kind },
       h('span', { class: 'when' }, `${fmtDate(r.at, getLang())} · ${r.user === 'scan' ? t('hist.byScan') : r.user}`), historyText(r)))));
+
+  // Access data of this device, all in one place under "Edit" (administrators). Each has its own dialog with a test; only
+  // these rows are drawn anew afterwards - what was typed in the form above stays
+  const credentials = state.user.isAdmin ? h('section', { class: 'creds' }) : null;
+  function drawCredentials() {
+    if (!credentials) return;
+    const again = async () => { try { const x = await get(`/devices/${id}`); d.snmpAccess = x.snmpAccess; d.lineAccess = x.lineAccess; d.internetLine = x.internetLine; drawCredentials(); } catch (e) { fail(e); } };
+    const item = (name, value, open) => h('div', { class: 'cred-row' }, h('div', { style: { minWidth: 0 } }, h('strong', {}, name), h('div', { class: 'muted small' }, value)), btn(t('dev.cred.change'), { class: 'btn btn-sm', onclick: open }, 'edit'));
+    const s = d.snmpAccess || { mode: 'list' };
+    mount(credentials, h('h3', { class: 'section-title' }, t('dev.cred.title')),
+      item('SNMP', `${t(`dsnmp.mode.${s.mode}`)}${s.v3 ? ` · ${s.v3.user}` : ''}`, () => openDeviceSnmp(d, again)),
+      internetLineFor(d) ? item(t('dev.cred.fritz'), d.lineAccess ? d.lineAccess.user : t('dev.cred.none'), () => openAccess(d, d.lineAccess, again)) : null);
+  }
+  drawCredentials();
 
   // Read view of the details: only what is filled in; the form only after "Edit"
   const locName = locations.find((l) => l.id === d.location_id)?.name;
@@ -235,7 +248,7 @@ export async function renderDevice(main, id) {
   const detailsPanel = (editing) => h('section', { class: 'panel panel-pad' },
     h('div', { class: 'panel-head', style: { padding: 0, marginBottom: '10px' } }, h('h2', { class: 'section-title', style: { margin: 0 } }, t('dev.details')),
       edit && !editing ? btn(t('edit'), { class: 'btn btn-sm', onclick: () => show('details', true) }, 'edit') : null),
-    editing ? form : [details, notes]);
+    editing ? [form, credentials] : [details, notes]);
 
   // Short facts for the state tab when there is no printer, switch or NAS panel
   const facts = h('section', { class: 'panel panel-pad' }, h('h2', { class: 'section-title' }, t('dev.facts')),
@@ -284,7 +297,7 @@ export async function renderDevice(main, id) {
         break;
       case 'network': view = h('div', { class: 'stack' }, detection, meta); break;
       case 'history': view = hist; break;
-      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, internetLineFor(d) ? internetLinePanel(d, () => renderDevice(main, id)) : null, d.lineAccess?.forwards?.at ? forwardsPanel(d) : null, d.lineAccess?.hosts?.length ? boxDevicesPanel(d) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
+      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, internetLineFor(d) ? internetLinePanel(d, () => renderDevice(main, id), () => show('details', true)) : null, d.lineAccess?.forwards?.at ? forwardsPanel(d) : null, d.lineAccess?.hosts?.length ? boxDevicesPanel(d) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
     }
     mount(content, view);
   }
@@ -293,8 +306,6 @@ export async function renderDevice(main, id) {
     h('div', { class: 'menu-list' },
       state.user.isAdmin && !ti ? h('button', { type: 'button', title: t('hs.menuHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; openHostScript(d, () => renderDevice(main, id)); } },
         t('hs.menu')) : null,
-      state.user.isAdmin ? h('button', { type: 'button', title: t('dsnmp.menuHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; openDeviceSnmp(d, () => renderDevice(main, id)); } },
-        t('dsnmp.menu')) : null,
       d.ip ? h('button', { type: 'button', title: ti ? t('dev.deepTi') : t('dev.deepHint'), onclick: (e) => { e.currentTarget.closest('details').open = false; deep(e.currentTarget); } }, t('dev.deep')) : null,
       // what this device sent by itself (syslog, traps, Windows events): the messages page for this sender only
       d.ip && state.user.serverPages ? h('button', { type: 'button', onclick: () => navigate(`/events?from=${encodeURIComponent(d.ip)}`) }, t('ev.deviceMessages')) : null,

@@ -911,6 +911,9 @@ export const MIGRATIONS = [
        PRIMARY KEY (host_id, key));
      ALTER TABLE proxmox_hosts ADD COLUMN forwards_at TEXT;
      ALTER TABLE proxmox_hosts ADD COLUMN forwards_notify INTEGER NOT NULL DEFAULT 1;`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'firewall_forwards'" },
+  // 60: the event log of a FRITZ!Box (boxlog.js): wanted or not, and what was in it at the last reading
+  { sql: `ALTER TABLE line_access ADD COLUMN log_on INTEGER NOT NULL DEFAULT 1;
+     ALTER TABLE line_access ADD COLUMN log_state TEXT;`, unless: "SELECT 1 FROM pragma_table_info('line_access') WHERE name = 'log_on'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

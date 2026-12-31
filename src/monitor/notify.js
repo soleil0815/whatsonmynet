@@ -55,6 +55,7 @@ const TEXT = {
     fwd1: '🚪 {box}: neue Portfreigabe aus dem Internet - {list}', fwdN: '🚪 {box}: {n} neue Portfreigaben aus dem Internet - {list}', fwdAll: 'alle Ports', fwdWas: 'führte vorher zu {was}',
     fwdFw1: '🚪 {box}: neue Portfreigabe in der Firewall - {list}', fwdFwN: '🚪 {box}: {n} neue Portfreigaben in der Firewall - {list}', fwdOnly: 'nur von {ip}',
     fwdFwHelp: 'Selbst eingerichtet? Dann ist nichts zu tun, sie gilt ab jetzt als bekannt. Sonst in der Firewall unter Firewall → NAT nachsehen, wer die Regel angelegt hat.',
+    fwdRemote: 'Oberfläche der FRITZ!Box selbst (Internetzugriff über HTTPS)',
     fwdHelp: 'Selbst eingerichtet? Dann ist nichts zu tun, sie gilt ab jetzt als bekannt. Sonst in der FRITZ!Box unter Internet → Freigaben nachsehen: Dort steht auch, ob ein Gerät Ports selbst öffnen darf.',
     supplyLow: '🟠 {name}: {supply} nur noch {pct} %', supplyLowSays: '🟠 {name}: {supply} wird knapp (meldet der Drucker)',
     supplyWasteLow: '🟠 {name}: {supply} fast voll (noch {pct} % frei)', supplyWasteFullSoon: '🟠 {name}: {supply} fast voll (meldet der Drucker)',
@@ -112,6 +113,7 @@ const TEXT = {
     fwd1: '🚪 {box}: new port forward from the internet - {list}', fwdN: '🚪 {box}: {n} new port forwards from the internet - {list}', fwdAll: 'all ports', fwdWas: 'led to {was} before',
     fwdFw1: '🚪 {box}: new port forward in the firewall - {list}', fwdFwN: '🚪 {box}: {n} new port forwards in the firewall - {list}', fwdOnly: 'only from {ip}',
     fwdFwHelp: 'Set up by yourself? Then there is nothing to do, it counts as known from now on. Otherwise look in the firewall under Firewall → NAT who made the rule.',
+    fwdRemote: 'the web interface of the FRITZ!Box itself (internet access over HTTPS)',
     fwdHelp: 'Set up by yourself? Then there is nothing to do, it counts as known from now on. Otherwise look in the FRITZ!Box under Internet → Permit Access: it also shows whether a device may open ports by itself.',
     supplyLow: '🟠 {name}: {supply} down to {pct} %', supplyLowSays: '🟠 {name}: {supply} running low (the printer reports)',
     supplyWasteLow: '🟠 {name}: {supply} almost full ({pct} % space left)', supplyWasteFullSoon: '🟠 {name}: {supply} almost full (the printer reports)',
@@ -217,6 +219,7 @@ const ruleWhat = (e, T, n) => {
 
 /** "TCP 443 → nas (10.0.10.5)", with the port inside if it is another one */
 const forwardText = (f, T) => {
+  if (f.descr === '@remote') return `HTTPS ${f.port} → ${T.fwdRemote}`;
   const to = `${f.client}${f.inner && f.inner !== f.port ? `:${f.inner}` : ''}`;
   return `${f.iface ? `${f.iface} ` : ''}${f.proto} ${f.port || T.fwdAll} → ${f.name ? `${f.name} (${to})` : to}`;
 };
@@ -224,7 +227,7 @@ const forwardText = (f, T) => {
 function details(ev, lang) {
   const T = TEXT[lang === 'en' ? 'en' : 'de'];
   if (ev.kind === 'portForward') {
-    return [...(ev.forwards || []).slice(0, 30).map((f) => `• ${forwardText(f, T)}${f.descr ? ` - ${f.descr}` : ''}${f.source ? `, ${fill(T.fwdOnly, { ip: f.source })}` : ''}${f.was ? `, ${fill(T.fwdWas, { was: f.was })}` : ''}`), '', ev.firewall ? T.fwdFwHelp : T.fwdHelp].join('\n');
+    return [...(ev.forwards || []).slice(0, 30).map((f) => `• ${forwardText(f, T)}${f.descr && f.descr !== '@remote' ? ` - ${f.descr}` : ''}${f.source ? `, ${fill(T.fwdOnly, { ip: f.source })}` : ''}${f.was ? `, ${fill(T.fwdWas, { was: f.was })}` : ''}`), '', ev.firewall ? T.fwdFwHelp : T.fwdHelp].join('\n');
   }
   if (ev.kind === 'update') return ev.url || '';
   if (ev.kind === 'newDevices') {

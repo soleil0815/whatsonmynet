@@ -43,6 +43,8 @@ export const RULE_PRESETS = [
   ['deviceErrors', { kind: 'syslog', maxSeverity: 3 }],
   // counting and open events
   ['sshFail', { source: 'sshd', regex: 'Failed password|Invalid user' }, { count: { n: 5, minutes: 10, perSender: true } }],
+  // FRITZ!Box (its event log, boxlog.js): refused sign-ins at the box itself - not at the WiFi or of a phone number
+  ['fritzLogin', { source: 'FRITZ!Box', maxSeverity: 4, words: ['Anmeldung', 'login', 'logon'], notWords: ['WLAN', 'Wi-Fi', 'rufnummer', 'phone number', 'telefon'] }],
   // failed sign-ins: not the computer's own service logons (type 5) and not "no logon server" (laptop at start-up before
   // its VPN is up) - what is left are wrong passwords and unknown users over the network, at the device, by RDP
   ['logonFail', { eventIds: '4625', source: 'Security-Auditing', notWords: 'Anmeldetyp: 5, Logon Type: 5, 0xc000005e' }, { count: { n: 10, minutes: 10, perSender: true } }],

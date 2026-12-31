@@ -22,7 +22,7 @@ const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFile
     if (req.url === '/tr64desc.xml') { res.end('<root/>'); return; }
     const a = req.headers.authorization || ''; const f = (k) => new RegExp(`${k}="?([^",]+)`).exec(a)?.[1];
     if (a !== digestHeader(digestChallenge(challenge), { user: 'womn', password: 'geheim', method: req.method, uri: req.url, nc: parseInt(f('nc') || '0', 16), cnonce: f('cnonce') })) { res.writeHead(401, { 'WWW-Authenticate': challenge }).end(); return; }
-    const [, type, action] = /:service:(\w+):1#([\w-]+)"/.exec(req.headers.soapaction);
+    const [, type, action] = /:service:([\w-]+):1#([\w-]+)"/.exec(req.headers.soapaction);
     box.actions.push(action);
     const fault = (code) => res.writeHead(500).end(`<errorCode>${code}</errorCode>`);
     if (type === 'DeviceInfo') { res.end('<NewModelName>FRITZ!Box 7530 AX</NewModelName>'); return; }

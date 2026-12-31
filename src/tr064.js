@@ -1,5 +1,6 @@
 // More values of a FRITZ!Box with a user of its own (TR-064): quality of the DSL line, version of FRITZ!OS and whether
-// an update is there, the devices that are signed in to it, the port forwards. Read-only: only actions that begin with Get are ever asked.
+// an update is there, the devices that are signed in to it, the port forwards, its own access from the
+// internet, its event log. Read-only: only actions that begin with Get are ever asked.
 //
 // Always over TLS (port 49443). The box has a certificate it made itself: the one shown when the access is saved is
 // kept, and from then on nothing is sent to any other. The sign-in is HTTP digest - the password itself is never sent.
@@ -9,7 +10,8 @@ import net from 'node:net';
 import { normalizeMac } from './lib/net.js';
 import { fetchTlsChain, toPem } from './auth/dccert.js';
 import { xmlText, servicePaths } from './lib/upnpxml.js';
-import { cleanForward } from './portforwards.js';
+import { cleanForward, remoteAccess } from './portforwards.js';
+import { parseBoxLog } from './boxlog.js';
 
 export const TR064_PORT = 49443;
 const TIMEOUT_MS = 8000;
@@ -20,7 +22,8 @@ const FORWARDS_MS = 30_000;
 const svc = (name) => `urn:dslforum-org:service:${name}:1`;
 const DEFAULT_PATHS = { [svc('DeviceInfo')]: '/upnp/control/deviceinfo', [svc('Hosts')]: '/upnp/control/hosts',
   [svc('WANDSLInterfaceConfig')]: '/upnp/control/wandslifconfig1', [svc('UserInterface')]: '/upnp/control/userif',
-  [svc('WANPPPConnection')]: '/upnp/control/wanpppconn1', [svc('WANIPConnection')]: '/upnp/control/wanipconnection1' };
+  [svc('WANPPPConnection')]: '/upnp/control/wanpppconn1', [svc('WANIPConnection')]: '/upnp/control/wanipconnection1',
+  [svc('X_AVM-DE_RemoteAccess')]: '/upnp/control/x_remote' };
 
 /** Error with a reason the page has words for: auth, rights, cert, tls, tr064 */
 const reason = (code, message = code) => Object.assign(new Error(message), { reason: code });
@@ -159,8 +162,8 @@ async function readForwards(s, paths, missing) {
   return answered ? [...out.values()] : null;
 }
 
-/** One reading with the access: { model, serial, os, update, updateVersion, dsl, hosts, forwards, missing } */
-export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
+/** One reading with the access: { model, serial, os, update, updateVersion, dsl, hosts, forwards, remote, log, missing } */
+export async function readBox({ ip, port = TR064_PORT, user, password, cert, withLog = false }) {
   const s = session({ ip, port, user, password, cert });
   try {
     const desc = await s.get('/tr64desc.xml');
@@ -187,7 +190,21 @@ export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
       const r = await s.get(path);
       if (r.status === 200) hosts = parseHosts(r.text);
     }
+    // the web interface of the box itself, opened to the internet (Internet → Permit Access → FRITZ!Box Services)
+    const ra = await maybe('X_AVM-DE_RemoteAccess', 'GetInfo');
+    const on = xmlText(ra, 'NewEnabled');
+    const remote = on === '' ? null : { on: on === '1', port: int(xmlText(ra, 'NewPort')) || 443 };
+    let log = null;
+    if (withLog) {
+      const at = xmlText(await maybe('DeviceInfo', 'X_AVM-DE_GetDeviceLogPath'), 'NewDeviceLogPath');
+      if (/^\/[\w./?=&%~-]{1,300}$/.test(at) && !at.startsWith('//')) {
+        const r = await s.get(at);
+        if (r.status === 200) log = parseBoxLog(r.text);
+      }
+    }
     const forwards = await readForwards(s, paths, missing);
+    // listed with the forwards: it is a way in as well
+    if (forwards && remote) forwards.push(remoteAccess(ip, remote));
     const os = osVersion(xmlText(info, 'NewSoftwareVersion'));
     const up = xmlText(ui, 'NewUpgradeAvailable');
     const isUp = /^up$/i.test(xmlText(dsl, 'NewStatus'));
@@ -196,6 +213,6 @@ export async function readBox({ ip, port = TR064_PORT, user, password, cert }) {
       dsl: isUp ? { marginDown: dB(xmlText(dsl, 'NewDownstreamNoiseMargin')), marginUp: dB(xmlText(dsl, 'NewUpstreamNoiseMargin')),
         attDown: dB(xmlText(dsl, 'NewDownstreamAttenuation')), attUp: dB(xmlText(dsl, 'NewUpstreamAttenuation')),
         maxDown: mbit(xmlText(dsl, 'NewDownstreamMaxRate')), maxUp: mbit(xmlText(dsl, 'NewUpstreamMaxRate')) } : null,
-      hosts, forwards, missing };
+      hosts, forwards, remote, log, missing };
   } finally { s.close(); }
 }
