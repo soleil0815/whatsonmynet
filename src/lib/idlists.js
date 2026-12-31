@@ -128,5 +128,5 @@ export function forgetChannel(db, settings, id) {
   dropId(db, 'monitors', 'escalate_channels', id);
   // an event rule never falls back to the default channels: without a channel left it is switched off
   dropId(db, 'event_rules', 'channels', id, (row) => db.prepare('UPDATE event_rules SET enabled=0 WHERE id=?').run(row.id));
-  if (settings) for (const k of ['lightscan.channels', 'printer.channels', 'nas.channels', 'escalate.channels']) dropIdFromSetting(settings, k, id);
+  if (settings) for (const k of ['lightscan.channels', 'printer.channels', 'nas.channels', 'escalate.channels', 'update.channels', 'events.silentChannels']) dropIdFromSetting(settings, k, id);
 }

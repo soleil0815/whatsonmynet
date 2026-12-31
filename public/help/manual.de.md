@@ -218,6 +218,17 @@ Andere Ports: `WOMN_TRAP_PORT`, `WOMN_SYSLOG_PORT` (UDP), `WOMN_SYSLOG_TCP_PORT`
 
 **Syslog über TCP und TLS:** Über UDP können Meldungen verloren gehen oder gefälscht werden. Wer es zuverlässiger will, schaltet zusätzlich **TCP** (Port 1514, RFC 6587 - beide Arten der Trennung: Länge vorweg oder Zeile für Zeile) und/oder **TLS** (Port 6514, RFC 5425) ein. TLS nutzt das Zertifikat dieses Servers; es steht unter *Einstellungen → Prometheus & Grafana* zum Herunterladen, damit der Absender es prüfen kann (z. B. rsyslog: `StreamDriverAuthMode="x509/name"`). Je Absender höchstens 10 Verbindungen, insgesamt 200; eine Stunde ohne Meldung beendet die Verbindung; eine einzelne zu lange Meldung (über 8 KB) wird übersprungen, unsinnige Längenangaben beenden die Verbindung.
 
+### Rechner läuft, meldet aber nichts mehr
+
+Stürzt auf einem Rechner der Dienst ab, der die Meldungen schickt (NXLog, rsyslog), oder schaltet jemand die Protokollierung aus, bleibt der Ping grün - und du siehst dort nichts mehr. WhatsOnMyNet warnt deshalb, wenn ein Absender **verstummt, obwohl er läuft**, und sagt Bescheid, sobald er wieder meldet.
+
+- **Beachtet werden nur Absender mit festem Rhythmus** in der Woche davor (es braucht mindestens drei Tage Meldungen): Wer fast jede Stunde meldet, gilt nach 3 Stunden Stille als verstummt - oder nach dem Doppelten seiner längsten Pause. Windows-Rechner, die an den meisten Tagen melden, nach 24 Stunden Laufzeit ohne Meldung. Ein Switch, der nur ab und zu etwas schickt, löst nichts aus.
+- **Der Rechner muss nachweislich laufen:** Er steht mit seiner IP-Adresse im Inventar, und ein Monitor (Ping, Weboberfläche, Port) ist in Ordnung oder das Rechnerskript meldet. Ist er aus, gestört oder in Wartung, kommt hier nichts.
+- Meldungen, die ein Filter verwirft, zählen als Lebenszeichen. Nach einem Neustart von WhatsOnMyNet zählt die Stille von vorn.
+- Mehrere Rechner kommen in **einer** Nachricht. Ist es mindestens die Hälfte aller Absender, liegt es eher am Empfang (Firewall, Adresse, Zertifikat).
+
+Ein- und ausschalten und Kanäle wählen: *Meldungen → Empfang einstellen*. Für einen einzelnen Absender: *Meldungen → Nach Absender → Filter*.
+
 ### Ereignis-Konsole: Zählen, reguläre Ausdrücke, offene Ereignisse
 
 Ereignisregeln können mehr als „bei jedem Treffer eine Mail“:

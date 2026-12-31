@@ -218,6 +218,17 @@ Other ports: `WOMN_TRAP_PORT`, `WOMN_SYSLOG_PORT` (UDP), `WOMN_SYSLOG_TCP_PORT` 
 
 **Syslog over TCP and TLS:** over UDP messages can get lost or be forged. For more reliability switch on **TCP** too (port 1514, RFC 6587 - both kinds of framing: length first or line by line) and/or **TLS** (port 6514, RFC 5425). TLS uses the certificate of this server; it can be downloaded under *Settings → Prometheus & Grafana* so the sender can check it (e.g. rsyslog: `StreamDriverAuthMode="x509/name"`). At most 10 connections per sender, 200 in all; an hour without a message ends the connection; a single message that is too long (over 8 KB) is skipped, nonsense lengths end the connection.
 
+### A computer runs but sends nothing any more
+
+When the service that sends the messages crashes on a computer (NXLog, rsyslog), or someone switches logging off, ping stays green - and you see nothing from there any more. So WhatsOnMyNet warns when a sender **goes silent although it runs**, and says so when it sends again.
+
+- **Only senders with a steady rhythm** in the week before are watched (at least three days of messages are needed): one that sends almost every hour counts as silent after 3 hours - or after twice its longest pause. Windows computers that send on most days, after 24 hours of running without a message. A switch that sends something now and then sets off nothing.
+- **The computer has to be running for certain:** it is in the inventory with its IP address, and a monitor (ping, web interface, port) is fine or the host script reports. When it is off, down or in maintenance, nothing is said here.
+- Messages a filter drops count as a sign of life. After a restart of WhatsOnMyNet the silence counts anew.
+- Several computers come in **one** notification. With at least half of all senders it is rather the receiving side (firewall, address, certificate).
+
+Switch it on or off and choose channels: *Messages → Receiving settings*. For a single sender: *Messages → By sender → Filter*.
+
 ### Event console: counting, regular expressions, open events
 
 Event rules can do more than "a mail at every match":

@@ -48,6 +48,10 @@ const TEXT = {
     foNever: 'noch nie',
     newDevice: '🆕 Neues Gerät im Netz: {list}',
     newDevices: '🆕 {n} neue Geräte im Netz: {list}',
+    silent1: '🔇 {list} läuft, schickt aber keine Meldungen mehr', silentN: '🔇 {n} Rechner laufen, schicken aber keine Meldungen mehr: {list}',
+    silentBack: '✅ Schickt wieder Meldungen: {list}', silentLast: 'letzte Meldung {at}',
+    silentHelp: 'Bitte am Rechner nachsehen: Läuft der Dienst, der die Meldungen schickt (NXLog, rsyslog …)? Hat jemand die Protokollierung ausgeschaltet?',
+    silentAll: 'Es ist mindestens die Hälfte aller Absender: Dann liegt es wahrscheinlich am Empfang (Firewall, Adresse oder Zertifikat von WhatsOnMyNet).',
     supplyLow: '🟠 {name}: {supply} nur noch {pct} %', supplyLowSays: '🟠 {name}: {supply} wird knapp (meldet der Drucker)',
     supplyWasteLow: '🟠 {name}: {supply} fast voll (noch {pct} % frei)', supplyWasteFullSoon: '🟠 {name}: {supply} fast voll (meldet der Drucker)',
     supplyEmpty: '🔴 {name}: {supply} ist leer',
@@ -97,6 +101,10 @@ const TEXT = {
     foNever: 'never',
     newDevice: '🆕 New device on the network: {list}',
     newDevices: '🆕 {n} new devices on the network: {list}',
+    silent1: '🔇 {list} runs but sends no messages any more', silentN: '🔇 {n} computers run but send no messages any more: {list}',
+    silentBack: '✅ Sends messages again: {list}', silentLast: 'last message {at}',
+    silentHelp: 'Please check on the computer: is the service that sends the messages running (NXLog, rsyslog …)? Has someone switched logging off?',
+    silentAll: 'It is at least half of all senders: then the cause is probably the receiving side (firewall, address or certificate of WhatsOnMyNet).',
     supplyLow: '🟠 {name}: {supply} down to {pct} %', supplyLowSays: '🟠 {name}: {supply} running low (the printer reports)',
     supplyWasteLow: '🟠 {name}: {supply} almost full ({pct} % space left)', supplyWasteFullSoon: '🟠 {name}: {supply} almost full (the printer reports)',
     supplyEmpty: '🔴 {name}: {supply} is empty',
@@ -143,6 +151,11 @@ export function eventText(ev, lang = 'de') {
     case 'newDevices': {
       const list = (ev.devices || []).slice(0, 5).map(deviceLabel).join(', ') + ((ev.devices || []).length > 5 ? ', …' : '');
       return ev.devices?.length === 1 ? fill(T.newDevice, { list }) : fill(T.newDevices, { n: ev.devices?.length || 0, list });
+    }
+    case 'silentSenders': {
+      const d = ev.devices || [];
+      const list = d.slice(0, 5).map((x) => x.name).join(', ') + (d.length > 5 ? ', …' : '');
+      return fill(ev.back ? T.silentBack : d.length === 1 ? T.silent1 : T.silentN, { n: d.length, list });
     }
     case 'supply': {
       const vars = { name: ev.device?.name || '', supply: ev.supply?.description || '', pct: ev.supply?.pct ?? '' };
@@ -195,6 +208,11 @@ function details(ev, lang) {
   if (ev.kind === 'update') return ev.url || '';
   if (ev.kind === 'newDevices') {
     return [...(ev.devices || []).slice(0, 30).map((d) => `• ${d.ip}  ${d.mac || ''}  ${d.vendor || ''}  ${d.hostname || ''}`.replace(/\s+$/, '')), '', T.inbox].join('\n');
+  }
+  if (ev.kind === 'silentSenders') {
+    const at = (x) => new Date(x.since).toLocaleString(lang === 'en' ? 'en-GB' : 'de-DE', { timeZone: process.env.TZ || undefined, dateStyle: 'short', timeStyle: 'short' });
+    if (ev.back) return '';
+    return [...(ev.devices || []).slice(0, 30).map((x) => `• ${x.name} (${x.ip}), ${fill(T.silentLast, { at: at(x) })}`), '', ev.all ? T.silentAll : T.silentHelp].join('\n');
   }
   if ((ev.kind === 'supply' || ev.kind === 'nas') && ev.device) return `${T.target}: ${ev.device.name} (${ev.device.ip || ''})`;
   if (ev.kind === 'logRule') {
@@ -344,7 +362,7 @@ export function createChannels(db, mailer, settings = null) {
     if (PROVIDERS[row.type]) {
       const textPlain = text.replace(/^\S+\s/, '');
       const urgent = ev.kind === 'down' || ev.kind === 'escalate' || (ev.kind === 'failover' && (ev.what === 'takeover' || (ev.what === 'versions' && !!ev.schema))) || (ev.kind === 'cert' && ev.certDays < 0) || (ev.kind === 'supply' && ev.empty) || (ev.kind === 'nas' && !ev.problem?.solved);
-      const good = ev.kind === 'up' || ev.kind === 'test' || (ev.kind === 'logRule' && !!ev.closed) || (ev.kind === 'failover' && (ev.what === 'back' || ev.what === 'versionsOk')) || (ev.kind === 'nas' && !!ev.problem?.solved);
+      const good = ev.kind === 'up' || (ev.kind === 'silentSenders' && !!ev.back) || ev.kind === 'test' || (ev.kind === 'logRule' && !!ev.closed) || (ev.kind === 'failover' && (ev.what === 'back' || ev.what === 'versionsOk')) || (ev.kind === 'nas' && !!ev.problem?.solved);
       try {
         await sendProvider(row.type, c, { title: sender || 'WhatsOnMyNet', sender, text: `${head}${text}`, textPlain, more, body: `${text}${more ? `\n${more}` : ''}`, full: `${head}${text}${more ? `\n${more}` : ''}`, urgent, good });
       } catch (e) { throw new Error(`${row.type}: ${e.message}`); }

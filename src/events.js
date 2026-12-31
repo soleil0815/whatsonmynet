@@ -389,6 +389,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     if (droppedBy.size >= DROPPED_MAX) droppedBy.delete(droppedBy.keys().next().value);
     droppedBy.set(addr, n);
   };
+  // messages that came in but are not kept (filters): the sender is not silent all the same (silentsenders.js)
+  const heard = new Map();
+  const hear = (addr) => { heard.delete(addr); if (heard.size >= DROPPED_MAX) heard.delete(heard.keys().next().value); heard.set(addr, Date.now()); };
   function sevWanted(ip, severity) {
     if (!sevFilter || Date.now() - sevAt > 60000) {
       sevFilter = new Map(db.prepare('SELECT source_ip, min_severity FROM event_source_filters').all().map((r) => [r.source_ip, r.min_severity]));
@@ -477,9 +480,9 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
     if (!rated && !allowed(addr)) return null;
     const device = deviceOf(addr);
     if (settings.get('events.onlyKnown') && !device) return null;
-    if (!idWanted(ev.eventId, ev.app)) { filtered++; return null; }
+    if (!idWanted(ev.eventId, ev.app)) { filtered++; hear(addr); return null; }
     const sev = Math.max(0, Math.min(7, Number(ev.severity) || 0));
-    if (!sevWanted(addr, sev)) { filtered++; countDropped(addr); return null; }
+    if (!sevWanted(addr, sev)) { filtered++; countDropped(addr); hear(addr); return null; }
     const row = { at: at.toISOString(), kind, source_ip: addr, device_id: device, severity: Math.max(0, Math.min(7, Number(ev.severity) || 0)), facility: ev.facility ?? null,
       host: clip(ev.host, 120), app: clip(ev.app, 60), oid: clip(ev.oid, 200), text: clip(ev.text, TEXT_MAX) || '(empty)',
       event_id: Number.isInteger(ev.eventId) ? ev.eventId : null, channel: clip(ev.channel, 120), account: clip(ev.account, 120),
@@ -1610,6 +1613,7 @@ export function createEvents({ db, settings, tls: tlsSource = null, onEvent = ()
   let pruneTarget = null;
 
   return {
+    heardAt: (ip) => heard.get(ip) || 0,
     receive, queue, flush, list, whyNone, histogram, senders, senderPage, prune, apply, communities,
     storageNow, setStorageWorker: (fn) => { storageWorker = fn; }, setWriteBrake: (fn) => { writeBrake = fn; },
     /** What is kept of one sender: min severity 0-7, -1 muted, null = as for all */

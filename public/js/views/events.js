@@ -5,7 +5,7 @@ import { get, put, post, del } from '../api.js';
 import { t, getLang } from '../i18n.js';
 import { icon } from '../icons.js';
 import { state, fail, navigate } from '../app.js';
-import { pageHead, field, input, select, btn, formData } from './common.js';
+import { pageHead, field, input, select, btn, formData, channelPicker } from './common.js';
 import { openMonitorForm } from './monitoring.js';
 import { lockForEditing, isReadOnly } from './failover.js';
 import { openRuleForm } from './eventrules.js';
@@ -108,6 +108,7 @@ export async function renderEvents(main) {
   const chips = h('div', { class: 'inv-chips', role: 'group' });
   const statusBox = h('div');
   const spaceBox = h('div');
+  const quietBox = h('div');
   const listBox = h('div');
   const more = h('div', { class: 'actions', style: { justifyContent: 'center' } });
   const rangeSel = h('select', { 'aria-label': t('ev.range') }, RANGES.map(([v, k]) => h('option', { value: v }, t(k))));
@@ -214,6 +215,12 @@ export async function renderEvents(main) {
         errs.map((e) => h('span', { class: 'small bad-text' }, e))));
     // the space does not reach for the days set: say so, and who fills it
     const st = s.storage;
+    const quiet = info.silent || [];
+    mount(quietBox, quiet.length ? h('div', { class: 'note warn' }, h('div', { style: { minWidth: 0 } },
+      h('strong', {}, t(quiet.length === 1 ? 'ev.quietTitle1' : 'ev.quietTitle', { n: quiet.length })),
+      h('p', { style: { margin: '4px 0' } }, quiet.slice(0, 10).map((x, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'btn-link', onclick: () => { view = 'senders'; pick({ source_ip: x.ip, device_name: x.name }); } }, x.name),
+        h('span', { class: 'muted' }, ` (${fmtDate(x.since, getLang())})`)]), quiet.length > 10 ? ` … +${quiet.length - 10}` : ''),
+      h('p', { class: 'small', style: { margin: 0 } }, t('ev.quietHelp')))) : null);
     mount(spaceBox, st && (st.short || st.diskShort) ? h('div', { class: 'note' }, h('div', { style: { minWidth: 0 } },
       h('strong', {}, st.short ? t(st.daysFit < 1 ? 'ev.shortTitle0' : 'ev.shortTitle', { days: st.daysFit, keep: st.keepDays }) : t('ev.diskTitle')),
       h('p', { style: { margin: '4px 0 0' } }, [st.diskShort ? t('ev.diskText', { limit: gb(st.limit), cap: gb(st.cap) }) : '',
@@ -269,6 +276,7 @@ export async function renderEvents(main) {
             h('div', { class: 'sub mono' }, [s.source_ip, s.host && s.host !== s.device_name ? s.host : ''].filter(Boolean).join(' · ')),
             transportBadges(s),
             s.filter !== null && s.filter !== undefined ? h('div', {}, h('span', { class: `badge${s.filter === -1 ? ' badge-warn' : ''}`, title: t('ev.filterHint') }, s.filter === -1 ? t('ev.muted') : t('ev.keepsFrom', { what: keepLabel(s.filter) }))) : null,
+            s.silentSince ? h('div', {}, h('span', { class: 'badge badge-warn', title: t('ev.quietHelp') }, t('ev.quiet'))) : null,
             s.dropped ? h('div', { class: 'sub' }, t('ev.droppedSince', { n: s.dropped.toLocaleString(getLang()) })) : null),
           h('td', { class: 'ev-text' }, h('div', { class: 'small' }, h('span', { class: 'nowrap muted' }, s.last_at ? `${fmtDate(s.last_at, getLang())} ` : `${t('ev.nothingKept')} `),
             s.last_severity !== null ? h('span', { class: `badge ${sevTone(s.last_severity) === 'muted' ? '' : `badge-${sevTone(s.last_severity)}`}` }, sevLabel(s.last_severity)) : null),
@@ -441,11 +449,14 @@ export async function renderEvents(main) {
     const cfg = info?.settings || {};
     const sel = select('min', [['', t('ev.keep.asAll', { what: keepLabel(Number(cfg.minSeverity ?? 7)) })], ...keepOptions(), ['-1', t('ev.keep.none')]],
       s.filter === null || s.filter === undefined ? '' : String(s.filter));
+    const known = cfg.silentNotify && typeof s.silentMuted === 'boolean';
+    const warn = h('input', { type: 'checkbox', checked: !s.silentMuted });
     const form = h('form', { class: 'form' },
       h('p', { style: { margin: 0 } }, h('strong', {}, s.device_name || s.host || s.source_ip), ' ', h('span', { class: 'muted mono small' }, s.source_ip)),
-      field(t('ev.keepWhat'), sel, t('ev.filterHint')));
+      field(t('ev.keepWhat'), sel, t('ev.filterHint')),
+      known ? field(t('ev.quietWarn'), warn, t('ev.quietWarnHint')) : null);
     const m = modal(t('ev.filterTitle'), form, { onSubmit: async () => {
-      try { await put('/events/senders/filter', { source: s.source_ip, min: sel.value === '' ? null : Number(sel.value) }); m.close(); toast(t('saved')); load(); } catch (e) { fail(e); }
+      try { await put('/events/senders/filter', { source: s.source_ip, min: sel.value === '' ? null : Number(sel.value), ...(known && warn.checked === s.silentMuted ? { silentMuted: !warn.checked } : {}) }); m.close(); toast(t('saved')); load(); } catch (e) { fail(e); }
     }, actions: [btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });
   }
   /** How a sender sends: the way of its newest message; "also UDP" when it sent over UDP in the last 24 hours as well */
@@ -587,7 +598,9 @@ export async function renderEvents(main) {
       actions: [btn(t('close'), { onclick: () => m.close() })], onClose: () => { if (changed) load(); } });
     fetchIt();
   }
-  function settingsDialog(cfg) {
+  async function settingsDialog(cfg) {
+    let chans = []; try { chans = await get('/channels'); } catch { /* the picker says there are none */ }
+    const picker = channelPicker(chans, cfg.silentChannels, { hint: 'ev.s.silentChannels' });
     const traps = h('input', { type: 'checkbox', name: 'traps', checked: cfg.traps });
     const syslog = h('input', { type: 'checkbox', name: 'syslog', checked: cfg.syslog });
     const winDeny = h('textarea', { name: 'winDeny', rows: 3, class: 'mono', placeholder: '4624, 4634, 5858, 1@Ntfs', autocomplete: 'off', spellcheck: 'false', style: { width: '100%' } }, cfg.winDeny || '');
@@ -607,6 +620,8 @@ export async function renderEvents(main) {
       field(t('ev.s.syslogTcp', { port: cfg.syslogTcpPort }), h('input', { type: 'checkbox', name: 'syslogTcp', checked: cfg.syslogTcp }), t('ev.s.syslogTcpHint')),
       field(t('ev.s.syslogTls', { port: cfg.syslogTlsPort }), h('input', { type: 'checkbox', name: 'syslogTls', checked: cfg.syslogTls }), t('ev.s.syslogTlsHint')),
       field(t('ev.s.onlyKnown'), h('input', { type: 'checkbox', name: 'onlyKnown', checked: cfg.onlyKnown }), t('ev.s.onlyKnownHint')),
+      field(t('ev.s.silent'), h('input', { type: 'checkbox', name: 'silentNotify', checked: cfg.silentNotify }), t('ev.s.silentHint')),
+      picker.el,
       field(t('ev.s.minSeverity'), select('minSeverity', keepOptions(), String(cfg.minSeverity ?? 7)), t('ev.s.minSeverityHint')),
       field(t('ev.s.winAllow'), input('winAllow', cfg.winAllow || '', { class: 'mono', placeholder: t('ev.s.winAllowPh'), autocomplete: 'off' }), t('ev.s.winAllowHint')),
       field(t('ev.s.winDeny'), h('div', { class: 'row', style: { gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, winDeny,
@@ -627,6 +642,7 @@ export async function renderEvents(main) {
       d.keepDays = Number(d.keepDays);
       d.maxGb = Number(d.maxGb);
       d.minSeverity = Number(d.minSeverity);
+      if (chans.length) d.silentChannels = picker.value();
       try { await put('/events/settings', d); m.close(); toast(t('saved')); load(); } catch (ex) { fail(ex); }
     }, actions: [btn(t('cancel'), { onclick: () => m.close() }), h('button', { class: 'btn btn-primary', type: 'submit' }, t('save'))] });
   }
@@ -653,7 +669,7 @@ export async function renderEvents(main) {
     btn(t('ev.noise.title'), { class: 'btn', title: t('ev.noise.hint'), onclick: () => noiseDialog() }, 'gauge'),
     admin ? btn(t('ev.settings'), { class: 'btn', onclick: () => info && settingsDialog(info.settings) }, 'settings') : null,
     btn(t('ev.reload'), { class: 'btn', onclick: () => load() }, 'refresh'));
-  mount(body, head, statusBox, spaceBox,
+  mount(body, head, statusBox, quietBox, spaceBox,
     h('div', { class: 'vo-toolbar ev-toolbar' }, seg, h('label', { class: 'search' }, h('span', { class: 'ico', html: icon('search') }), q), savedMenu, sevSel, rangeSel, chips),
     searchHelp, customBox, sourceChip, histBox, listBox, more);
   await load();

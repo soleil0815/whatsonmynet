@@ -45,6 +45,7 @@ import { createAutoWatch } from './monitor/autowatch.js';
 import { createDiagnostics } from './diagnostics.js';
 import { createEvents, eventMatches } from './events.js';
 import { createEventRules } from './eventrules.js';
+import { createSilentSenders } from './silentsenders.js';
 import { createApiTokens, renderMetrics } from './metrics.js';
 import { mergeDuplicatesOnce } from './monitor/dedupe.js';
 import { createDiagnosticsApi } from './routes/diagnostics.js';
@@ -131,12 +132,14 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   const autoWatch = createAutoWatch({ db, settings, monitoring });
   // Event rules: chosen messages to chosen channels (mail, ticket system, webhook) - apart from the monitors
   const eventRules = createEventRules({ db, channels, settings });
+  // (events is created further down - it is only asked while running)
+  const silentSenders = createSilentSenders({ db, settings, channels, heardAt: (ip) => events.heardAt(ip) });
   // Is there a newer version? Only when an administrator wants it (button, or once a day while active)
   const updateCheck = createUpdateCheck({ settings, version: config.version, sourceUrl: config.sourceUrl,
     notify: (ids, ev) => channels.notifyIds(ids, { ...ev, at: new Date().toISOString() }) });
   // Failover: what only runs on the installation that is active (alone, master, or a standby that has taken over)
   const failover = createFailover({ db, settings, dataDir,
-    engines: [monitoring, nightly, printers, snmpDevices, internetLine, reports, proxmox, autoWatch, eventRules, updateCheck],
+    engines: [monitoring, nightly, printers, snmpDevices, internetLine, reports, proxmox, autoWatch, eventRules, silentSenders, updateCheck],
     notify: (ev) => channels.notifyIds([], { ...ev, at: new Date().toISOString() }),
     certPem: () => tls?.current()?.cert || '',
     trustedKeys: () => tls?.trustedKeys?.() || [],
@@ -178,7 +181,7 @@ export function createApp(db, { tls = null, plainHttp = false, dataDir = config.
   if (listWorker.inThread()) events.setStorageWorker(() => listWorker.run('storage'));
   const checkpointer = createCheckpointer({ db });
   events.setWriteBrake(() => checkpointer.brake());
-  const ctx = { db, settings, events, eventWorker, listWorker, checkpointer, eventRules, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, internetLine, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
+  const ctx = { db, settings, events, eventWorker, listWorker, checkpointer, eventRules, silentSenders, apiTokens, sensorChoices, failover, autoWatch, diagnostics, sessions, users, inventory, locations, scanner, mailer, limiter, setup, tls, channels, maintenance, monitoring, nightly, printers, dockerHosts, snmpDevices, internetLine, hosts, directory, agents, reports, proxmox, backups, statusPages, updateCheck, plugins,
     // replaced by server.js: loads a new certificate into the running HTTPS server
     applyTls: () => {} };
 

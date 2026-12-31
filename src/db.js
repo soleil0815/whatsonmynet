@@ -870,6 +870,12 @@ export const MIGRATIONS = [
        device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
        seen_at TEXT NOT NULL);
      CREATE INDEX device_macs_device ON device_macs(device_id);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'device_macs'" },
+  // 57: senders of messages that run but send nothing any more (silentsenders.js); muted = no warning wanted for it
+  { sql: `CREATE TABLE silent_senders (
+       source_ip TEXT PRIMARY KEY,
+       since TEXT,
+       told INTEGER NOT NULL DEFAULT 0,
+       muted INTEGER NOT NULL DEFAULT 0);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'silent_senders'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached
