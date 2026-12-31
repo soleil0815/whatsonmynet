@@ -22,26 +22,37 @@ export function cleanForward({ remote, port, proto, inner, client, enabled, desc
     client, inner: i, open: enabled === '1', descr: String(descr || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 100) };
 }
 
+/**
+ * What one reading makes of the known ones. old: Map key → { open, since, open_last, told, was, … } as stored; list:
+ * [{ key, place, target, open }]; quiet = the first reading, or no messages wanted. → [{ …f, since, open_last, told, was }]
+ */
+function judge(old, list, at, quiet) {
+  return list.map((f) => {
+    const o = old.get(f.key);
+    const recent = !!o?.open_last && Date.parse(at) - Date.parse(o.open_last) < KNOWN_MS;
+    const fresh = f.open && !recent;
+    // the same port led somewhere else until now
+    const before = fresh ? [...old.values()].find((r) => r.open && r.key !== f.key && r.place === f.place && r.target !== f.target) : null;
+    return { ...f, since: o && !fresh ? o.since : at, open_last: f.open ? at : o?.open_last ?? null,
+      told: fresh ? (quiet ? 1 : 0) : o?.told ?? 1, was: fresh ? before?.target ?? '' : o?.was ?? '' };
+  });
+}
+const longAgo = (at) => new Date(Date.parse(at) - KNOWN_MS).toISOString();
+const placed = (f) => ({ ...f, place: [f.proto, f.port, f.remote].join('|'), target: `${f.client}:${f.inner}` });
+
 /** What one reading gives into the table */
 export function takeForwards(db, deviceId, list, at) {
   const a = db.prepare('SELECT forwards_at, forwards_notify FROM line_access WHERE device_id=?').get(deviceId);
   if (!a) return;
-  const quiet = !a.forwards_at || !a.forwards_notify;
   db.transaction(() => {
-    const old = new Map(db.prepare('SELECT * FROM port_forwards WHERE device_id=?').all(deviceId).map((r) => [r.key, r]));
+    const old = new Map(db.prepare('SELECT * FROM port_forwards WHERE device_id=?').all(deviceId).map((r) => [r.key, placed(r)]));
     db.prepare('UPDATE port_forwards SET listed=0, open=0 WHERE device_id=?').run(deviceId);
     const put = db.prepare(`INSERT INTO port_forwards(device_id, key, proto, port, remote, client, inner, descr, listed, open, since, open_last, told, was) VALUES(?,?,?,?,?,?,?,?,1,?,?,?,?,?)
       ON CONFLICT(device_id, key) DO UPDATE SET descr=excluded.descr, listed=1, open=excluded.open, since=excluded.since, open_last=excluded.open_last, told=excluded.told, was=excluded.was`);
-    for (const f of list) {
-      const key = keyOf(f); const o = old.get(key);
-      const recent = !!o?.open_last && Date.parse(at) - Date.parse(o.open_last) < KNOWN_MS;
-      const fresh = f.open && !recent;
-      // the same port led somewhere else until now
-      const before = fresh ? [...old.values()].find((r) => r.open && r.key !== key && r.proto === f.proto && r.port === f.port && r.remote === f.remote) : null;
-      put.run(deviceId, key, f.proto, f.port, f.remote, f.client, f.inner, f.descr, f.open ? 1 : 0, o && !fresh ? o.since : at, f.open ? at : o?.open_last ?? null,
-        fresh ? (quiet ? 1 : 0) : o?.told ?? 1, fresh ? (before ? `${before.client}:${before.inner}` : '') : o?.was ?? '');
+    for (const f of judge(old, list.map((x) => placed({ ...x, key: keyOf(x) })), at, !a.forwards_at || !a.forwards_notify)) {
+      put.run(deviceId, f.key, f.proto, f.port, f.remote, f.client, f.inner, f.descr, f.open ? 1 : 0, f.since, f.open_last, f.told, f.was);
     }
-    db.prepare('DELETE FROM port_forwards WHERE device_id=? AND listed=0 AND (open_last IS NULL OR open_last < ?)').run(deviceId, new Date(Date.parse(at) - KNOWN_MS).toISOString());
+    db.prepare('DELETE FROM port_forwards WHERE device_id=? AND listed=0 AND (open_last IS NULL OR open_last < ?)').run(deviceId, longAgo(at));
     db.prepare('UPDATE line_access SET forwards_at=? WHERE device_id=?').run(at, deviceId);
   })();
 }
@@ -73,5 +84,62 @@ export async function tellForwards(db, channels, deviceId) {
     forwards: news.map((f) => ({ proto: f.proto, port: f.port, client: f.client, inner: f.inner, name: nameOf(f.client), descr: f.descr, was: f.was })) });
   log.warn(`FRITZ!Box ${box.name}: ${news.length} new port forward(s): ${news.slice(0, 5).map((f) => `${f.proto} ${f.port} -> ${f.client}:${f.inner}`).join(', ')}${reached.length ? '' : ' - nobody reached'}`);
   if (reached.length) for (const f of news) db.prepare('UPDATE port_forwards SET told=1 WHERE device_id=? AND key=?').run(deviceId, f.key);
+  return news.length;
+}
+
+// ------------------------------------------------------------------------------------------------ OPNsense, pfSense
+// The same for a firewall (a connection, firewall.js). Its rules know more than a box: an interface, port ranges and
+// names (aliases), a source - so they are kept as text. A changed alias is not seen: its content is not in the rule.
+
+/** What one reading of a firewall gives into the table: [{ iface, proto, port, source, client, inner, descr, open }] */
+export function takeFirewallForwards(db, hostId, list, at) {
+  const h = db.prepare('SELECT forwards_at, forwards_notify FROM proxmox_hosts WHERE id=?').get(hostId);
+  if (!h) return;
+  const shaped = new Map(list.map((f) => {
+    const target = `${f.client}${f.inner ? `:${f.inner}` : ''}`; const place = [f.iface, f.proto, f.port].join('|');
+    return [`${place}|${f.source}|${target}`, { ...f, key: `${place}|${f.source}|${target}`, place, target }];
+  }));
+  // the same rule twice, one of them switched off: open counts
+  for (const f of list) if (f.open) { const k = [f.iface, f.proto, f.port, f.source, `${f.client}${f.inner ? `:${f.inner}` : ''}`].join('|'); shaped.get(k).open = true; }
+  db.transaction(() => {
+    const old = new Map(db.prepare('SELECT * FROM firewall_forwards WHERE host_id=?').all(hostId).map((r) => [r.key, r]));
+    db.prepare('UPDATE firewall_forwards SET listed=0, open=0 WHERE host_id=?').run(hostId);
+    const put = db.prepare(`INSERT INTO firewall_forwards(host_id, key, place, target, item, listed, open, since, open_last, told, was) VALUES(?,?,?,?,?,1,?,?,?,?,?)
+      ON CONFLICT(host_id, key) DO UPDATE SET item=excluded.item, listed=1, open=excluded.open, since=excluded.since, open_last=excluded.open_last, told=excluded.told, was=excluded.was`);
+    for (const f of judge(old, [...shaped.values()], at, !h.forwards_at || !h.forwards_notify)) {
+      const { iface, proto, port, source, client, inner, descr } = f;
+      put.run(hostId, f.key, f.place, f.target, JSON.stringify({ iface, proto, port, source, client, inner, descr }), f.open ? 1 : 0, f.since, f.open_last, f.told, f.was);
+    }
+    db.prepare('DELETE FROM firewall_forwards WHERE host_id=? AND listed=0 AND (open_last IS NULL OR open_last < ?)').run(hostId, longAgo(at));
+    db.prepare('UPDATE proxmox_hosts SET forwards_at=? WHERE id=?').run(at, hostId);
+  })();
+}
+
+const itemOf = (r) => { try { return JSON.parse(r.item) || {}; } catch { return {}; } };
+const byPlace = (a, b) => String(a.iface).localeCompare(String(b.iface)) || String(a.port).localeCompare(String(b.port), undefined, { numeric: true });
+/** The device of the inventory with this address - null when there is none, or more than one */
+const deviceAt = (db, ip) => { const own = net.isIP(ip) ? db.prepare('SELECT id, name FROM devices WHERE ip=? LIMIT 2').all(ip) : []; return own.length === 1 ? own[0] : null; };
+
+/** The forwards of a firewall as read last: { at, notify, list } - null: none read so far */
+export function firewallForwardsOf(db, h) {
+  if (!h.forwards_at) return null;
+  const list = db.prepare('SELECT item, open, since FROM firewall_forwards WHERE host_id=? AND listed=1').all(h.id).map((r) => ({ ...itemOf(r), open: !!r.open, since: r.since })).sort(byPlace);
+  return { at: h.forwards_at, notify: !!h.forwards_notify, list: list.map((f) => ({ ...f, device: deviceAt(db, f.client) })) };
+}
+
+export function setFirewallNotify(db, hostId, on) {
+  if (!on) db.prepare('UPDATE firewall_forwards SET told=1 WHERE host_id=?').run(hostId);
+  return db.prepare('UPDATE proxmox_hosts SET forwards_notify=? WHERE id=?').run(on ? 1 : 0, hostId).changes > 0;
+}
+
+/** Says what is new on a firewall - one message for all */
+export async function tellFirewallForwards(db, channels, hostId) {
+  const rows = db.prepare('SELECT * FROM firewall_forwards WHERE host_id=? AND told=0 AND open=1').all(hostId);
+  const name = db.prepare('SELECT name FROM proxmox_hosts WHERE id=?').pluck().get(hostId);
+  if (!rows.length || !name) return 0;
+  const news = rows.map((r) => ({ ...itemOf(r), was: r.was })).sort(byPlace);
+  const reached = await channels.notifyIds([], { kind: 'portForward', firewall: true, box: name, at: new Date().toISOString(), forwards: news.map((f) => ({ ...f, name: deviceAt(db, f.client)?.name || '' })) });
+  log.warn(`Firewall ${name}: ${news.length} new port forward(s): ${news.slice(0, 5).map((f) => `${f.iface} ${f.proto} ${f.port || 'any'} -> ${f.client}`).join(', ')}${reached.length ? '' : ' - nobody reached'}`);
+  if (reached.length) for (const r of rows) db.prepare('UPDATE firewall_forwards SET told=1 WHERE host_id=? AND key=?').run(hostId, r.key);
   return news.length;
 }

@@ -144,7 +144,7 @@ test('a rule whose expression is slow on a message is switched off, with the rea
 });
 
 test('options: limits and defaults', () => {
-  assert.deepEqual(cleanOptions({}), { count: { n: 1, minutes: 10, perSender: false }, state: { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false } });
+  assert.deepEqual(cleanOptions({}), { count: { n: 1, minutes: 10, perSender: false, perKey: false }, state: { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false } });
   assert.throws(() => cleanOptions({ count: { n: 0 } }), (e) => e.code === 'err.ruleOption' && e.field === 'count_n');
   assert.throws(() => cleanOptions({ count: { minutes: 2000 } }), (e) => e.field === 'count_minutes');
   assert.throws(() => cleanOptions({ state: { closeRegex: bad('+)+a(') } }), (e) => e.code === 'err.regexUnsafe' && e.field === 'closeRegex');

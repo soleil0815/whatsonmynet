@@ -22,6 +22,7 @@ import { readVeeam, veeamMetrics } from './veeam.js';
 import { zfsFromPve, cephPool, poolMetrics } from './pools.js';
 import { readTrueNas, truenasMetrics } from './truenas.js';
 import { FW_KINDS, FW_READERS, firewallMetrics } from './firewall.js';
+import { takeFirewallForwards, tellFirewallForwards, firewallForwardsOf, setFirewallNotify } from './portforwards.js';
 import { readCeph, cephMetrics } from './ceph.js';
 
 /** Every kind of host on the page: Proxmox, hypervisors asked through their API, hypervisors that send on their own */
@@ -372,7 +373,7 @@ export function backupAgeHours(data, vmid) {
   return b ? Math.round((Date.now() / 1000 - (b.end || b.start)) / 3600) : null;
 }
 
-export function createProxmox({ db, trustedKeys = () => [] }) {
+export function createProxmox({ db, trustedKeys = () => [], channels = null }) {
   let timer = null;
   let polling = false;
   const rowOf = (id) => db.prepare('SELECT * FROM proxmox_hosts WHERE id=?').get(id);
@@ -381,7 +382,7 @@ export function createProxmox({ db, trustedKeys = () => [] }) {
   const shape = (h) => (h ? { id: h.id, name: h.name, kind: h.kind, url: h.url, token_id: h.token_id, has_secret: !!h.secret, verify: !!h.verify, ca: h.ca, ca_info: caInfo(h.ca),
     created_at: h.created_at, last_at: h.last_at, last_ok: !!h.last_ok, last_error: h.last_error, script_tip_hidden: !!h.script_tip_hidden, options: parse(h.options, {}),
     device_id: h.device_id ?? null, device_name: h.device_id ? db.prepare('SELECT name FROM devices WHERE id=?').get(h.device_id)?.name || null : null, device_manual: !!h.device_manual,
-    data: nodeScriptsInto(db, nodeTempsInto(db, parse(h.data, {}))) } : null);
+    data: nodeScriptsInto(db, nodeTempsInto(db, parse(h.data, {}))), ...(FW_KINDS.includes(h.kind) ? { forwards: firewallForwardsOf(db, h) } : {}) } : null);
 
   const hostPort = (u) => { try { const x = new URL(u); return `${x.hostname.toLowerCase()}:${x.port || (x.protocol === 'http:' ? 80 : 443)}`; } catch { return String(u); } };
   function clean(input, old = null) {
@@ -450,7 +451,13 @@ export function createProxmox({ db, trustedKeys = () => [] }) {
         : READERS[h.kind] ? await READERS[h.kind](withSecret(h)) : CLOUD_READERS[h.kind] ? await CLOUD_READERS[h.kind](withSecret(h), parse(h.data, {})) : await readPveCluster(h);
       if (data.netdevices) syncNetDevices(data);
       if (data.kind === 'redfish') syncRedfish(data);
+      // the port forwards have a table of their own: what is new there is reported
+      const { forwards } = data; delete data.forwards;
       db.prepare("UPDATE proxmox_hosts SET last_at=?, last_ok=1, last_error='', data=? WHERE id=?").run(at, JSON.stringify(data), id);
+      if (forwards) {
+        takeFirewallForwards(db, id, forwards, at);
+        if (channels) await tellFirewallForwards(db, channels, id).catch((e) => log.warn(`Firewall ${h.name}: ${e.message}`));
+      }
     } catch (e) {
       db.prepare('UPDATE proxmox_hosts SET last_at=?, last_ok=0, last_error=? WHERE id=?').run(at, String(e.message).slice(0, 300), id);
     }
@@ -629,6 +636,11 @@ export function createProxmox({ db, trustedKeys = () => [] }) {
       const v = clean(input, old);
       if (PUSH_KINDS.includes(v.kind)) { db.prepare('UPDATE proxmox_hosts SET name=? WHERE id=?').run(v.name, id); return shape(rowOf(id)); }
       db.prepare('UPDATE proxmox_hosts SET name=?, kind=?, url=?, token_id=?, secret=?, verify=?, ca=?, options=?, last_at=NULL WHERE id=?').run(v.name, v.kind, v.url, v.token_id, v.secret, v.verify, v.ca, v.options, id);
+      // another firewall: its forwards are not "new" ones of the one before
+      if (hostPort(old.url) !== hostPort(v.url)) {
+        db.prepare('DELETE FROM firewall_forwards WHERE host_id=?').run(id);
+        db.prepare('UPDATE proxmox_hosts SET forwards_at=NULL WHERE id=?').run(id);
+      }
       return shape(rowOf(id));
     },
     push,
@@ -638,6 +650,7 @@ export function createProxmox({ db, trustedKeys = () => [] }) {
       if (!db.prepare('DELETE FROM proxmox_hosts WHERE id=?').run(id).changes) throw new HttpError(404, 'err.notFound');
     },
     poll,
+    setForwardsNotify: (id, on) => FW_KINDS.includes(rowOf(id)?.kind) && setFirewallNotify(db, id, on),
     pollAll,
     metrics: (id) => proxmoxMetrics(shape(rowOf(id))?.data),
     start() { try { const n = linkAll(); if (n) log.info(`Connections: ${n} linked to their device`); } catch (e) { log.warn(`Connections: ${e.message}`); } if (!timer) { timer = setInterval(() => pollAll().catch(() => {}), 60 * 1000); timer.unref(); setTimeout(() => pollAll().catch(() => {}), 30 * 1000).unref(); } },

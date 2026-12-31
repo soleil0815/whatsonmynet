@@ -9,7 +9,8 @@
 //   down, a restart in between - nothing is lost; it is tried again every 5 minutes for an hour.
 // - Only the active installation sends (alone, master, or a standby that has taken over): failover.js starts/stops this
 //   like the other engines, so a sender that sends to both does not open two tickets.
-// - Counting: "from 5 matches in 10 minutes" (per sender if wanted) - matches are held until the number is reached, then
+// - Counting: "from 5 matches in 10 minutes" (per sender, or per key - e.g. the address of a visitor in the log of a web
+//   server, whose sender is always the same) - matches are held until the number is reached, then
 //   one notification with all of them; fewer in the window are dropped without a word.
 // - Regular expression on the text (saferegex.js: checked when saved, run in a thread of its own with a hard time limit,
 //   and a rule whose expression is ever slow on a message is switched off).
@@ -113,7 +114,7 @@ export function cleanOptions(o = {}) {
     return n;
   };
   const c = o.count || {};
-  const count = { n: int(c.n, 1, 1000, 1, 'count_n'), minutes: int(c.minutes, 1, 1440, 10, 'count_minutes'), perSender: !!c.perSender };
+  const count = { n: int(c.n, 1, 1000, 1, 'count_n'), minutes: int(c.minutes, 1, 1440, 10, 'count_minutes'), perSender: !!c.perSender, perKey: !!c.perKey };
   const s = o.state || {};
   const closeIds = line(s.closeIds, 500).trim();
   const closeRanges = parseEventIds(closeIds);
@@ -227,7 +228,7 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
     const match = parse(r.match, {});
     const options = parse(r.options || '{}', {});
     return { id: r.id, name: r.name, enabled: !!r.enabled, match, channels: parse(r.channels, []), mode: r.mode, digest_min: r.digest_min, max_per_hour: r.max_per_hour,
-      count: options.count || { n: 1, minutes: 10, perSender: false }, state: options.state || { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false },
+      count: { perKey: false, ...(options.count || { n: 1, minutes: 10, perSender: false }) }, state: options.state || { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false },
       disabled_reason: options.disabledReason || '', created_at: r.created_at, updated_at: r.updated_at };
   }
   function rules() {
@@ -395,7 +396,8 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
       const at = row.at || iso();
       // counting: held until N came in the window (per sender if wanted), then all together in one notification
       if (rule.count?.n > 1) {
-        const grp = rule.count.perSender ? row.source_ip : '';
+        const key = rule.count.perKey && 'key' in st ? st.key : '';
+        const grp = [rule.count.perSender ? row.source_ip : '', key].filter(Boolean).join(' ');
         db.prepare('INSERT INTO event_rule_hits(rule_id, event_id, at, held, grp) VALUES(?,?,?,1,?)').run(rule.id, row.id, at, grp);
         const held = db.prepare('SELECT id, event_id, at FROM event_rule_hits WHERE rule_id=? AND held=1 AND grp=? AND sent_at IS NULL AND at >= ? ORDER BY id')
           .all(rule.id, grp, new Date(now().getTime() - rule.count.minutes * 60000).toISOString());
@@ -403,9 +405,15 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
         const ids = held.map((h) => h.id);
         markHits(ids, 'UPDATE event_rule_hits SET held=0');
         if (rule.state?.open && openOrBump(rule, full, 'key' in st ? st.key : null)) { markHits(ids, 'UPDATE event_rule_hits SET sent_at=?', iso()); continue; }
+        // per key there can be hundreds at once (a scan from many addresses): beyond the limit they go out collected (flush)
+        if (rule.count.perKey) {
+          const t = now().getTime(); const sent = (singles.get(rule.id) || []).filter((x) => t - x < 3600000);
+          if (sent.length >= rule.max_per_hour) { singles.set(rule.id, sent); continue; }
+          sent.push(t); singles.set(rule.id, sent);
+        }
         const events = held.slice(-DIGEST_LIST).map((h) => eventRow(h.event_id)).filter(Boolean);
         for (const id of ids) inflight.add(id);
-        deliver(rule, events, held.length, held[0].at, { threshold: { n: rule.count.n, minutes: rule.count.minutes, who: grp ? (full.device_name || full.host || grp) : '' } })
+        deliver(rule, events, held.length, held[0].at, { threshold: { n: rule.count.n, minutes: rule.count.minutes, who: [rule.count.perSender ? full.device_name || full.host || row.source_ip : '', key].filter(Boolean).join(', ') } })
           .then((reached) => { if (reached.length) markHits(ids, 'UPDATE event_rule_hits SET sent_at=?', iso()); else markHits(ids, 'UPDATE event_rule_hits SET tries=tries+1, next_try=?', new Date(now().getTime() + RETRY_MS).toISOString()); })
           .catch((e) => log.warn(`Event rule "${rule.name}": ${e.message}`))
           .finally(() => { for (const id of ids) inflight.delete(id); });

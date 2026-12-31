@@ -174,3 +174,49 @@ test('the state of a gateway in the words of both firewalls', () => {
     ['online', 'online', 'down', 'off', 'loss', 'delay', 'loss', 'pending', 'pending']);
   assert.deepEqual([gatewayState('online', 'highloss'), gatewayState('online', 'highdelay'), gatewayState('online', 'none')], ['loss', 'delay', 'online']);
 });
+
+test('port forwards: known at the first reading, a new or changed one is reported once', async () => {
+  const opnRow = (o) => ({ uuid: 'u', disabled: '0', nordr: '0', interface: 'wan', '%interface': 'WAN', protocol: 'tcp', 'source.network': 'any', 'source.not': '0', 'destination.port': '443', target: '10.0.10.5', 'local-port': '443', descr: 'Web', ...o });
+  const pfRow = (o) => ({ interface: 'wan', protocol: 'tcp', source: 'any', destination: 'wan:ip', destination_port: '443', target: '10.0.10.5', local_port: '443', disabled: false, nordr: false, descr: 'Web', ...o });
+  for (const [kind, path_, row, wrap, off, src] of [
+    ['opnsense', '/api/firewall/d_nat/searchRule', opnRow, (l) => ({ rows: l }), { disabled: '1' }, { 'source.network': '192.0.2.0/24' }],
+    ['pfsense', '/api/v2/firewall/nat/port_forwards', pfRow, (l) => ({ code: 200, data: l }), { disabled: true }, { source: '192.0.2.0/24' }]]) {
+    const portKey = kind === 'opnsense' ? 'destination.port' : 'destination_port'; const inner = kind === 'opnsense' ? 'local-port' : 'local_port';
+    let list = [row({}), row({ [portKey]: '8000-8010', [inner]: '8000', ...off }), row({ [portKey]: '53', nordr: kind === 'opnsense' ? '1' : true })]; let answer = 200;
+    const dir = fs.mkdtempSync(path.join(tmp, 'fwd-'));
+    const f = fake(dir, kind); const [old] = f.srv.listeners('request'); f.srv.removeAllListeners('request');
+    f.srv.on('request', (req, res) => {
+      if (req.url.split('?')[0] !== path_) { old(req, res); return; }
+      assert.equal(req.method, 'GET');
+      res.writeHead(answer, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(answer === 200 ? wrap(list) : { message: 'x' }));
+    });
+    await new Promise((r) => f.srv.listen(0, '127.0.0.1', r));
+    const db = memoryDb(); const sent = []; let reach = ['Mail'];
+    db.prepare("INSERT INTO devices(name, ip, type, created_at, updated_at) VALUES('NAS','10.0.10.5','nas','','')").run();
+    const px = createProxmox({ db, channels: { notifyIds: async (ids, ev) => { sent.push(ev); return reach; } } });
+    const [user, secret] = kind === 'opnsense' ? ['KEY1', 'SECRET1'] : ['womn', 'pw'];
+    const { id } = px.create({ name: 'fw', kind, url: `https://127.0.0.1:${f.srv.address().port}`, token_id: user, secret, ca: f.ca });
+    let h = await px.poll(id);
+    assert.equal(h.last_ok, true, h.last_error);
+    assert.deepEqual(h.forwards.list.map((x) => [x.proto, x.port, x.open, x.device?.name]), [['TCP', '443', true, 'NAS'], ['TCP', '8000-8010', false, 'NAS']], 'an exception (no redirect) is none');
+    assert.equal(h.data.forwards, undefined);
+    assert.equal(sent.length, 0);
+    // another target, one switched on, one open to one network only
+    list = [row({ target: '10.0.10.66' }), row({ [portKey]: '8000-8010', [inner]: '8000' }), row({ [portKey]: '3389', target: 'rdp_host', ...src })];
+    reach = []; await px.poll(id); reach = ['Mail']; await px.poll(id); await px.poll(id);
+    assert.equal(sent.length, 2, 'nobody reached: once more');
+    assert.deepEqual(sent[1].forwards.map((x) => [x.port, x.client, x.source, x.was]), [['443', '10.0.10.66', '', '10.0.10.5:443'], ['3389', 'rdp_host', '192.0.2.0/24', ''], ['8000-8010', '10.0.10.5', '', '']]);
+    // no privilege, not there (older version), an error: what was read stays, the rest is read
+    for (const code of [403, 404, 500]) {
+      answer = code; h = await px.poll(id);
+      assert.deepEqual([h.last_ok, h.forwards.list.length, h.data.missing.length], [true, 3, code === 403 ? 1 : 0], String(code));
+    }
+    answer = 200;
+    assert.equal(px.setForwardsNotify(id, false), true);
+    list = [...list, row({ [portKey]: '22' })]; await px.poll(id); px.setForwardsNotify(id, true); await px.poll(id);
+    assert.equal(sent.length, 2);
+    px.update(id, { name: 'fw', url: 'https://127.0.0.2', token_id: user, secret, ca: f.ca });
+    assert.equal(db.prepare('SELECT COUNT(*) FROM firewall_forwards').pluck().get(), 0, 'another firewall starts anew');
+    f.srv.close();
+  }
+});

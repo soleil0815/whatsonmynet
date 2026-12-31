@@ -595,7 +595,7 @@ function proxmoxDetail(x) {
   if (d.cloud) return d.kind === 'm365' ? m365Detail(x, d, head) : cloudDetail(x, d, head);
   if (d.kind === 'veeam') return veeamDetail(d, head);
   if (d.kind === 'truenas' || d.kind === 'ceph') return storageDetail(x, d, head);
-  if (FW.includes(d.kind)) return firewallDetail(d, head);
+  if (FW.includes(d.kind)) return firewallDetail(d, head, x);
   if (d.netdevices) return netDetail(d, head);
   // Cluster: which node answered, and which nodes can stand in
   const via = x.last_ok && d.via ? h('div', { class: 'note warn' }, t('px.via', { node: d.via.node, url: x.url, error: d.via.error || '' })) : null;
@@ -680,7 +680,8 @@ function netDetail(d, head) {
 }
 
 /** Firewall: version and updates, the internet lines with latency and loss, the VPN tunnels - down ones first */
-function firewallDetail(d, head) {
+function firewallDetail(d, head, host) {
+  const f = host?.forwards;
   const tone = { online: 'ok', off: '', pending: '', down: 'bad', loss: 'warn', delay: 'warn' };
   const u = d.updates;
   const upd = u ? h('span', { class: `badge ${u.state === 'none' ? 'badge-ok' : u.state === 'update' || u.state === 'upgrade' ? 'badge-new' : u.state === 'error' ? 'badge-bad' : ''}`, style: { marginLeft: '6px' } },
@@ -707,7 +708,26 @@ function firewallDetail(d, head) {
         h('td', {}, h('span', { class: `badge ${x.up ? 'badge-ok' : 'badge-bad'}` }, t(x.up ? 'fw.up' : 'fw.down')),
           // what the badge does not say already (handshake, users, the state of an OpenVPN client)
           ['connected', 'not connected'].includes(x.text) ? null : h('div', { class: 'sub' }, checkText(x.text, getLang()))),
-        h('td', { class: 'hide-sm mono small' }, x.remote || '–')))))) : h('p', { class: 'muted small' }, t('fw.noTunnels')));
+        h('td', { class: 'hide-sm mono small' }, x.remote || '–')))))) : h('p', { class: 'muted small' }, t('fw.noTunnels')),
+    f ? firewallForwards(f, host) : null);
+}
+
+/** The port forwards of a firewall, with a message about new ones */
+function firewallForwards(f, host) {
+  const notify = h('input', { type: 'checkbox', checked: f.notify, disabled: !state.user.isAdmin, onchange: async (e) => {
+    const cb = e.currentTarget; cb.disabled = true;
+    try { await put(`/proxmox/${host.id}/forwards`, { notify: cb.checked }); toast(t('saved')); } catch (ex) { cb.checked = !cb.checked; fail(ex); }
+    cb.disabled = false;
+  } });
+  return h('div', {}, h('h3', { class: 'sub-title' }, t('fw.forwards', { n: f.list.filter((x) => x.open).length })),
+    f.list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, ['fw.fwdFrom', 'line.fwd.target', 'line.fwd.since'].map((k, i) => h('th', i === 2 ? { class: 'hide-sm' } : {}, t(k))))),
+      h('tbody', {}, f.list.map((x) => h('tr', { class: x.open ? '' : 'muted' },
+        h('td', {}, x.iface, ' ', h('span', { class: 'mono' }, `${x.proto === 'any' ? '' : `${x.proto} `}${x.port || t('line.fwd.all')}`), x.open ? null : h('span', { class: 'badge', style: { marginLeft: '6px' } }, t('line.fwd.off')),
+          x.descr ? h('div', { class: 'sub' }, x.descr) : null, x.source ? h('div', { class: 'sub' }, t('line.fwd.only', { ip: x.source })) : null),
+        h('td', {}, x.device ? h('a', { href: `/devices/${x.device.id}`, 'data-link': true }, x.device.name) : null, h('span', { class: `mono small${x.device ? ' muted' : ''}`, style: { display: 'block' } }, `${x.client}${x.inner ? `:${x.inner}` : ''}`)),
+        h('td', { class: 'hide-sm small' }, fmtDate(x.since, getLang()))))))) : h('p', { class: 'muted small' }, t('fw.noForwards')),
+    h('label', { class: 'check', style: { marginTop: '8px' } }, notify, h('span', {}, t('line.fwd.notify'))));
 }
 
 // Text with `code` parts → nodes (no HTML from translations)

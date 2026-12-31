@@ -396,6 +396,41 @@ Unter *Meldungen → Ereignisregeln* legst du fest, welche Meldungen wohin gehen
 - Bei der Ausfallsicherung empfängt jede Installation für sich: In den Geräten Master **und** Standby als Ziel eintragen.
 - SNMPv3-Traps werden (noch) nicht angenommen.
 
+### Webseiten und Reverse Proxy: Angriffsversuche erkennen
+
+Ein Reverse Proxy (Nginx Proxy Manager, nginx, Apache, Traefik) sieht jeden Zugriff auf deine Webseiten. Schickt er sein Zugriffsprotokoll per Syslog, meldet WhatsOnMyNet Auffälligkeiten. **Blockiert wird dadurch nichts** - dafür sind Werkzeuge wie CrowdSec oder fail2ban am Proxy da.
+
+**Nginx Proxy Manager:** zwei Dateien im Datenordner anlegen, unter `data/nginx/custom/`. In der Weboberfläche geht das nicht.
+
+1. `http_top.conf` - legt fest, was geschickt wird: nur Fehler (Status 4xx und 5xx) und Aufrufe bekannter Angriffspfade. Normale Zugriffe bleiben beim Proxy, das spart Platz und Besucherdaten.
+
+```
+map "$status $request_uri" $womn {
+    default 0;
+    "~^[45]" 1;
+    "~*(/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd)" 1;
+}
+```
+
+2. `server_proxy.conf` - gilt für alle Proxy-Hosts. Die Adresse ist die des WhatsOnMyNet-Servers, `1514` der UDP-Port aus *Meldungen → Empfang einstellen*. Mit einem Standby die Zeile ein zweites Mal mit dessen Adresse eintragen.
+
+```
+access_log syslog:server=10.0.10.20:1514,tag=npm proxy if=$womn;
+```
+
+3. Prüfen und neu laden: `docker exec <Container> nginx -t`, danach `docker exec <Container> nginx -s reload`. Das eigene Protokoll des Proxy Managers läuft unverändert weiter.
+4. In WhatsOnMyNet unter *Meldungen → Empfang einstellen* Syslog (UDP) einschalten.
+
+**nginx ohne Proxy Manager:** dieselbe `map` in den `http`-Block, in den `server`-Block `access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;` - steht dort schon ein eigenes `access_log`, bleibt es daneben stehen; kam es bisher aus dem `http`-Block, muss es im `server`-Block noch einmal genannt werden. **Apache und Traefik** schreiben dasselbe Format (*combined*), schicken es aber nicht selbst: Dort liest rsyslog oder Fluent Bit die Protokolldatei. **Caddy** schreibt JSON, dafür passen die fertigen Regeln nicht.
+
+**Fertige Regeln** (*Meldungen → Ereignisregeln → Neue Regel*):
+
+- **Abgelehnte Zugriffe:** ab 20-mal 401 oder 403 in 10 Minuten von einer Adresse - jemand probiert Passwörter.
+- **Suche nach Lücken:** ab 3 Aufrufen in 10 Minuten von einer Adresse nach Dateien wie `.env`, `wp-login.php` oder `.git`. Das machen Bots bei jeder öffentlichen Seite ständig. Antwortet die Seite mit 404, ist nichts passiert; am besten geht diese Regel an einen ruhigen Kanal wie E-Mail.
+- **Serverfehler:** ab 20 Antworten 5xx in 10 Minuten, beim Proxy Manager je Webseite - die Anwendung dahinter ist gestört.
+
+Jede Adresse wird nur einmal gemeldet, solange sie weitermacht; nach einer Stunde Ruhe schließt sich das Ereignis. Mehr als 20 Meldungen in der Stunde gehen gesammelt hinaus. Manche Programme (z. B. Abgleich-Clients) bekommen beim normalen Arbeiten viele 401: Dann die Zahl erhöhen oder ihre Adresse unter *Text enthält keins davon* eintragen. Steht bei allen Zugriffen dieselbe Adresse wie `172.17.0.1`, sieht der Proxy im Docker-Netz die echten Besucher nicht; dann lässt sich nicht je Besucher zählen. IP-Adressen von Besuchern sind personenbezogene Daten - sie werden nach der eingestellten Aufbewahrungszeit gelöscht.
+
 ### Wie viel Platz brauchen die Meldungen?
 
 Eine gespeicherte Meldung braucht in `data/events.sqlite` gemessen rund **0,5 KB** (Zeile eines Switches, NAS oder einer USV) bis **5 KB** (langes Windows-Ereignis wie eine fehlgeschlagene Anmeldung 4625); gemischt kann man mit **2 KB** rechnen. Darin steckt der Suchindex (ab Version 0.39), der etwa ein Viertel davon ausmacht und die Suche auch in vielen GB schnell hält. Daraus:
@@ -781,10 +816,12 @@ Die Firewall ist in kleinen Netzen der Punkt, an dem alles hängt: Internetleitu
 
 | System | Was es braucht | Konto |
 |---|---|---|
-| **OPNsense** (aktuelle Versionen) | nichts, die REST-API ist eingebaut | eigener Benutzer mit API-Schlüssel; Rechte *Status: IPsec*, *Status: OpenVPN*, *VPN: WireGuard: Status*, *System: Gateways*, für die Updates *System: Firmware*. Schlüssel als Benutzer, Secret als Passwort eintragen |
-| **pfSense** (die Versionen, die das Paket unterstützt - Stand 12/2026 CE 2.8.1 bis 2.9.2, Plus 25.11.1 bis 26.07.2) | das Paket **pfSense-pkg-RESTAPI** v2 von pfrest.org | eigener Benutzer mit nur diesen Rechten: `api-v2-status-gateways-get`, `api-v2-status-ipsec-sas-get`, `api-v2-status-wireguard-peers-get`, `api-v2-status-openvpn-servers-get`, `api-v2-status-openvpn-clients-get`, `api-v2-system-version-get` |
+| **OPNsense** (aktuelle Versionen) | nichts, die REST-API ist eingebaut | eigener Benutzer mit API-Schlüssel; Rechte *Status: IPsec*, *Status: OpenVPN*, *VPN: WireGuard: Status*, *System: Gateways*, für die Updates *System: Firmware*, für die Portfreigaben (ab 26.1) *Firewall: NAT: Destination NAT*. Schlüssel als Benutzer, Secret als Passwort eintragen |
+| **pfSense** (die Versionen, die das Paket unterstützt - Stand 12/2026 CE 2.8.1 bis 2.9.2, Plus 25.11.1 bis 26.07.2) | das Paket **pfSense-pkg-RESTAPI** v2 von pfrest.org | eigener Benutzer mit nur diesen Rechten: `api-v2-status-gateways-get`, `api-v2-status-ipsec-sas-get`, `api-v2-status-wireguard-peers-get`, `api-v2-status-openvpn-servers-get`, `api-v2-status-openvpn-clients-get`, `api-v2-system-version-get`, `api-v2-firewall-nat-port-forwards-get` |
 
-**Wichtig zu OPNsense:** OPNsense vergibt Rechte je Seite, reine Leserechte gibt es nicht. Mit *System: Gateways* könnte der Schlüssel auch Gateways ändern, mit *System: Firmware* auch Updates und einen Neustart auslösen, die Status-Rechte erlauben z. B. das Trennen eines Tunnels. WhatsOnMyNet schickt nur GET-Abfragen (ein Test stellt das sicher), der Schlüssel liegt verschlüsselt und geht nur an die eingetragene Adresse mit bestätigtem Zertifikat. Wer ein Recht nicht vergeben will, lässt es weg: Der Rest wird trotzdem gelesen, und die Seite sagt, welche Rechte fehlen.
+**Portfreigaben:** Die Anbindung der Firewall zeigt auch ihre Portfreigaben (NAT) mit Schnittstelle, Port, Ziel und Quelle. Eine neue oder geänderte meldet WhatsOnMyNet an die Standardkanäle, abschaltbar direkt unter der Liste. Beim ersten Auslesen gelten alle vorhandenen als bekannt, und was in den letzten 30 Tagen schon aktiv war, wird nicht noch einmal gemeldet. Eigene Regeln ohne NAT (z. B. für IPv6) und Änderungen am Inhalt eines Alias sind nicht dabei. OPNsense vor 26.1 bietet dafür keine Schnittstelle.
+
+**Wichtig zu OPNsense:** OPNsense vergibt Rechte je Seite, reine Leserechte gibt es nicht. Mit *System: Gateways* könnte der Schlüssel auch Gateways ändern, mit *System: Firmware* auch Updates und einen Neustart auslösen, mit *Firewall: NAT: Destination NAT* Portfreigaben ändern, die Status-Rechte erlauben z. B. das Trennen eines Tunnels. WhatsOnMyNet schickt nur GET-Abfragen (ein Test stellt das sicher), der Schlüssel liegt verschlüsselt und geht nur an die eingetragene Adresse mit bestätigtem Zertifikat. Wer ein Recht nicht vergeben will, lässt es weg: Der Rest wird trotzdem gelesen, und die Seite sagt, welche Rechte fehlen.
 
 **pfSense:** Ohne das REST-API-Paket hat pfSense keine Schnittstelle zum Lesen. Es zeigt keine anstehenden Updates; IPsec-Tunnel erscheinen nur, solange sie aufgebaut sind (ein Sensor auf einen Tunnel meldet „nicht gefunden“, wenn er weg ist). Die Konfiguration der Tunnel wird bewusst nicht gelesen, denn sie enthält die Pre-Shared Keys; auch den Pre-Shared Key eines WireGuard-Peers, den die Statusabfrage mitliefert, verwirft WhatsOnMyNet sofort.
 
