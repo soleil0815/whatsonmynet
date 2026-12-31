@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Meldungen: Warnung, wenn ein Rechner läuft, aber keine Meldungen mehr schickt - etwa weil NXLog abgestürzt ist oder jemand die Protokollierung ausgeschaltet hat. Beachtet werden nur Absender, die sonst regelmäßig melden; mehrere kommen in einer Nachricht. Abschaltbar unter Meldungen → Empfang einstellen und je Absender',
+  ], en: [
+    'Messages: a warning when a computer runs but sends no messages any more - because NXLog has crashed or someone switched logging off. Only senders that normally send regularly are watched; several come in one notification. Can be switched off under Messages → Receiving settings and per sender',
+  ] },
+  { version: '0.70.0', date: '2026-12-26', de: [
     'FRITZ!Box, Liste der angemeldeten Geräte: Repeater und andere Geräte mit mehreren MAC-Adressen werden jetzt im Inventar erkannt. Die zweite Adresse steht am Gerät unter „Weitere MAC-Adressen“. Stimmt nur die IP-Adresse überein, steht das als Hinweis dabei',
   ], en: [
     'FRITZ!Box, list of devices signed in: repeaters and other devices with several MAC addresses are now recognised in the inventory. The second address is shown on the device under "Further MAC addresses". When only the IP address is the same, it says so as a hint',

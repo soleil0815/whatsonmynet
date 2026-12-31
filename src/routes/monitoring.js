@@ -186,7 +186,7 @@ export function createMonitoringApi(ctx) {
   // Messages devices sent (SNMP traps, syslog): the list for editors; switching the receivers on for admins
   const eventSettings = () => ({ traps: !!settings.get('events.traps'), syslog: !!settings.get('events.syslog'), syslogTcp: !!settings.get('events.syslogTcp'), syslogTls: !!settings.get('events.syslogTls'),
     syslogTcpPort: config.syslogTcpPort, syslogTlsPort: config.syslogTlsPort, communitiesSet: !!settings.get('events.communities'),
-    onlyKnown: !!settings.get('events.onlyKnown'), keepDays: Number(settings.get('events.keepDays')) || 30, maxGb: Number(settings.get('events.maxGb')) || 2, minSeverity: Number(settings.get('events.minSeverity') ?? 7), winAllow: String(settings.get('events.winAllow') || ''), winDeny: String(settings.get('events.winDeny') || ''), winNoise: WIN_NOISE, trapPort: config.trapPort, syslogPort: config.syslogPort });
+    onlyKnown: !!settings.get('events.onlyKnown'), silentNotify: !!settings.get('events.silentNotify'), silentChannels: settings.get('events.silentChannels') || [], keepDays: Number(settings.get('events.keepDays')) || 30, maxGb: Number(settings.get('events.maxGb')) || 2, minSeverity: Number(settings.get('events.minSeverity') ?? 7), winAllow: String(settings.get('events.winAllow') || ''), winDeny: String(settings.get('events.winDeny') || ''), winNoise: WIN_NOISE, trapPort: config.trapPort, syslogPort: config.syslogPort });
   // The filters of the list and of its timeline: search, kind, severity, sender and a time range (from inclusive, to not)
   const when = (v, name) => {
     if (v === undefined || v === null || v === '') return null;
@@ -278,7 +278,8 @@ export function createMonitoringApi(ctx) {
     const min = b.min === null || b.min === '' || b.min === undefined ? null : Number(b.min);
     if (min !== null && (!Number.isInteger(min) || min < -1 || min > 7)) throw new HttpError(400, 'err.badRequest', 'min', 'min');
     ctx.events.setSenderFilter(ip, min, who(req));
-    audit(req, 'events.senderFilter', `${ip}: ${min === null ? 'as for all' : min === -1 ? 'muted' : `from severity ${min}`}`);
+    if (typeof b.silentMuted === 'boolean') ctx.silentSenders.setMuted(ip, b.silentMuted);
+    audit(req, 'events.senderFilter', `${ip}: ${min === null ? 'as for all' : min === -1 ? 'muted' : `from severity ${min}`}${typeof b.silentMuted === 'boolean' ? `, warning when silent ${b.silentMuted ? 'off' : 'on'}` : ''}`);
     res.json({ ok: true });
   });
   // the overview by sender (the list of all messages floods quickly)
@@ -349,7 +350,10 @@ export function createMonitoringApi(ctx) {
     const page = ctx.events.senderPage({ q: String(qy.q ?? '').slice(0, 100), show: pick(qy.show, ['err', 'warn', 'silent', 'filter', 'udp']),
       type: String(qy.type ?? '').slice(0, 40), sort: pick(qy.sort, ['last', 'day', 'name']) || 'last',
       offset: Math.max(0, Math.min(1e6, Number(qy.offset) || 0)), limit: Math.max(1, Math.min(500, Number(qy.limit) || 100)) });
-    res.json({ status: ctx.events.status(), settings: eventSettings(), openEvents: ctx.eventRules.openCount(), ...page });
+    const mutedNow = ctx.silentSenders.muted();
+    const quiet = ctx.silentSenders.list();
+    const quietNow = new Map(quiet.map((x) => [x.ip, x.since]));
+    res.json({ status: ctx.events.status(), settings: eventSettings(), openEvents: ctx.eventRules.openCount(), silent: quiet, ...page, senders: page.senders.map((s) => ({ ...s, silentMuted: mutedNow.has(s.source_ip), silentSince: quietNow.get(s.source_ip) || null })) });
   });
   r.put('/events/settings', admin, (req, res) => {
     const b = req.body || {};
@@ -362,6 +366,8 @@ export function createMonitoringApi(ctx) {
     settings.set('events.syslogTcp', !!b.syslogTcp);
     settings.set('events.syslogTls', !!b.syslogTls);
     settings.set('events.onlyKnown', !!b.onlyKnown);
+    if (b.silentNotify !== undefined) settings.set('events.silentNotify', !!b.silentNotify);
+    if (Array.isArray(b.silentChannels)) settings.set('events.silentChannels', b.silentChannels.map(Number).filter((x) => Number.isInteger(x) && x > 0).slice(0, 100));
     settings.set('events.keepDays', keep);
     settings.set('events.maxGb', Math.round(maxGb * 10) / 10);
     if (b.minSeverity !== undefined) {

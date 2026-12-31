@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Messages: a warning when a computer runs but sends no messages any more - because NXLog has crashed or someone switched logging off. Only senders that normally send regularly are watched; several come in one notification. Can be switched off under Messages → Receiving settings and per sender
+
+## 0.70.0 - 2026-12-26
+
 - FRITZ!Box, list of devices signed in: repeaters and other devices with several MAC addresses are now recognised in the inventory. The second address is shown on the device under "Further MAC addresses". When only the IP address is the same, it says so as a hint
 
 ## 0.69.0 - 2026-12-26

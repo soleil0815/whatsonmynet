@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Meldungen: Warnung, wenn ein Rechner läuft, aber keine Meldungen mehr schickt - etwa weil NXLog abgestürzt ist oder jemand die Protokollierung ausgeschaltet hat. Beachtet werden nur Absender, die sonst regelmäßig melden; mehrere kommen in einer Nachricht. Abschaltbar unter Meldungen → Empfang einstellen und je Absender
+
+## 0.70.0 - 2026-12-26
+
 - FRITZ!Box, Liste der angemeldeten Geräte: Repeater und andere Geräte mit mehreren MAC-Adressen werden jetzt im Inventar erkannt. Die zweite Adresse steht am Gerät unter „Weitere MAC-Adressen“. Stimmt nur die IP-Adresse überein, steht das als Hinweis dabei
 
 ## 0.69.0 - 2026-12-26
