@@ -144,7 +144,7 @@ test('a certificate of an own CA: a renewed one of the same CA is fine, one of a
 test('refused when entered: wrong address, nobody there', async () => {
   let r = await add('https://nas.firma.local/');
   assert.equal(r.status, 400);
-  assert.equal(r.data.field, 'url');
+  assert.equal(r.data.error.field, 'url');
   const s = await start(null); const url = address(s); await stop(s);
   r = await add(url);
   assert.equal(r.status, 502);
