@@ -18,6 +18,7 @@ import { encrypt, decrypt } from './lib/crypto.js';
 import { xmlText, servicePaths } from './lib/upnpxml.js';
 import { fillDevice } from './devicefill.js';
 import { learnMacs } from './boxhosts.js';
+import { takeForwards, forwardsOf, tellForwards, setForwardsNotify, dropForwards } from './portforwards.js';
 import { boxCertificate, readBox, usableHostName } from './tr064.js';
 
 export const LINE_PORT = 49000;
@@ -116,7 +117,7 @@ export function accessOf(db, deviceId) {
   const r = db.prepare('SELECT user, cert_id, at, ok, error, data, hosts FROM line_access WHERE device_id=?').get(deviceId);
   if (!r) return null;
   let hosts = []; try { hosts = JSON.parse(r.hosts) || []; } catch { /* none */ }
-  return { user: r.user, cert: r.cert_id, at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data), hosts };
+  return { user: r.user, cert: r.cert_id, at: r.at, ok: !!r.ok, error: r.error, data: parse(r.data), hosts, forwards: forwardsOf(db, deviceId) };
 }
 /** Values that need the access */
 export const ACCESS_METRICS = ['lineMarginDown', 'lineMarginUp', 'lineAttDown', 'lineAttUp', 'lineUpdate'];
@@ -152,7 +153,7 @@ function accessMetrics(a, num) {
   ];
 }
 
-export function createInternetLine({ db }) {
+export function createInternetLine({ db, channels = null }) {
   let reader = readLine;
   let box = { certificate: boxCertificate, read: readBox };
   let timer = null;
@@ -184,10 +185,11 @@ export function createInternetLine({ db }) {
 
   /** What one reading with the access gives into the tables and the inventory */
   function takeBox(id, data, at) {
-    const { hosts, serial, ...rest } = data;
+    const { hosts, serial, forwards, ...rest } = data;
     db.prepare("UPDATE line_access SET at=?, ok=1, error='', data=?, hosts=CASE WHEN ? THEN ? ELSE hosts END WHERE device_id=?")
       .run(at, JSON.stringify(rest), hosts ? 1 : 0, JSON.stringify(hosts || []), id);
     fillDevice(db, id, { model: data.model, os: data.os, serial }, 'FRITZ!Box');
+    if (forwards) takeForwards(db, id, forwards, at);
     if (!hosts) return;
     // names for devices of the inventory that have none yet; one that is there stays. Not for a mere hint by address
     const nameless = db.prepare("SELECT 1 FROM devices WHERE id=? AND hostname='' AND id<>?");
@@ -212,8 +214,10 @@ export function createInternetLine({ db }) {
       // the access was changed or removed meanwhile: this answer belongs to the old one
       const now = db.prepare('SELECT user, secret FROM line_access WHERE device_id=?').get(id);
       if (!now || now.user !== a.user || now.secret !== a.secret) return;
-      if (data) takeBox(id, data, at);
-      else {
+      if (data) {
+        takeBox(id, data, at);
+        if (channels) await tellForwards(db, channels, id);
+      } else {
         db.prepare('UPDATE line_access SET at=?, ok=0, error=? WHERE device_id=?').run(at, error, id);
         if (a.ok) log.warn(`FRITZ!Box ${a.name}: no values with its user (${error})`);
       }
@@ -246,6 +250,7 @@ export function createInternetLine({ db }) {
       return poll(id);
     },
     disable(id) {
+      dropForwards(db, id);
       db.prepare('DELETE FROM line_access WHERE device_id=?').run(id);
       return db.prepare('DELETE FROM internet_line WHERE device_id=?').run(id).changes > 0;
     },
@@ -279,7 +284,8 @@ export function createInternetLine({ db }) {
       takeBox(id, data, new Date().toISOString());
       return accessOf(db, id);
     },
-    removeAccess: (id) => db.prepare('DELETE FROM line_access WHERE device_id=?').run(id).changes > 0,
+    setForwardsNotify: (id, on) => setForwardsNotify(db, id, on),
+    removeAccess: (id) => dropForwards(db, id) && db.prepare('DELETE FROM line_access WHERE device_id=?').run(id).changes > 0,
     setReaderForTests(fn) { reader = fn; },
     setBoxForTests(b) { box = { ...box, ...b }; },
     start() {

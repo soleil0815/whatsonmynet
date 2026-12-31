@@ -52,6 +52,8 @@ const TEXT = {
     silentBack: '✅ Schickt wieder Meldungen: {list}', silentLast: 'letzte Meldung {at}',
     silentHelp: 'Bitte am Rechner nachsehen: Läuft der Dienst, der die Meldungen schickt (NXLog, rsyslog …)? Hat jemand die Protokollierung ausgeschaltet?',
     silentAll: 'Es ist mindestens die Hälfte aller Absender: Dann liegt es wahrscheinlich am Empfang (Firewall, Adresse oder Zertifikat von WhatsOnMyNet).',
+    fwd1: '🚪 {box}: neue Portfreigabe aus dem Internet - {list}', fwdN: '🚪 {box}: {n} neue Portfreigaben aus dem Internet - {list}', fwdAll: 'alle Ports', fwdWas: 'führte vorher zu {was}',
+    fwdHelp: 'Selbst eingerichtet? Dann ist nichts zu tun, sie gilt ab jetzt als bekannt. Sonst in der FRITZ!Box unter Internet → Freigaben nachsehen: Dort steht auch, ob ein Gerät Ports selbst öffnen darf.',
     supplyLow: '🟠 {name}: {supply} nur noch {pct} %', supplyLowSays: '🟠 {name}: {supply} wird knapp (meldet der Drucker)',
     supplyWasteLow: '🟠 {name}: {supply} fast voll (noch {pct} % frei)', supplyWasteFullSoon: '🟠 {name}: {supply} fast voll (meldet der Drucker)',
     supplyEmpty: '🔴 {name}: {supply} ist leer',
@@ -105,6 +107,8 @@ const TEXT = {
     silentBack: '✅ Sends messages again: {list}', silentLast: 'last message {at}',
     silentHelp: 'Please check on the computer: is the service that sends the messages running (NXLog, rsyslog …)? Has someone switched logging off?',
     silentAll: 'It is at least half of all senders: then the cause is probably the receiving side (firewall, address or certificate of WhatsOnMyNet).',
+    fwd1: '🚪 {box}: new port forward from the internet - {list}', fwdN: '🚪 {box}: {n} new port forwards from the internet - {list}', fwdAll: 'all ports', fwdWas: 'led to {was} before',
+    fwdHelp: 'Set up by yourself? Then there is nothing to do, it counts as known from now on. Otherwise look in the FRITZ!Box under Internet → Permit Access: it also shows whether a device may open ports by itself.',
     supplyLow: '🟠 {name}: {supply} down to {pct} %', supplyLowSays: '🟠 {name}: {supply} running low (the printer reports)',
     supplyWasteLow: '🟠 {name}: {supply} almost full ({pct} % space left)', supplyWasteFullSoon: '🟠 {name}: {supply} almost full (the printer reports)',
     supplyEmpty: '🔴 {name}: {supply} is empty',
@@ -157,6 +161,10 @@ export function eventText(ev, lang = 'de') {
       const list = d.slice(0, 5).map((x) => x.name).join(', ') + (d.length > 5 ? ', …' : '');
       return fill(ev.back ? T.silentBack : d.length === 1 ? T.silent1 : T.silentN, { n: d.length, list });
     }
+    case 'portForward': {
+      const f = ev.forwards || [];
+      return fill(f.length === 1 ? T.fwd1 : T.fwdN, { box: ev.box || '', n: f.length, list: f.slice(0, 5).map((x) => forwardText(x, T)).join(', ') + (f.length > 5 ? ', …' : '') });
+    }
     case 'supply': {
       const vars = { name: ev.device?.name || '', supply: ev.supply?.description || '', pct: ev.supply?.pct ?? '' };
       if (ev.empty) return fill(ev.supply?.receptacle ? T.supplyWasteFull : T.supplyEmpty, vars);
@@ -203,8 +211,14 @@ const ruleWhat = (e, T, n) => {
   return `${head ? `${head}: ` : ''}${text.length > n ? `${text.slice(0, n - 1)}…` : text}`;
 };
 
+/** "TCP 443 → nas (10.0.10.5)", with the port inside if it is another one */
+const forwardText = (f, T) => `${f.proto} ${f.port || T.fwdAll} → ${f.name ? `${f.name} (${f.client}${f.inner !== f.port ? `:${f.inner}` : ''})` : `${f.client}${f.inner !== f.port ? `:${f.inner}` : ''}`}`;
+
 function details(ev, lang) {
   const T = TEXT[lang === 'en' ? 'en' : 'de'];
+  if (ev.kind === 'portForward') {
+    return [...(ev.forwards || []).slice(0, 30).map((f) => `• ${forwardText(f, T)}${f.descr ? ` - ${f.descr}` : ''}${f.was ? `, ${fill(T.fwdWas, { was: f.was })}` : ''}`), '', T.fwdHelp].join('\n');
+  }
   if (ev.kind === 'update') return ev.url || '';
   if (ev.kind === 'newDevices') {
     return [...(ev.devices || []).slice(0, 30).map((d) => `• ${d.ip}  ${d.mac || ''}  ${d.vendor || ''}  ${d.hostname || ''}`.replace(/\s+$/, '')), '', T.inbox].join('\n');
@@ -381,7 +395,7 @@ export function createChannels(db, mailer, settings = null) {
     const more = details(ev, lang);
     if (PROVIDERS[row.type]) {
       const textPlain = text.replace(/^\S+\s/, '');
-      const urgent = ev.kind === 'down' || ev.kind === 'escalate' || (ev.kind === 'failover' && (ev.what === 'takeover' || (ev.what === 'versions' && !!ev.schema))) || (ev.kind === 'cert' && ev.certDays < 0) || (ev.kind === 'supply' && ev.empty) || (ev.kind === 'nas' && !ev.problem?.solved);
+      const urgent = ev.kind === 'down' || ev.kind === 'portForward' || ev.kind === 'escalate' || (ev.kind === 'failover' && (ev.what === 'takeover' || (ev.what === 'versions' && !!ev.schema))) || (ev.kind === 'cert' && ev.certDays < 0) || (ev.kind === 'supply' && ev.empty) || (ev.kind === 'nas' && !ev.problem?.solved);
       const good = ev.kind === 'up' || (ev.kind === 'silentSenders' && !!ev.back) || ev.kind === 'test' || (ev.kind === 'logRule' && !!ev.closed) || (ev.kind === 'failover' && (ev.what === 'back' || ev.what === 'versionsOk')) || (ev.kind === 'nas' && !!ev.problem?.solved);
       try {
         await sendProvider(row.type, c, { title: sender || 'WhatsOnMyNet', sender, text: `${head}${text}`, textPlain, more, body: `${text}${more ? `\n${more}` : ''}`, full: `${head}${text}${more ? `\n${more}` : ''}`, urgent, good });

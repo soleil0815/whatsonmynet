@@ -3,6 +3,11 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht',
+  ], en: [
+    'FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only',
+  ] },
+  { version: '0.72.0', date: '2026-12-31', de: [
     'Benachrichtigungen: neuer Kanal „Synology Chat“ - Alarme auf der eigenen Synology und per Chat-App auf dem Handy, ohne fremden Chat-Dienst. Webhook-Adresse einfügen genügt; ein selbst ausgestelltes Zertifikat oder eins der eigenen CA wird beim Speichern gemerkt',
   ], en: [
     'Notifications: new channel "Synology Chat" - alarms on your own Synology and through the Chat app on the phone, without a chat service of others. Pasting the webhook address is enough; a self-signed certificate or one of your own CA is remembered when saving',

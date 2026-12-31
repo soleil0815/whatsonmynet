@@ -107,6 +107,30 @@ function openAccess(device, a, reload) {
   });
 }
 
+/** The port forwards: what is reachable from the internet, and a message when one is added */
+export function forwardsPanel(device) {
+  const f = device.lineAccess.forwards;
+  const target = (x) => [x.device ? h('a', { href: `/devices/${x.device.id}`, 'data-link': true }, x.device.name) : x.name || null,
+    h('span', { class: `mono small${x.device || x.name ? ' muted' : ''}`, style: { display: 'block' } }, `${x.client}:${x.inner || '*'}`)];
+  const notify = h('input', { type: 'checkbox', checked: f.notify, disabled: !state.user.isAdmin, onchange: async (e) => {
+    const cb = e.currentTarget; cb.disabled = true;
+    try { await put(`/devices/${device.id}/line-access/forwards`, { notify: cb.checked }); toast(t('saved')); } catch (ex) { cb.checked = !cb.checked; fail(ex); }
+    cb.disabled = false;
+  } });
+  return h('section', { class: 'panel panel-pad' },
+    h('div', { class: 'panel-head', style: { padding: 0, marginBottom: '8px' } }, h('h2', { class: 'section-title', style: { margin: 0 } }, t('line.fwd.title')),
+      h('span', { class: 'muted small' }, t('line.fwd.count', { n: f.list.filter((x) => x.open).length }))),
+    f.list.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
+      h('thead', {}, h('tr', {}, ['line.fwd.port', 'line.fwd.target', 'line.fwd.since'].map((k) => h('th', {}, t(k))))),
+      h('tbody', {}, f.list.map((x) => h('tr', { class: x.open ? '' : 'muted' },
+        h('td', {}, h('span', { class: 'mono' }, `${x.proto} ${x.port || t('line.fwd.all')}`), x.open ? null : h('span', { class: 'badge', style: { marginLeft: '6px' } }, t('line.fwd.off')),
+          x.descr ? h('span', { class: 'small muted', style: { display: 'block', overflowWrap: 'anywhere' } }, x.descr) : null,
+          x.remote ? h('span', { class: 'small muted', style: { display: 'block' } }, t('line.fwd.only', { ip: x.remote })) : null),
+        h('td', {}, target(x)), h('td', {}, fmtDate(x.since, getLang()))))))) : h('p', { class: 'muted', style: { margin: 0 } }, t('line.fwd.none')),
+    h('p', { class: 'muted small', style: { margin: '10px 0 8px' } }, t('line.fwd.limits')),
+    h('label', { class: 'check' }, notify, h('span', {}, t('line.fwd.notify'))));
+}
+
 /** The devices signed in to the box, with their place in the inventory */
 export function boxDevicesPanel(device) {
   const box = h('section', { class: 'panel panel-pad' });

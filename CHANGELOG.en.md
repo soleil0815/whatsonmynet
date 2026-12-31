@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only
+
+## 0.72.0 - 2026-12-31
+
 - Notifications: new channel "Synology Chat" - alarms on your own Synology and through the Chat app on the phone, without a chat service of others. Pasting the webhook address is enough; a self-signed certificate or one of your own CA is remembered when saving
 
 ## 0.71.0 - 2026-12-31

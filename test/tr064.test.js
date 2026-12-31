@@ -205,5 +205,5 @@ test('every text of the panel exists in German and English', () => {
   const i18n = read('i18n.js');
   const keys = [...new Set([...read('views/internetline.js').matchAll(/'(line\.[A-Za-z0-9.]+)'/g)].map((m) => m[1]))];
   assert.ok(keys.length > 40);
-  for (const k of [...keys, 'line.acc.step1', 'line.acc.step2', 'line.acc.step3', 'line.svc.Hosts', 'line.svc.WANDSLInterfaceConfig', 'line.svc.UserInterface', 'line.dev.lan', 'line.dev.wlan', 'line.dev.powerline']) assert.equal(i18n.split(`'${k}':`).length - 1, 2, k);
+  for (const k of [...keys, 'line.acc.step1', 'line.acc.step2', 'line.acc.step3', 'line.svc.Hosts', 'line.svc.WANDSLInterfaceConfig', 'line.svc.UserInterface', 'line.svc.Forwards', 'line.dev.lan', 'line.dev.wlan', 'line.dev.powerline']) assert.equal(i18n.split(`'${k}':`).length - 1, 2, k);
 });

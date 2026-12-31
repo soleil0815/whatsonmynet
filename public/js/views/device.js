@@ -14,7 +14,7 @@ import { typeChip, presenceDot, field, input, select, typeOptions, formData, btn
 import { maintBadge, untilText } from '../maint.js';
 import { deviceConnections } from './settings.js';
 import { openDeviceSnmp } from './snmpaccess.js';
-import { internetLinePanel, internetLineFor, boxDevicesPanel } from './internetline.js';
+import { internetLinePanel, internetLineFor, boxDevicesPanel, forwardsPanel } from './internetline.js';
 
 const FIELD_LABEL = (f) => t(`f.${f}`) !== `f.${f}` ? t(`f.${f}`) : f;
 
@@ -284,7 +284,7 @@ export async function renderDevice(main, id) {
         break;
       case 'network': view = h('div', { class: 'stack' }, detection, meta); break;
       case 'history': view = hist; break;
-      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, internetLineFor(d) ? internetLinePanel(d, () => renderDevice(main, id)) : null, d.lineAccess?.hosts?.length ? boxDevicesPanel(d) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
+      default: view = h('div', { class: 'device-grid' }, h('div', { class: 'stack' }, typePanel || (d.host ? systemPanel(d.host) : d.hardware ? null : facts), typePanel && d.host ? systemPanel(d.host) : null, internetLineFor(d) ? internetLinePanel(d, () => renderDevice(main, id)) : null, d.lineAccess?.forwards?.at ? forwardsPanel(d) : null, d.lineAccess?.hosts?.length ? boxDevicesPanel(d) : null, hardwarePanel(d.hardware), portsPanelFor(d) ? portsPanel(d) : null), h('div', { class: 'stack' }, scriptTip, monPanel, linksShort, netShort));
     }
     mount(content, view);
   }

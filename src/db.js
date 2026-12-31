@@ -876,6 +876,25 @@ export const MIGRATIONS = [
        since TEXT,
        told INTEGER NOT NULL DEFAULT 0,
        muted INTEGER NOT NULL DEFAULT 0);`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'silent_senders'" },
+  // 58: the port forwards of a FRITZ!Box (portforwards.js); listed = in the last reading, was = where the port led before
+  { sql: `CREATE TABLE port_forwards (
+       device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+       key TEXT NOT NULL,
+       proto TEXT NOT NULL,
+       port INTEGER NOT NULL,
+       remote TEXT NOT NULL DEFAULT '',
+       client TEXT NOT NULL,
+       inner INTEGER NOT NULL,
+       descr TEXT NOT NULL DEFAULT '',
+       listed INTEGER NOT NULL DEFAULT 1,
+       open INTEGER NOT NULL DEFAULT 1,
+       since TEXT NOT NULL,
+       open_last TEXT,
+       told INTEGER NOT NULL DEFAULT 0,
+       was TEXT NOT NULL DEFAULT '',
+       PRIMARY KEY (device_id, key));
+     ALTER TABLE line_access ADD COLUMN forwards_at TEXT;
+     ALTER TABLE line_access ADD COLUMN forwards_notify INTEGER NOT NULL DEFAULT 1;`, unless: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'port_forwards'" },
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached
