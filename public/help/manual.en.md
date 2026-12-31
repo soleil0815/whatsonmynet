@@ -397,6 +397,41 @@ Under *Messages → Event rules* you set which messages go where - **apart from 
 - SNMPv3 traps are not taken (yet).
 
 
+### Websites and reverse proxy: noticing attempted attacks
+
+A reverse proxy (Nginx Proxy Manager, nginx, Apache, Traefik) sees every request to your websites. When it sends its access log by syslog, WhatsOnMyNet reports what stands out. **Nothing is blocked by this** - tools such as CrowdSec or fail2ban at the proxy do that.
+
+**Nginx Proxy Manager:** create two files in its data folder, under `data/nginx/custom/`. The web interface cannot do this.
+
+1. `http_top.conf` - decides what is sent: only errors (status 4xx and 5xx) and requests for well-known attack paths. Normal requests stay at the proxy, which saves space and visitor data.
+
+```
+map "$status $request_uri" $womn {
+    default 0;
+    "~^[45]" 1;
+    "~*(/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd)" 1;
+}
+```
+
+2. `server_proxy.conf` - applies to all proxy hosts. The address is that of the WhatsOnMyNet server, `1514` the UDP port from the receiving settings of the messages. With a standby, enter the line a second time with its address.
+
+```
+access_log syslog:server=10.0.10.20:1514,tag=npm proxy if=$womn;
+```
+
+3. Check and reload: `docker exec <container> nginx -t`, then `docker exec <container> nginx -s reload`. The proxy manager's own log goes on unchanged.
+4. In WhatsOnMyNet switch on syslog (UDP) in the receiving settings of the messages.
+
+**nginx without the proxy manager:** the same `map` into the `http` block, and into the `server` block `access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;` - an `access_log` that already stands there stays next to it; one that came from the `http` block so far has to be named again in the `server` block. **Apache and Traefik** write the same format (*combined*) but do not send it themselves: there rsyslog or Fluent Bit reads the log file. **Caddy** writes JSON; the ready-made rules do not fit it.
+
+**Ready-made rules** (new event rule):
+
+- **Refused requests:** from 20 times 401 or 403 in 10 minutes from one address - someone is trying passwords.
+- **Looking for holes:** from 3 requests in 10 minutes from one address for files such as `.env`, `wp-login.php` or `.git`. Bots do this to every public site all the time. If the site answers 404, nothing happened; this rule best goes to a quiet channel such as email.
+- **Server errors:** from 20 answers 5xx in 10 minutes, with the proxy manager per website - the application behind it is in trouble.
+
+Each address is reported only once as long as it goes on; after an hour of quiet the event closes. More than 20 notifications an hour go out collected. Some programs (e.g. sync clients) get many 401 in normal work: then raise the number, or enter their address under *Text contains none of*. When all requests show the same address such as `172.17.0.1`, the proxy does not see the real visitors in the Docker network; then nothing can be counted per visitor. IP addresses of visitors are personal data - they are deleted after the retention time that is set.
+
 ### How much space do the messages need?
 
 A stored message takes, measured in `data/events.sqlite`, about **0.5 KB** (a line from a switch, NAS or UPS) up to **5 KB** (a long Windows event such as a failed sign-in 4625); mixed, reckon with **2 KB**. That includes the search index (from version 0.39), about a quarter of it, which keeps searching fast in many GB too. So:

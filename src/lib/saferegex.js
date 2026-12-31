@@ -232,7 +232,8 @@ parentPort.on('message', ({ src, text, group }) => {
   if (re) {
     const m = re.exec(text);
     state = m ? 1 : 2;
-    if (m && group && m[1] !== undefined) key = String(m[1]).slice(0, 120);
+    // the first group that took part: "a(x)|b(y)" has its key in either half
+    if (m && group) key = String(m.slice(1).find((x) => x !== undefined) ?? '').slice(0, 120);
   }
   num[0] = performance.now() - a;
   out[0] = key.length;
@@ -260,7 +261,7 @@ function startRunner() {
 
 /**
  * Runs a (checked) expression on a text in the thread, case-insensitive like compileRegex. → { match, key, ms }:
- * key = the first group (group: true), ms = the time of the expression itself. Throws { code: 'REGEX_TIMEOUT', ms }
+ * key = the first group that matched (group: true), ms = the time of the expression itself. Throws { code: 'REGEX_TIMEOUT', ms }
  * when it did not finish within limitMs (the thread is stopped), HttpError(err.regexInvalid) for an invalid one.
  */
 export function regexRun(src, text, { group = false, limitMs = HARD_MS } = {}, retried = false) {

@@ -9,6 +9,18 @@ import { pageHead, field, input, select, btn, formData, onOffSwitch } from './co
 import { lockForEditing, isReadOnly } from './failover.js';
 import { sevLabel } from './events.js';
 
+// The two shapes of an access log line; the first group is the address of the visitor
+//   203.0.113.9 - - [31/Dec/2026:12:00:00 +0100] "GET /x HTTP/1.1" 401 …
+//   [31/Dec/2026:12:00:00 +0100] - 401 401 - GET https chat.firma.local "/x" [Client 203.0.113.9] …
+const WEB = {
+  status: (s) => `(?:^|\\s)([0-9a-f.:]+) \\S+ \\S+ \\[[^\\]]+\\] "[^"]*" ${s} |\\] [^"\\]]*${s} - [A-Z]+ https? \\S+ "[^"]*" \\[Client ([^\\]]+)\\]`,
+  get any() { return this.status('\\d{3}'); },
+  // errors of the server: the key is the site, where the line names it
+  site: '\\] "[^"]*" 5\\d\\d |\\] [^"\\]]*5\\d\\d - [A-Z]+ https? (\\S+) "',
+  // what only somebody asks for who looks for a hole; at most 20 words
+  scan: ['/.env', '/.git/', '/.aws/', '/.ssh/', '/.svn/', 'wp-login.php', 'xmlrpc.php', 'wp-config', '/phpmyadmin', '/pma/', '/cgi-bin/', '/vendor/phpunit', '/actuator/', '/boaform/', '/etc/passwd', 'eval-stdin.php', '/.vscode/', '/server-status', '/HNAP1', '/solr/admin'],
+};
+
 // Ready-made rules. Source and log decide together with the id - an id alone is used by many sources.
 export const RULE_PRESETS = [
   ['virus', { eventIds: '1116, 1117', source: 'Defender' }],
@@ -34,11 +46,19 @@ export const RULE_PRESETS = [
   // failed sign-ins: not the computer's own service logons (type 5) and not "no logon server" (laptop at start-up before
   // its VPN is up) - what is left are wrong passwords and unknown users over the network, at the device, by RDP
   ['logonFail', { eventIds: '4625', source: 'Security-Auditing', notWords: 'Anmeldetyp: 5, Logon Type: 5, 0xc000005e' }, { count: { n: 10, minutes: 10, perSender: true } }],
+  // Web servers and reverse proxies: the usual access log ("combined" of nginx and Apache, also Traefik) and the format of
+  // the Nginx Proxy Manager. The sender is always the proxy, so it is counted per address of the visitor (the key)
+  ['webLogin', { kind: 'syslog', words: ['401', '403'], regex: WEB.status('40[13]') }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  ['webScan', { kind: 'syslog', words: WEB.scan, regex: WEB.any }, { count: { n: 3, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  ['webErrors', { kind: 'syslog', regex: WEB.site }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   ['portDown', { regex: 'port\\s*(\\d+)\\D*down' }, { state: { open: true, closeRegex: 'port\\s*(\\d+)\\D*up', notifyClose: true } }],
   ['upsBattery', { words: ['on battery', 'auf Batterie'] }, { state: { open: true, closeWords: ['on line', 'online', 'on mains', 'Netzbetrieb'], notifyClose: true } }],
 ];
 
 const list = (a) => (Array.isArray(a) ? a.join(', ') : a || '');
+
+/** Long lists and expressions only begin here - all of it is in the form */
+const brief = (a) => (Array.isArray(a) && a.length > 6 ? `${a.slice(0, 5).join(', ')}, … (+${a.length - 5})` : list(a));
 
 /** A rule in one line: what it picks */
 function summary(m) {
@@ -47,17 +67,17 @@ function summary(m) {
   if (m.source) parts.push(t('er.sum.source', { v: m.source }));
   if (m.channel) parts.push(t('er.sum.log', { v: m.channel }));
   if (m.from?.length) parts.push(t('er.sum.from', { v: list(m.from) }));
-  if (m.words?.length) parts.push(t('er.sum.words', { v: list(m.words) }));
+  if (m.words?.length) parts.push(t('er.sum.words', { v: brief(m.words) }));
   if (m.notWords?.length) parts.push(t('er.sum.not', { v: list(m.notWords) }));
   if (m.kind) parts.push(m.kind === 'trap' ? 'Traps' : 'Syslog');
   if ((m.maxSeverity ?? 7) < 7) parts.push(t('er.sum.sev', { v: sevLabel(m.maxSeverity) }));
-  if (m.regex) parts.push(t('er.sum.regex', { v: m.regex }));
+  if (m.regex) parts.push(t('er.sum.regex', { v: m.regex.length > 50 ? `${m.regex.slice(0, 40)}…` : m.regex }));
   return parts.join(' · ');
 }
 /** Counting and open events in one line */
 function extras(r) {
   const parts = [];
-  if (r.count?.n > 1) parts.push(t(r.count.perSender ? 'er.sum.countSender' : 'er.sum.count', { n: r.count.n, min: r.count.minutes }));
+  if (r.count?.n > 1) parts.push(t(r.count.perKey ? 'er.sum.countKey' : r.count.perSender ? 'er.sum.countSender' : 'er.sum.count', { n: r.count.n, min: r.count.minutes }));
   if (r.state?.open) parts.push(t('er.sum.open'));
   return parts.join(' · ');
 }
@@ -114,7 +134,7 @@ export async function openRuleForm(rule, done, preset = null) {
   let chans = [];
   try { chans = await get('/channels'); } catch { /* list stays empty */ }
   const v = rule || { name: preset?.name || '', enabled: true, match: { maxSeverity: 7, ...(preset?.match || {}) }, channels: [], mode: 'each', digest_min: 15, max_per_hour: 20,
-    count: { n: 1, minutes: 10, perSender: false }, state: { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false } };
+    count: { n: 1, minutes: 10, perSender: false, perKey: false }, state: { open: false, closeWords: [], closeIds: '', closeRegex: '', expireHours: 0, notifyClose: false } };
   const m0 = v.match || {};
   const c0 = v.count || {}; const s0 = v.state || {};
   const f = {
@@ -133,6 +153,7 @@ export async function openRuleForm(rule, done, preset = null) {
     count_n: input('count_n', c0.n ?? 1, { type: 'number', min: 1, max: 1000 }),
     count_minutes: input('count_minutes', c0.minutes ?? 10, { type: 'number', min: 1, max: 1440 }),
     perSender: h('input', { type: 'checkbox', name: 'perSender', checked: !!c0.perSender }),
+    perKey: h('input', { type: 'checkbox', name: 'perKey', checked: !!c0.perKey }),
     open: h('input', { type: 'checkbox', name: 'open', checked: !!s0.open }),
     closeWords: input('closeWords', list(s0.closeWords), { autocomplete: 'off' }),
     closeIds: input('closeIds', s0.closeIds || '', { autocomplete: 'off', class: 'mono' }),
@@ -156,7 +177,7 @@ export async function openRuleForm(rule, done, preset = null) {
     const m = { eventIds: '', source: '', channel: '', from: '', words: '', notWords: '', kind: '', maxSeverity: '7', regex: '', ...p[1] };
     for (const [k, el] of Object.entries(f)) el.value = list(m[k] ?? '');
     const x = p[2] || {};
-    o.count_n.value = String(x.count?.n ?? 1); o.count_minutes.value = String(x.count?.minutes ?? 10); o.perSender.checked = !!x.count?.perSender;
+    o.count_n.value = String(x.count?.n ?? 1); o.count_minutes.value = String(x.count?.minutes ?? 10); o.perSender.checked = !!x.count?.perSender; o.perKey.checked = !!x.count?.perKey;
     o.open.checked = !!x.state?.open; o.closeWords.value = list(x.state?.closeWords); o.closeIds.value = x.state?.closeIds || '';
     o.closeRegex.value = x.state?.closeRegex || ''; o.expireHours.value = String(x.state?.expireHours ?? 0); o.notifyClose.checked = !!x.state?.notifyClose;
     syncState();
@@ -206,6 +227,7 @@ export async function openRuleForm(rule, done, preset = null) {
     field(t('er.f.countN'), o.count_n, t('er.f.countNHint')),
     field(t('er.f.countMinutes'), o.count_minutes),
     h('div', { class: 'full' }, field(t('er.f.perSender'), o.perSender, t('er.f.perSenderHint'))),
+    h('div', { class: 'full' }, field(t('er.f.perKey'), o.perKey, t('er.f.perKeyHint'))),
     h('div', { class: 'full' }, field(t('er.f.open'), o.open, t('er.f.openHint'))),
     stateBox,
     h('h3', { class: 'full section-title', style: { margin: '6px 0 0' } }, t('er.f.where')),
@@ -218,7 +240,7 @@ export async function openRuleForm(rule, done, preset = null) {
     const d = formData(form);
     const payload = { name: d.name, enabled: d.enabled, match: readMatch(), channels: chans.filter((c) => d[`ch_${c.id}`]).map((c) => c.id),
       mode: d.mode, digest_min: Number(d.digest_min), max_per_hour: Number(d.max_per_hour),
-      count: { n: Number(d.count_n), minutes: Number(d.count_minutes), perSender: d.perSender },
+      count: { n: Number(d.count_n), minutes: Number(d.count_minutes), perSender: d.perSender, perKey: d.perKey },
       state: { open: d.open, closeWords: d.closeWords, closeIds: d.closeIds, closeRegex: d.closeRegex, expireHours: Number(d.expireHours), notifyClose: d.notifyClose } };
     try {
       if (rule) await put(`/event-rules/${rule.id}`, payload); else await post('/event-rules', payload);

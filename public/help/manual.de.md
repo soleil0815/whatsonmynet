@@ -396,6 +396,41 @@ Unter *Meldungen → Ereignisregeln* legst du fest, welche Meldungen wohin gehen
 - Bei der Ausfallsicherung empfängt jede Installation für sich: In den Geräten Master **und** Standby als Ziel eintragen.
 - SNMPv3-Traps werden (noch) nicht angenommen.
 
+### Webseiten und Reverse Proxy: Angriffsversuche erkennen
+
+Ein Reverse Proxy (Nginx Proxy Manager, nginx, Apache, Traefik) sieht jeden Zugriff auf deine Webseiten. Schickt er sein Zugriffsprotokoll per Syslog, meldet WhatsOnMyNet Auffälligkeiten. **Blockiert wird dadurch nichts** - dafür sind Werkzeuge wie CrowdSec oder fail2ban am Proxy da.
+
+**Nginx Proxy Manager:** zwei Dateien im Datenordner anlegen, unter `data/nginx/custom/`. In der Weboberfläche geht das nicht.
+
+1. `http_top.conf` - legt fest, was geschickt wird: nur Fehler (Status 4xx und 5xx) und Aufrufe bekannter Angriffspfade. Normale Zugriffe bleiben beim Proxy, das spart Platz und Besucherdaten.
+
+```
+map "$status $request_uri" $womn {
+    default 0;
+    "~^[45]" 1;
+    "~*(/\.env|/\.git/|/\.aws/|wp-login\.php|xmlrpc\.php|phpmyadmin|/cgi-bin/|/etc/passwd)" 1;
+}
+```
+
+2. `server_proxy.conf` - gilt für alle Proxy-Hosts. Die Adresse ist die des WhatsOnMyNet-Servers, `1514` der UDP-Port aus *Meldungen → Empfang einstellen*. Mit einem Standby die Zeile ein zweites Mal mit dessen Adresse eintragen.
+
+```
+access_log syslog:server=10.0.10.20:1514,tag=npm proxy if=$womn;
+```
+
+3. Prüfen und neu laden: `docker exec <Container> nginx -t`, danach `docker exec <Container> nginx -s reload`. Das eigene Protokoll des Proxy Managers läuft unverändert weiter.
+4. In WhatsOnMyNet unter *Meldungen → Empfang einstellen* Syslog (UDP) einschalten.
+
+**nginx ohne Proxy Manager:** dieselbe `map` in den `http`-Block, in den `server`-Block `access_log syslog:server=10.0.10.20:1514,tag=nginx combined if=$womn;` - steht dort schon ein eigenes `access_log`, bleibt es daneben stehen; kam es bisher aus dem `http`-Block, muss es im `server`-Block noch einmal genannt werden. **Apache und Traefik** schreiben dasselbe Format (*combined*), schicken es aber nicht selbst: Dort liest rsyslog oder Fluent Bit die Protokolldatei. **Caddy** schreibt JSON, dafür passen die fertigen Regeln nicht.
+
+**Fertige Regeln** (*Meldungen → Ereignisregeln → Neue Regel*):
+
+- **Abgelehnte Zugriffe:** ab 20-mal 401 oder 403 in 10 Minuten von einer Adresse - jemand probiert Passwörter.
+- **Suche nach Lücken:** ab 3 Aufrufen in 10 Minuten von einer Adresse nach Dateien wie `.env`, `wp-login.php` oder `.git`. Das machen Bots bei jeder öffentlichen Seite ständig. Antwortet die Seite mit 404, ist nichts passiert; am besten geht diese Regel an einen ruhigen Kanal wie E-Mail.
+- **Serverfehler:** ab 20 Antworten 5xx in 10 Minuten, beim Proxy Manager je Webseite - die Anwendung dahinter ist gestört.
+
+Jede Adresse wird nur einmal gemeldet, solange sie weitermacht; nach einer Stunde Ruhe schließt sich das Ereignis. Mehr als 20 Meldungen in der Stunde gehen gesammelt hinaus. Manche Programme (z. B. Abgleich-Clients) bekommen beim normalen Arbeiten viele 401: Dann die Zahl erhöhen oder ihre Adresse unter *Text enthält keins davon* eintragen. Steht bei allen Zugriffen dieselbe Adresse wie `172.17.0.1`, sieht der Proxy im Docker-Netz die echten Besucher nicht; dann lässt sich nicht je Besucher zählen. IP-Adressen von Besuchern sind personenbezogene Daten - sie werden nach der eingestellten Aufbewahrungszeit gelöscht.
+
 ### Wie viel Platz brauchen die Meldungen?
 
 Eine gespeicherte Meldung braucht in `data/events.sqlite` gemessen rund **0,5 KB** (Zeile eines Switches, NAS oder einer USV) bis **5 KB** (langes Windows-Ereignis wie eine fehlgeschlagene Anmeldung 4625); gemischt kann man mit **2 KB** rechnen. Darin steckt der Suchindex (ab Version 0.39), der etwa ein Viertel davon ausmacht und die Suche auch in vielen GB schnell hält. Daraus:
