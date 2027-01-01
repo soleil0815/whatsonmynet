@@ -6,6 +6,11 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Ereignisregeln: Die Liste zeigt bei jeder Regel, ab wie vielen Treffern sie meldet - so, wie es gerade eingestellt ist. Die Zahlen stehen deshalb nicht mehr im Namen der fertigen Regeln; vorhandene Regeln mit unverändertem Namen werden umbenannt, auch im Betreff ihrer Nachrichten
+- Ereignisregeln: Fertige Regeln sind nach System geordnet, in der Auswahl und in der Liste - Windows, Linux und NAS, Webseiten und Reverse Proxy, FRITZ!Box, Switches und USV
+
+## 0.73.0 - 2026-12-31
+
 - FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht
 - FRITZ!Box mit Benutzer: WhatsOnMyNet warnt, wenn die Oberfläche der Box aus dem Internet erreichbar ist, und übernimmt ihr Ereignisprotokoll in die Meldungen, z. B. abgelehnte Anmeldungen
 - Geräte: SNMP-Zugang und FRITZ!Box-Benutzer stehen jetzt gemeinsam unter „Bearbeiten“ im Bereich Zugangsdaten

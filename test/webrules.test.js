@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { memoryDb } from './helpers.js';
+import { migrate } from '../src/db.js';
 import { parseSyslog, createEvents } from '../src/events.js';
 import { createEventRules, ruleMatches, cleanMatch } from '../src/eventrules.js';
 import { regexRun, checkRegexTime } from '../src/lib/saferegex.js';
@@ -11,7 +12,7 @@ import { regexRun, checkRegexTime } from '../src/lib/saferegex.js';
 // (the view needs a browser: only its table of rules is taken)
 const src = fs.readFileSync(new URL('../public/js/views/eventrules.js', import.meta.url), 'utf8');
 const part = src.slice(src.indexOf('const WEB = {'), src.indexOf('const list = '));
-const { RULE_PRESETS } = await import(`data:text/javascript,${encodeURIComponent(part)}`);
+const { RULE_PRESETS, RULE_GROUPS } = await import(`data:text/javascript,${encodeURIComponent(part)}`);
 const preset = (k) => RULE_PRESETS.find((p) => p[0] === k);
 
 const npm = (ip, status, uri, host = 'chat.firma.local') => `<190>Dec 31 18:00:57 proxy npm: [31/Dec/2026:18:00:57 +0000] - ${status} ${status} - GET https ${host} "${uri}" [Client ${ip}] [Length 188] [Gzip -] [Sent-to 10.0.10.7] "Mozilla \\x22x\\x22 [y]" "-"`;
@@ -140,4 +141,30 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   hit('198.51.100.7', 5); await new Promise((r) => setTimeout(r, 20));
   assert.equal(sent.length, 5);
   rules.stop();
+});
+
+test('ready-made rules: each under one system, its name without a number that can be changed', async () => {
+  const T = fs.readFileSync(new URL('../public/js/i18n.js', import.meta.url), 'utf8');
+  const grouped = RULE_GROUPS.flatMap(([, l]) => l);
+  assert.deepEqual([...grouped].sort(), RULE_PRESETS.map(([k]) => k).sort());
+  for (const g of [...RULE_GROUPS.map(([x]) => x), 'own']) assert.equal(T.split(`'er.g.${g}'`).length, 3, `${g} in both languages`);
+  for (const [k,, x] of RULE_PRESETS) {
+    const names = [...T.matchAll(new RegExp(`'er\\.p\\.${k}': '([^']+)'`, 'g'))].map((m) => m[1]);
+    assert.equal(names.length, 2, k);
+    if (x?.count) for (const n of names) assert.doesNotMatch(n, /\b\d{1,2}\b/, n);
+  }
+});
+
+test('update: rules under the old name with numbers are renamed and known as ready-made, own names stay', () => {
+  const db = memoryDb();
+  const add = db.prepare("INSERT INTO event_rules(name, match, options, created_at, updated_at) VALUES(?, '{}', ?, '', '')");
+  add.run('Webseite: 10 Anmeldeversuche in 10 Min. von einer Adresse (Nextcloud, WordPress, Vaultwarden …)', '{"preset":"webGuess","count":{"n":4,"minutes":10}}');
+  add.run('Windows: 10 failed logons in 10 min (per computer)', '{}');
+  add.run('Mein SSH', '{"preset":"sshFail"}');
+  db.pragma('user_version = 60'); migrate(db, { quiet: true });
+  const rows = db.prepare('SELECT name, options FROM event_rules ORDER BY id').all().map((r) => [r.name, JSON.parse(r.options)]);
+  assert.deepEqual(rows, [
+    ['Webseite: viele Anmeldeversuche (Nextcloud, WordPress, Vaultwarden …)', { preset: 'webGuess', count: { n: 4, minutes: 10 } }],
+    ['Windows: failed logons', { preset: 'logonFail' }],
+    ['Mein SSH', { preset: 'sshFail' }]]);
 });
