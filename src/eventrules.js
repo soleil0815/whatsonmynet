@@ -178,6 +178,7 @@ export function senderIs(entry, row) {
 /**
  * Does a stored message match the filter? row: events_in (+ device_name). A message without source and log (NXLog
  * without JSON: only time, host, severity, id and text) cannot say where it came from - there the event id decides alone.
+ * That needs a rule that names ids: one with only a source ("FRITZ!Box") took every such Windows event for its own.
  */
 /** stats (optional): { regexMs, key } - the first group of the expression and how long the expression took (in its thread), for switching slow rules off */
 export function ruleMatches(m, row, stats = null) {
@@ -189,7 +190,7 @@ export function ruleMatches(m, row, stats = null) {
     if (id === null || id === undefined) return false;
     if (!(m._ranges || parseEventIds(m.eventIds) || []).some(([a, b]) => id >= a && id <= b)) return false;
   }
-  const unknownOrigin = row.event_id !== null && row.event_id !== undefined && !row.app && !row.channel;
+  const unknownOrigin = !!m.eventIds && row.event_id !== null && row.event_id !== undefined && !row.app && !row.channel;
   if (m.source && !unknownOrigin && !lower(row.app).includes(lower(m.source))) return false;
   if (m.channel && !unknownOrigin && !lower(row.channel).includes(lower(m.channel))) return false;
   if (m.from?.length && !m.from.some((f) => senderIs(f, row))) return false;

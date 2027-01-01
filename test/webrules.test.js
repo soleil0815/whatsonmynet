@@ -143,6 +143,17 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   rules.stop();
 });
 
+test('a rule with a source but no event ids does not take Windows events that name no source', () => {
+  const win = { kind: 'syslog', severity: 4, source_ip: '10.0.10.21', host: 'PC-0001', device_name: '', app: '', channel: '', event_id: 4021, account: '',
+    text: 'NT-AUTORITÄT\\SYSTEM This machine attempted to authenticate to a remote resource via NTLM. Username: ANONYMOUS LOGON Hostname: PC-0001' };
+  const fritz = cleanMatch(preset('fritzLogin')[1]);
+  assert.equal(ruleMatches(fritz, win), false);
+  assert.equal(ruleMatches(fritz, { ...win, event_id: null, app: 'FRITZ!Box', text: 'Anmeldung des Benutzers max an der FRITZ!Box-Benutzeroberfläche von IP-Adresse 10.0.10.5 gescheitert (falsches Kennwort).' }), true);
+  assert.equal(ruleMatches(cleanMatch({ channel: 'Security', words: 'logon' }), win), false, 'the same for the log');
+  // with ids the number still decides where the source is missing
+  assert.equal(ruleMatches(cleanMatch({ eventIds: '4021', source: 'NTLM' }), win), true);
+});
+
 test('ready-made rules: each under one system, its name without a number that can be changed', async () => {
   const T = fs.readFileSync(new URL('../public/js/i18n.js', import.meta.url), 'utf8');
   const grouped = RULE_GROUPS.flatMap(([, l]) => l);
