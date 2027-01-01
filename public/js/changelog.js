@@ -3,6 +3,13 @@
 // under its version number (see whatsNew in views/about.js). At the next release they get their number here.
 export const CHANGELOG = [
   { version: 'next', de: [
+    'Ereignisregeln: Die Liste zeigt bei jeder Regel, ab wie vielen Treffern sie meldet - so, wie es gerade eingestellt ist. Die Zahlen stehen deshalb nicht mehr im Namen der fertigen Regeln; vorhandene Regeln mit unverändertem Namen werden umbenannt, auch im Betreff ihrer Nachrichten',
+    'Ereignisregeln: Fertige Regeln sind nach System geordnet, in der Auswahl und in der Liste - Windows, Linux und NAS, Webseiten und Reverse Proxy, FRITZ!Box, Switches und USV',
+  ], en: [
+    'Event rules: the list shows for every rule from how many matches it notifies - as it is set at the moment. So the names of the ready-made rules no longer carry numbers; existing rules with an unchanged name are renamed, also in the subject of their notifications',
+    'Event rules: ready-made rules are sorted by system, in the choice and in the list - Windows, Linux and NAS, websites and reverse proxy, FRITZ!Box, switches and UPS',
+  ] },
+  { version: '0.73.0', date: '2026-12-31', de: [
     'FRITZ!Box mit Benutzer: Portfreigaben aus dem Internet stehen am Gerät, und eine neue oder geänderte wird gemeldet - auch eine, die ein Gerät selbst geöffnet hat. Vorhandene gelten beim ersten Auslesen als bekannt. Reine IPv6-Freigaben nennt die FRITZ!Box dabei nicht',
     'FRITZ!Box mit Benutzer: WhatsOnMyNet warnt, wenn die Oberfläche der Box aus dem Internet erreichbar ist, und übernimmt ihr Ereignisprotokoll in die Meldungen, z. B. abgelehnte Anmeldungen',
     'Geräte: SNMP-Zugang und FRITZ!Box-Benutzer stehen jetzt gemeinsam unter „Bearbeiten“ im Bereich Zugangsdaten',

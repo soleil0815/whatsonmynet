@@ -75,6 +75,16 @@ export const RULE_PRESETS = [
   ['upsBattery', { words: ['on battery', 'auf Batterie'] }, { state: { open: true, closeWords: ['on line', 'online', 'on mains', 'Netzbetrieb'], notifyClose: true } }],
 ];
 
+// Which system a ready-made rule is for - the order of the choice "New rule" and of the list. Every rule is in exactly one.
+export const RULE_GROUPS = [
+  ['windows', ['logonFail', 'lockout', 'userCreated', 'group', 'virus', 'defenderOff', 'srp', 'applocker', 'appControl', 'psSuspicious', 'psErrors', 'service', 'schedTask', 'logCleared']],
+  ['linux', ['sshFail', 'nasLogin']],
+  ['web', ['webGuess', 'webLogin', 'webScan', 'webErrors']],
+  ['fritz', ['fritzLogin']],
+  ['devices', ['portDown', 'upsBattery']],
+  ['all', ['deviceErrors']],   // severity only: that is also what Windows sends
+];
+
 const list = (a) => (Array.isArray(a) ? a.join(', ') : a || '');
 
 /** The ready-made rule this one was made from: as stored, or (made before that was kept) by its unchanged name */
@@ -104,10 +114,14 @@ function summary(m, preset = null) {
   if (m.regex && !(preset && preset[1].regex === m.regex)) parts.push(t('er.sum.regex', { v: m.regex.length > 50 ? `${m.regex.slice(0, 40)}…` : m.regex }));
   return parts.join(' · ');
 }
-/** Counting and open events in one line */
-function extras(r) {
+/** What the key of a ready-made rule is, in plain words (its expression unchanged) */
+const KEY_TEXT = { webLogin: 'er.sum.countAddr', webGuess: 'er.sum.countAddr', webScan: 'er.sum.countAddr', nasLogin: 'er.sum.countAddr', webErrors: 'er.sum.countSite' };
+/** From when a rule notifies, as it is set now - that is why no name of a ready-made rule carries a number */
+function extras(r, preset = null) {
   const parts = [];
-  if (r.count?.n > 1) parts.push(t(r.count.perKey ? 'er.sum.countKey' : r.count.perSender ? 'er.sum.countSender' : 'er.sum.count', { n: r.count.n, min: r.count.minutes }));
+  const key = preset && preset[1].regex === r.match?.regex ? KEY_TEXT[preset[0]] : null;
+  if (r.count?.n > 1) parts.push(t(r.count.perKey ? key || 'er.sum.countKey' : r.count.perSender ? 'er.sum.countSender' : 'er.sum.count', { n: r.count.n, min: r.count.minutes }));
+  else parts.push(t(r.state?.open ? 'er.sum.first' : 'er.sum.each'));
   if (r.state?.open) parts.push(t('er.sum.open'));
   return parts.join(' · ');
 }
@@ -123,16 +137,20 @@ export async function renderEventRules(main) {
     try { [rules, chans] = await Promise.all([get('/event-rules'), get('/channels').catch(() => [])]); } catch (e) { fail(e); return; }
     if (!body.isConnected) return;
     const chanName = (id) => chans.find((c) => c.id === id)?.name || '?';
+    // ready-made ones under the system they are for, own ones last; headings only where there is more than one kind
+    const groupOf = (r) => RULE_GROUPS.find(([, l]) => l.includes(presetOf(r)?.[0]))?.[0] || 'own';
+    const groups = [...RULE_GROUPS.map(([g]) => g), 'own'].map((g) => [g, rules.filter((r) => groupOf(r) === g)]).filter(([, l]) => l.length);
+    const head = (g) => (groups.length > 1 ? [h('tr', { class: 'group' }, h('td', { colspan: 6 }, t(`er.g.${g}`)))] : []);
     mount(box, rules.length ? h('div', { class: 'panel' }, h('div', { class: 'table-wrap' }, h('table', { class: 'data' },
       h('thead', {}, h('tr', {}, h('th', { class: 'min' }, t('switch.head')), h('th', {}, t('er.name')), h('th', {}, t('er.to')), h('th', {}, t('er.sending')), h('th', {}, t('er.hits')), h('th', {}))),
-      h('tbody', {}, rules.map((r) => h('tr', { class: r.enabled ? '' : 'muted' },
+      h('tbody', {}, groups.flatMap(([g, l]) => [...head(g), ...l.map((r) => h('tr', { class: r.enabled ? '' : 'muted' },
         h('td', { class: 'min nowrap' }, onOffSwitch({ on: r.enabled, label: r.name, disabled: isReadOnly(), onChange: async (on) => {
           await post(`/event-rules/${r.id}/enabled`, { enabled: on });
           toast(t(on ? 'switch.onDone' : 'switch.offDone', { name: r.name })); load();
         } })),
         h('td', {}, h('span', { class: 'name' }, r.name),
+          h('div', { class: 'small' }, extras(r, presetOf(r))),
           h('div', { class: 'sub' }, summary(r.match, presetOf(r))),
-          extras(r) ? h('div', { class: 'sub' }, extras(r)) : null,
           r.disabled_reason ? h('div', { class: 'sub bad-text' }, t('er.slowOff')) : null,
           r.blocked?.length ? h('div', { class: 'sub bad-text' }, t('er.blocked', { ids: r.blocked.join(', ') })) : null),
         h('td', { class: 'small' }, r.channels.map(chanName).join(', ')),
@@ -146,7 +164,7 @@ export async function renderEventRules(main) {
         h('td', { class: 'min nowrap' }, isReadOnly() ? null : [
           btn(t('edit'), { class: 'btn btn-sm btn-ghost', onclick: () => openRuleForm(r, load) }, 'edit'),
           // a ready-made one is switched off here; deleting it is in its form, not next to "Edit"
-          presetOf(r) ? h('div', { class: 'sub' }, t('er.isPreset')) : btn(t('delete'), { class: 'btn btn-sm btn-ghost', onclick: async () => { if (await removeRule(r)) load(); } }, 'trash')])))))))
+          presetOf(r) ? h('div', { class: 'sub' }, t('er.isPreset')) : btn(t('delete'), { class: 'btn btn-sm btn-ghost', onclick: async () => { if (await removeRule(r)) load(); } }, 'trash')])))])))))
       : h('div', { class: 'panel panel-pad' }, h('p', { class: 'muted', style: { margin: '0 0 10px' } }, t('er.none')),
         isReadOnly() ? null : btn(t('er.new'), { class: 'btn btn-primary btn-sm', onclick: () => openRuleForm(null, load) }, 'plus')));
     lockForEditing(body);
@@ -198,7 +216,8 @@ export async function openRuleForm(rule, done, preset = null) {
   const syncState = () => { stateBox.hidden = !o.open.checked; };
   o.open.addEventListener('change', syncState); syncState();
   const name = input('name', v.name, { required: true, maxlength: 120 });
-  const presetSel = rule ? null : select('preset', [['', t('er.f.presetNone')], ...RULE_PRESETS.map(([k]) => [k, t(`er.p.${k}`)])], '');
+  const presetSel = rule ? null : h('select', { name: 'preset' }, h('option', { value: '' }, t('er.f.presetNone')),
+    RULE_GROUPS.map(([g, l]) => h('optgroup', { label: t(`er.g.${g}`) }, l.map((k) => h('option', { value: k }, t(`er.p.${k}`))))));
   // rules for websites need the log of the reverse proxy: how to get it here is in the manual, per system
   const webHint = h('div', { class: 'full note', hidden: true }, h('div', {}, t('er.f.webHint'), ' ',
     h('a', { href: `/help#${slug(t('er.f.webHelp'))}`, target: '_blank', rel: 'noopener' }, t('er.f.webLink'))));

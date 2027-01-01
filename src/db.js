@@ -914,6 +914,29 @@ export const MIGRATIONS = [
   // 60: the event log of a FRITZ!Box (boxlog.js): wanted or not, and what was in it at the last reading
   { sql: `ALTER TABLE line_access ADD COLUMN log_on INTEGER NOT NULL DEFAULT 1;
      ALTER TABLE line_access ADD COLUMN log_state TEXT;`, unless: "SELECT 1 FROM pragma_table_info('line_access') WHERE name = 'log_on'" },
+  // 61: the names of ready-made rules carry no numbers any more (the list shows the limit as it is set). Rules still
+  // under their old name follow, and are marked as ready-made; a name given by hand stays
+  [
+    ['sshFail', 'SSH: 5 fehlgeschlagene Anmeldungen in 10 Min. (je Rechner)', 'SSH: fehlgeschlagene Anmeldungen'],
+    ['sshFail', 'SSH: 5 failed logons in 10 min (per computer)', 'SSH: failed logons'],
+    ['logonFail', 'Windows: 10 fehlgeschlagene Anmeldungen in 10 Min. (je Rechner)', 'Windows: fehlgeschlagene Anmeldungen'],
+    ['logonFail', 'Windows: 10 failed logons in 10 min (per computer)', 'Windows: failed logons'],
+    ['webLogin', 'Webseite: 20 abgelehnte Zugriffe (401/403) in 10 Min. von einer Adresse', 'Webseite: viele abgelehnte Zugriffe (401/403)'],
+    ['webLogin', 'Website: 20 refused requests (401/403) in 10 min from one address', 'Website: many refused requests (401/403)'],
+    ['webGuess', 'Webseite: 10 Anmeldeversuche in 10 Min. von einer Adresse (Nextcloud, WordPress, Vaultwarden …)', 'Webseite: viele Anmeldeversuche (Nextcloud, WordPress, Vaultwarden …)'],
+    ['webGuess', 'Website: 10 sign-in attempts in 10 min from one address (Nextcloud, WordPress, Vaultwarden …)', 'Website: many sign-in attempts (Nextcloud, WordPress, Vaultwarden …)'],
+    ['nasLogin', 'NAS: 5 fehlgeschlagene Anmeldungen in 10 Min. von einer Adresse (Synology, QNAP, TrueNAS …)', 'NAS: fehlgeschlagene Anmeldungen (Synology, QNAP, TrueNAS …)'],
+    ['nasLogin', 'NAS: 5 failed sign-ins in 10 min from one address (Synology, QNAP, TrueNAS …)', 'NAS: failed sign-ins (Synology, QNAP, TrueNAS …)'],
+    ['webErrors', 'Webseite: 20 Serverfehler (5xx) in 10 Min.', 'Webseite: viele Serverfehler (5xx)'],
+    ['webErrors', 'Website: 20 server errors (5xx) in 10 min', 'Website: many server errors (5xx)'],
+    ['portDown', 'Switch-Port down (offen bis „up“)', 'Switch-Port down'],
+    ['portDown', 'Switch port down (open until "up")', 'Switch port down'],
+    ['upsBattery', 'USV auf Batterie (offen bis Netzbetrieb)', 'USV auf Batterie'],
+    ['upsBattery', 'UPS on battery (open until back on mains)', 'UPS on battery'],
+    ['deviceErrors', 'Fehler eines Geräts (Syslog)', 'Fehler eines Geräts oder Rechners (Syslog)'],
+    ['deviceErrors', 'Errors of a device (syslog)', 'Errors of a device or computer (syslog)'],
+  ].map(([key, was, now]) => `UPDATE event_rules SET name = '${now}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+     options = json_set(CASE WHEN json_valid(options) THEN options ELSE '{}' END, '$.preset', '${key}') WHERE name = '${was}';`).join('\n'),
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached

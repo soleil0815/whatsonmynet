@@ -6,6 +6,11 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Event rules: the list shows for every rule from how many matches it notifies - as it is set at the moment. So the names of the ready-made rules no longer carry numbers; existing rules with an unchanged name are renamed, also in the subject of their notifications
+- Event rules: ready-made rules are sorted by system, in the choice and in the list - Windows, Linux and NAS, websites and reverse proxy, FRITZ!Box, switches and UPS
+
+## 0.73.0 - 2026-12-31
+
 - FRITZ!Box with a user: port forwards from the internet are shown on the device, and a new or changed one is reported - also one a device opened by itself. Those that exist count as known at the first reading. The FRITZ!Box does not list permissions for IPv6 only
 - FRITZ!Box with a user: WhatsOnMyNet warns when the web interface of the box can be reached from the internet, and takes its event log into the messages, e.g. refused sign-ins
 - Devices: SNMP access and FRITZ!Box user are now together under "Edit", in the section Access data
