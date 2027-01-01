@@ -6,6 +6,10 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 
 ## Nächste Version (noch nicht veröffentlicht)
 
+- Ereignisregeln: Die Regel „FRITZ!Box: abgelehnte Anmeldung“ meldete Windows-Ereignisse, in denen die Quelle fehlt und das Wort „Logon“ steht. Regeln, die eine Quelle oder ein Protokoll, aber keine Ereignisnummer verlangen, treffen solche Meldungen nicht mehr
+
+## 0.74.0 - 2027-01-01
+
 - Ereignisregeln: Die Liste zeigt bei jeder Regel, ab wie vielen Treffern sie meldet - so, wie es gerade eingestellt ist. Die Zahlen stehen deshalb nicht mehr im Namen der fertigen Regeln; vorhandene Regeln mit unverändertem Namen werden umbenannt, auch im Betreff ihrer Nachrichten
 - Ereignisregeln: Fertige Regeln sind nach System geordnet, in der Auswahl und in der Liste - Windows, Linux und NAS, Webseiten und Reverse Proxy, FRITZ!Box, Switches und USV
 

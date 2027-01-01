@@ -6,6 +6,10 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 
 ## Next version (not released yet)
 
+- Event rules: the rule "FRITZ!Box: refused sign-in" reported Windows events that name no source and contain the word "logon". Rules that ask for a source or a log but no event id no longer match such messages
+
+## 0.74.0 - 2027-01-01
+
 - Event rules: the list shows for every rule from how many matches it notifies - as it is set at the moment. So the names of the ready-made rules no longer carry numbers; existing rules with an unchanged name are renamed, also in the subject of their notifications
 - Event rules: ready-made rules are sorted by system, in the choice and in the list - Windows, Linux and NAS, websites and reverse proxy, FRITZ!Box, switches and UPS
 
