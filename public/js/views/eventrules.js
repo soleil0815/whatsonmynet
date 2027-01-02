@@ -16,6 +16,15 @@ import { slug } from '../md.js';
 const WEB = {
   status: (s) => `(?:^|\\s)([0-9a-f.:]+) \\S+ \\S+ \\[[^\\]]+\\] "[^"]*" ${s} |\\] [^"\\]]*${s} - [A-Z]+ https? \\S+ "[^"]*" \\[Client ([^\\]]+)\\]`,
   get any() { return this.status('\\d{3}'); },
+  // refused: the page (without its query) is a second key. Whoever guesses a password asks for the same page again and
+  // again; a scanner asks for hundreds of different ones once each - that is noise. The address stays the first group
+  refused: '(?:^|\\s)([0-9a-f.:]+) \\S+ \\S+ \\[[^\\]]+\\] "[A-Z]+ (?<page>[^"? ]*)[^"]*" 40[13] |\\] [^"\\]]*40[13] - [A-Z]+ https? \\S+ (?="[^"]*" \\[Client ([^\\]]+)\\])"(?<page2>[^"?]*)',
+  // handed out: a file with secrets was answered with 200. Not below the WebDAV addresses of Nextcloud and ownCloud, where
+  // people keep such files of their own. The key is the site where the line names it, else the address
+  get found() {
+    const path = '(?!/remote\\.php/|/webdav)[^"? ]*/\\.(?:env|git/|aws/)';
+    return `(?:^|\\s)([0-9a-f.:]+) \\S+ \\S+ \\[[^\\]]+\\] "(?:GET|POST) (?=${path})[^"]*" 20[06] |\\] [^"\\]]*20[06] - (?:GET|POST) https? (\\S+) "(?=${path})`;
+  },
   // errors of the server: the key is the site, where the line names it
   site: '\\] "[^"]*" 5\\d\\d |\\] [^"\\]]*5\\d\\d - [A-Z]+ https? (\\S+) "',
   // signing in = POST to one of these addresses. Counted whatever the answer is: many programs answer a wrong password
@@ -63,9 +72,11 @@ export const RULE_PRESETS = [
   ['logonFail', { eventIds: '4625', source: 'Security-Auditing', notWords: 'Anmeldetyp: 5, Logon Type: 5, 0xc000005e' }, { count: { n: 10, minutes: 10, perSender: true } }],
   // Web servers and reverse proxies: the usual access log ("combined" of nginx and Apache, also Traefik) and the format of
   // the Nginx Proxy Manager. The sender is always the proxy, so it is counted per address of the visitor (the key)
-  ['webLogin', { kind: 'syslog', words: ['401', '403'], regex: WEB.status('40[13]') }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  ['webLogin', { kind: 'syslog', words: ['401', '403'], regex: WEB.refused }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   ['webGuess', { kind: 'syslog', words: ['POST'], regex: WEB.signIn }, { count: { n: 10, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
-  ['webScan', { kind: 'syslog', words: WEB.scan, regex: WEB.any }, { count: { n: 3, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
+  ['webFound', { kind: 'syslog', words: ['/.env', '/.git/', '/.aws/'], regex: WEB.found }, { state: { open: true, expireHours: 24 } }],
+  // (bots do this all day: collected once a day)
+  ['webScan', { kind: 'syslog', words: WEB.scan, regex: WEB.any }, { count: { n: 3, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 }, digestMin: 1440 }],
   ['webErrors', { kind: 'syslog', regex: WEB.site }, { count: { n: 20, minutes: 10, perKey: true }, state: { open: true, expireHours: 1 } }],
   // refused sign-ins at a NAS, from its own syslog: Synology, QNAP (QuLog), TrueNAS (audit), Unraid, openmediavault, and
   // PAM as many Linux systems have it. The key is the address it came from
@@ -79,7 +90,7 @@ export const RULE_PRESETS = [
 export const RULE_GROUPS = [
   ['windows', ['logonFail', 'lockout', 'userCreated', 'group', 'virus', 'defenderOff', 'srp', 'applocker', 'appControl', 'psSuspicious', 'psErrors', 'service', 'schedTask', 'logCleared']],
   ['linux', ['sshFail', 'nasLogin']],
-  ['web', ['webGuess', 'webLogin', 'webScan', 'webErrors']],
+  ['web', ['webGuess', 'webLogin', 'webFound', 'webScan', 'webErrors']],
   ['fritz', ['fritzLogin']],
   ['devices', ['portDown', 'upsBattery']],
   ['all', ['deviceErrors']],   // severity only: that is also what Windows sends
@@ -115,7 +126,7 @@ function summary(m, preset = null) {
   return parts.join(' · ');
 }
 /** What the key of a ready-made rule is, in plain words (its expression unchanged) */
-const KEY_TEXT = { webLogin: 'er.sum.countAddr', webGuess: 'er.sum.countAddr', webScan: 'er.sum.countAddr', nasLogin: 'er.sum.countAddr', webErrors: 'er.sum.countSite' };
+const KEY_TEXT = { webLogin: 'er.sum.countPage', webGuess: 'er.sum.countAddr', webScan: 'er.sum.countAddr', nasLogin: 'er.sum.countAddr', webErrors: 'er.sum.countSite' };
 /** From when a rule notifies, as it is set now - that is why no name of a ready-made rule carries a number */
 function extras(r, preset = null) {
   const parts = [];
@@ -220,9 +231,12 @@ export async function openRuleForm(rule, done, preset = null) {
     RULE_GROUPS.map(([g, l]) => h('optgroup', { label: t(`er.g.${g}`) }, l.map((k) => h('option', { value: k }, t(`er.p.${k}`))))));
   // rules for websites need the log of the reverse proxy: how to get it here is in the manual, per system
   const webHint = h('div', { class: 'full note', hidden: true }, h('div', {}, t('er.f.webHint'), ' ',
-    h('a', { href: `/help#${slug(t('er.f.webHelp'))}`, target: '_blank', rel: 'noopener' }, t('er.f.webLink'))));
+    h('a', { href: `/help#${slug(t('er.f.webHelp'))}`, target: '_blank', rel: 'noopener' }, t('er.f.webLink'))),
+    h('div', { class: 'small', style: { marginTop: '6px' } }));
+  const foundHint = webHint.lastChild;
   const own = rule ? presetOf(rule) : null;
-  webHint.hidden = !own?.[0].startsWith('web');
+  const showWebHint = (k) => { webHint.hidden = !k?.startsWith('web'); foundHint.hidden = k !== 'webFound'; foundHint.textContent = t('er.f.foundHint'); };
+  showWebHint(own?.[0]);
   function fillFrom(p) {
     const m = { eventIds: '', source: '', channel: '', from: '', words: '', notWords: '', kind: '', maxSeverity: '7', regex: '', ...p[1] };
     for (const [k, el] of Object.entries(f)) el.value = list(m[k] ?? '');
@@ -234,9 +248,10 @@ export async function openRuleForm(rule, done, preset = null) {
   }
   presetSel?.addEventListener('change', () => {
     const p = RULE_PRESETS.find(([k]) => k === presetSel.value);
-    webHint.hidden = !presetSel.value.startsWith('web');
+    showWebHint(presetSel.value);
     if (!p) return;
     fillFrom(p);
+    mode.value = p[2]?.digestMin ? 'digest' : 'each'; digestMin.value = String(p[2]?.digestMin || 15); sync();
     if (!name.value.trim() || RULE_PRESETS.some(([k]) => name.value === t(`er.p.${k}`))) name.value = t(`er.p.${p[0]}`);
   });
   const selected = new Set(v.channels || []);
@@ -247,7 +262,8 @@ export async function openRuleForm(rule, done, preset = null) {
     : h('p', { class: 'full muted small' }, state.user.isAdmin ? t('mon.f.noChannelsAdmin') : t('mon.f.noChannels'));
   const mode = select('mode', [['each', t('er.f.each')], ['digest', t('er.f.digest')]], v.mode);
   const maxBox = field(t('er.f.perHour'), input('max_per_hour', v.max_per_hour, { type: 'number', min: 1, max: 500 }), t('er.f.perHourHint'));
-  const digestBox = field(t('er.f.digestMin'), input('digest_min', v.digest_min, { type: 'number', min: 1, max: 1440 }), t('er.f.digestHint'));
+  const digestMin = input('digest_min', v.digest_min, { type: 'number', min: 1, max: 1440 });
+  const digestBox = field(t('er.f.digestMin'), digestMin, t('er.f.digestHint'));
   const sync = () => { maxBox.hidden = mode.value !== 'each'; };
   mode.addEventListener('change', sync); sync();
   const testOut = h('div', { class: 'full', 'aria-live': 'polite' });

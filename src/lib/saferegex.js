@@ -227,17 +227,21 @@ parentPort.on('message', ({ src, text, group }) => {
     if (cache.size >= 500) cache.clear();
     cache.set(src, re);
   }
-  let state = 3; let key = '';
+  let state = 3; let key = ''; let page = '';
   const a = performance.now();
   if (re) {
     const m = re.exec(text);
     state = m ? 1 : 2;
     // the first group that took part: "a(x)|b(y)" has its key in either half
     if (m && group) key = String(m.slice(1).find((x) => x !== undefined) ?? '').slice(0, 120);
+    // a group named "page…" is a second key, for counting only
+    if (m && group && m.groups) page = String(Object.entries(m.groups).find(([n, x]) => n.startsWith('page') && x !== undefined)?.[1] ?? '').slice(0, 120);
   }
   num[0] = performance.now() - a;
   out[0] = key.length;
   for (let i = 0; i < key.length; i++) out[i + 1] = key.charCodeAt(i);
+  out[121] = page.length;
+  for (let i = 0; i < page.length; i++) out[i + 122] = page.charCodeAt(i);
   Atomics.store(ctrl, 0, state);
   Atomics.notify(ctrl, 0);
 });
@@ -247,7 +251,7 @@ Atomics.notify(ctrl, 1);
 let runner = null;
 
 function startRunner() {
-  const buf = { ctrl: new SharedArrayBuffer(12), num: new SharedArrayBuffer(8), out: new SharedArrayBuffer(2 * 121) };
+  const buf = { ctrl: new SharedArrayBuffer(12), num: new SharedArrayBuffer(8), out: new SharedArrayBuffer(2 * 242) };
   const w = new Worker(RUNNER, { eval: true, workerData: buf, resourceLimits: { maxOldGenerationSizeMb: 64 } });
   w.unref();
   const r = { w, ctrl: new Int32Array(buf.ctrl), num: new Float64Array(buf.num), out: new Uint16Array(buf.out) };
@@ -261,7 +265,7 @@ function startRunner() {
 
 /**
  * Runs a (checked) expression on a text in the thread, case-insensitive like compileRegex. → { match, key, ms }:
- * key = the first group that matched (group: true), ms = the time of the expression itself. Throws { code: 'REGEX_TIMEOUT', ms }
+ * key = the first group that matched (group: true), page = the group named "page…", if there is one, ms = the time of the expression itself. Throws { code: 'REGEX_TIMEOUT', ms }
  * when it did not finish within limitMs (the thread is stopped), HttpError(err.regexInvalid) for an invalid one.
  */
 export function regexRun(src, text, { group = false, limitMs = HARD_MS } = {}, retried = false) {
@@ -280,7 +284,6 @@ export function regexRun(src, text, { group = false, limitMs = HARD_MS } = {}, r
     throw Object.assign(new Error(`regular expression stopped after ${limitMs} ms`), { code: 'REGEX_TIMEOUT', ms: limitMs });
   }
   if (state === 3) throw new HttpError(400, 'err.regexInvalid', undefined, 'regex');
-  const len = Math.min(120, r.out[0]);
-  const key = state === 1 && len ? String.fromCharCode(...r.out.subarray(1, 1 + len)) : '';
-  return { match: state === 1, key, ms: r.num[0] };
+  const read = (at) => { const len = Math.min(120, r.out[at]); return state === 1 && len ? String.fromCharCode(...r.out.subarray(at + 1, at + 1 + len)) : ''; };
+  return { match: state === 1, key: read(0), page: read(121), ms: r.num[0] };
 }

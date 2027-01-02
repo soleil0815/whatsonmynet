@@ -4,8 +4,14 @@
 export const CHANGELOG = [
   { version: 'next', de: [
     'Ereignisregeln: Die Regel „FRITZ!Box: abgelehnte Anmeldung“ meldete Windows-Ereignisse, in denen die Quelle fehlt und das Wort „Logon“ steht. Regeln, die eine Quelle oder ein Protokoll, aber keine Ereignisnummer verlangen, treffen solche Meldungen nicht mehr',
+    'Webseiten: Die Regel „viele abgelehnte Zugriffe“ meldet nur noch, wenn eine Adresse immer wieder dieselbe Seite aufruft, also jemand Passwörter probiert. Scanner, die viele verschiedene Adressen je einmal abfragen, lösen sie nicht mehr aus. Vorhandene Regeln werden umgestellt, wenn ihr Ausdruck unverändert ist',
+    'Webseiten: neue fertige Regel „geheime Datei ausgeliefert“ - meldet, wenn eine .env oder ein .git-Ordner wirklich herausgegeben wurde. Im Handbuch steht, wie der Proxy solche Aufrufe von vornherein abweist',
+    'Ereignisregeln: „Gesammelt“ gilt jetzt auch für Regeln, die erst ab mehreren Treffern melden. „Suche nach Lücken“ ist neu auf eine Nachricht am Tag voreingestellt',
   ], en: [
     'Event rules: the rule "FRITZ!Box: refused sign-in" reported Windows events that name no source and contain the word "logon". Rules that ask for a source or a log but no event id no longer match such messages',
+    'Websites: the rule "many refused requests" now only notifies when one address asks for the same page again and again, that is, someone is trying passwords. Scanners that ask for many different addresses once each no longer set it off. Existing rules are changed over if their expression is unchanged',
+    'Websites: new ready-made rule "secret file handed out" - notifies when a .env or a .git folder was really given out. The manual shows how the proxy turns such requests away from the start',
+    'Event rules: "collected" now also holds for rules that notify only from several matches. "Looking for holes" is newly preset to one notification a day',
   ] },
   { version: '0.74.0', date: '2027-01-01', de: [
     'Ereignisregeln: Die Liste zeigt bei jeder Regel, ab wie vielen Treffern sie meldet - so, wie es gerade eingestellt ist. Die Zahlen stehen deshalb nicht mehr im Namen der fertigen Regeln; vorhandene Regeln mit unverändertem Namen werden umbenannt, auch im Betreff ihrer Nachrichten',

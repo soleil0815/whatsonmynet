@@ -103,7 +103,7 @@ test('NAS: refused sign-ins as the makers write them, key = where from', () => {
 });
 
 test('their expressions pass the check for speed', async () => {
-  for (const k of ['webLogin', 'webGuess', 'webScan', 'webErrors', 'nasLogin']) assert.ok(await checkRegexTime(preset(k)[1].regex) < 20, k);
+  for (const k of ['webLogin', 'webGuess', 'webFound', 'webScan', 'webErrors', 'nasLogin']) assert.ok(await checkRegexTime(preset(k)[1].regex) < 20, k);
 });
 
 test('counted per visitor, each reported once; a scan from many addresses goes out collected', async () => {
@@ -128,7 +128,7 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   hit('198.51.100.7', 50);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(sent.length, 1, 'once, though it goes on');
-  assert.deepEqual(sent[0].threshold, { n: 5, minutes: 10, who: '198.51.100.7' });
+  assert.deepEqual(sent[0].threshold, { n: 5, minutes: 10, who: '198.51.100.7 → /' });
   assert.equal(rules.openEvents()[0].key, '198.51.100.7');
   for (let i = 1; i <= 6; i++) hit(`192.0.2.${i}`, 5);
   await new Promise((r) => setTimeout(r, 20));
@@ -141,6 +141,51 @@ test('counted per visitor, each reported once; a scan from many addresses goes o
   hit('198.51.100.7', 5); await new Promise((r) => setTimeout(r, 20));
   assert.equal(sent.length, 5);
   rules.stop();
+});
+
+test('a scanner is no attack: different pages do not count together, the same page does', async () => {
+  const db = memoryDb(); const sent = []; let t = Date.parse('2027-01-02T06:40:00Z');
+  db.prepare("INSERT INTO channels(name,type,config,language,is_default,enabled,created_at) VALUES('M','email','','de',0,1,'')").run();
+  const rules = createEventRules({ db, now: () => new Date(t), channels: { notifyIds: async (ids, ev) => { sent.push(ev); return ['M']; } } });
+  const make = (k, o = {}) => rules.create({ name: k, preset: k, match: preset(k)[1], channels: [1], ...preset(k)[2], ...o });
+  make('webLogin'); rules.start();
+  const put = db.prepare("INSERT INTO events_in(at,kind,source_ip,severity,host,app,text) VALUES(?,'syslog','10.0.10.8',6,'proxy','npm',?)");
+  const hit = async (line) => { const r = row(line); const at = new Date(t += 200).toISOString(); rules.onEvent({ ...r, at, id: Number(put.run(at, r.text).lastInsertRowid), device_id: null }); await new Promise((z) => setImmediate(z)); };
+  for (const f of [npm, combined, others.caddy]) for (let i = 0; i < 40; i++) await hit(f('203.0.113.9', i % 2 ? 403 : 401, `/.env.${i}`));
+  assert.equal(sent.length, 0, 'forty pages once each');
+  for (const [n, f] of [npm, combined, others.caddy].entries()) {
+    for (let i = 0; i < 19; i++) await hit(f(`198.51.100.${n}`, 401, `/admin?try=${i}`));
+    assert.equal(sent.length, n);
+    await hit(f(`198.51.100.${n}`, 401, '/admin'));
+    assert.equal(sent.length, n + 1); assert.equal(sent[n].threshold.who, `198.51.100.${n} → /admin`);
+  }
+  // collected once a day, though it counts
+  sent.length = 0;
+  make('webScan', { mode: 'digest', digest_min: preset('webScan')[2].digestMin });
+  for (let i = 0; i < 9; i++) await hit(npm('203.0.113.20', 404, `/.env.${i}`));
+  for (let i = 0; i < 9; i++) await hit(npm('203.0.113.21', 404, '/.git/config'));
+  await rules.flush(); assert.equal(sent.length, 0);
+  t += 1441 * 60000; await rules.flush();
+  assert.equal(sent.length, 1); assert.equal(sent[0].count, 6, 'three of each visitor');
+  rules.stop();
+});
+
+test('a secret file was really handed out', () => {
+  for (const [f, k] of [[npm, 'chat.firma.local'], [others.caddy, 'chat.firma.local'], [combined, '203.0.113.9'], [others.haproxy, '203.0.113.9']]) {
+    for (const u of ['/.env', '/app/.env.production', '/.git/config', '/.git/config?x=1', '/.aws/credentials']) assert.equal(key('webFound', f('203.0.113.9', 200, u)), k, u);
+    for (const [s, u] of [[404, '/.env'], [403, '/.git/config'], [304, '/.env'], [301, '/.env'], [200, '/'], [200, '/x?f=/.env'], [200, '/repo.git/info'], [200, '/.github/x'], [200, '/remote.php/dav/files/max/.env']]) assert.equal(key('webFound', f('203.0.113.9', s, u)), null, `${s} ${u}`);
+  }
+});
+
+test('update: the rule for refused requests gets the new expression, a changed one stays', () => {
+  const db = memoryDb();
+  const old = String.raw`(?:^|\s)([0-9a-f.:]+) \S+ \S+ \[[^\]]+\] "[^"]*" 40[13] |\] [^"\]]*40[13] - [A-Z]+ https? \S+ "[^"]*" \[Client ([^\]]+)\]`;
+  const add = db.prepare("INSERT INTO event_rules(name, match, options, created_at, updated_at) VALUES('x', ?, '{}', '', '')");
+  add.run(JSON.stringify({ words: ['401'], regex: old })); add.run(JSON.stringify({ regex: `${old}x` }));
+  db.pragma('user_version = 61'); migrate(db, { quiet: true });
+  const m = db.prepare('SELECT match FROM event_rules ORDER BY id').pluck().all().map((x) => JSON.parse(x));
+  assert.deepEqual(m[0], { words: ['401'], regex: preset('webLogin')[1].regex });
+  assert.equal(m[1].regex, `${old}x`);
 });
 
 test('a rule with a source but no event ids does not take Windows events that name no source', () => {

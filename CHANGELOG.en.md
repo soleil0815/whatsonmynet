@@ -7,6 +7,9 @@ What changed in WhatsOnMyNet - the same texts the program shows under *About Wha
 ## Next version (not released yet)
 
 - Event rules: the rule "FRITZ!Box: refused sign-in" reported Windows events that name no source and contain the word "logon". Rules that ask for a source or a log but no event id no longer match such messages
+- Websites: the rule "many refused requests" now only notifies when one address asks for the same page again and again, that is, someone is trying passwords. Scanners that ask for many different addresses once each no longer set it off. Existing rules are changed over if their expression is unchanged
+- Websites: new ready-made rule "secret file handed out" - notifies when a .env or a .git folder was really given out. The manual shows how the proxy turns such requests away from the start
+- Event rules: "collected" now also holds for rules that notify only from several matches. "Looking for holes" is newly preset to one notification a day
 
 ## 0.74.0 - 2027-01-01
 
