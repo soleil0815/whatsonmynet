@@ -7,6 +7,9 @@ Was sich in WhatsOnMyNet geändert hat - dieselben Texte wie im Programm unter *
 ## Nächste Version (noch nicht veröffentlicht)
 
 - Ereignisregeln: Die Regel „FRITZ!Box: abgelehnte Anmeldung“ meldete Windows-Ereignisse, in denen die Quelle fehlt und das Wort „Logon“ steht. Regeln, die eine Quelle oder ein Protokoll, aber keine Ereignisnummer verlangen, treffen solche Meldungen nicht mehr
+- Webseiten: Die Regel „viele abgelehnte Zugriffe“ meldet nur noch, wenn eine Adresse immer wieder dieselbe Seite aufruft, also jemand Passwörter probiert. Scanner, die viele verschiedene Adressen je einmal abfragen, lösen sie nicht mehr aus. Vorhandene Regeln werden umgestellt, wenn ihr Ausdruck unverändert ist
+- Webseiten: neue fertige Regel „geheime Datei ausgeliefert“ - meldet, wenn eine .env oder ein .git-Ordner wirklich herausgegeben wurde. Im Handbuch steht, wie der Proxy solche Aufrufe von vornherein abweist
+- Ereignisregeln: „Gesammelt“ gilt jetzt auch für Regeln, die erst ab mehreren Treffern melden. „Suche nach Lücken“ ist neu auf eine Nachricht am Tag voreingestellt
 
 ## 0.74.0 - 2027-01-01
 

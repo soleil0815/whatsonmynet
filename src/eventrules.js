@@ -203,7 +203,7 @@ export function ruleMatches(m, row, stats = null) {
     let r;
     // with stats the first group comes along (the key of an open event) - one run instead of two
     try { r = regexRun(m.regex, row.text, { group: !!stats }); } catch (e) { if (stats && e.code === 'REGEX_TIMEOUT') stats.regexMs = e.ms; throw e; }
-    if (stats) { stats.regexMs = r.ms; stats.key = r.key; }
+    if (stats) { stats.regexMs = r.ms; stats.key = r.key; stats.page = r.page; }
     if (!r.match) return false;
   }
   return true;
@@ -401,7 +401,9 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
       // counting: held until N came in the window (per sender if wanted), then all together in one notification
       if (rule.count?.n > 1) {
         const key = rule.count.perKey && 'key' in st ? st.key : '';
-        const grp = [rule.count.perSender ? row.source_ip : '', key].filter(Boolean).join(' ');
+        // a second key (group "page…"): only the same page again and again counts together
+        const page = rule.count.perKey ? st.page || '' : '';
+        const grp = [rule.count.perSender ? row.source_ip : '', key, page].filter(Boolean).join(' ');
         db.prepare('INSERT INTO event_rule_hits(rule_id, event_id, at, held, grp) VALUES(?,?,?,1,?)').run(rule.id, row.id, at, grp);
         const held = db.prepare('SELECT id, event_id, at FROM event_rule_hits WHERE rule_id=? AND held=1 AND grp=? AND sent_at IS NULL AND at >= ? ORDER BY id')
           .all(rule.id, grp, new Date(now().getTime() - rule.count.minutes * 60000).toISOString());
@@ -409,6 +411,7 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
         const ids = held.map((h) => h.id);
         markHits(ids, 'UPDATE event_rule_hits SET held=0');
         if (rule.state?.open && openOrBump(rule, full, 'key' in st ? st.key : null)) { markHits(ids, 'UPDATE event_rule_hits SET sent_at=?', iso()); continue; }
+        if (rule.mode === 'digest') continue;   // collected: goes out with the next round that is due (flush)
         // per key there can be hundreds at once (a scan from many addresses): beyond the limit they go out collected (flush)
         if (rule.count.perKey) {
           const t = now().getTime(); const sent = (singles.get(rule.id) || []).filter((x) => t - x < 3600000);
@@ -417,7 +420,7 @@ export function createEventRules({ db, channels, settings = null, now = () => ne
         }
         const events = held.slice(-DIGEST_LIST).map((h) => eventRow(h.event_id)).filter(Boolean);
         for (const id of ids) inflight.add(id);
-        deliver(rule, events, held.length, held[0].at, { threshold: { n: rule.count.n, minutes: rule.count.minutes, who: [rule.count.perSender ? full.device_name || full.host || row.source_ip : '', key].filter(Boolean).join(', ') } })
+        deliver(rule, events, held.length, held[0].at, { threshold: { n: rule.count.n, minutes: rule.count.minutes, who: [rule.count.perSender ? full.device_name || full.host || row.source_ip : '', [key, page].filter(Boolean).join(' → ')].filter(Boolean).join(', ') } })
           .then((reached) => { if (reached.length) markHits(ids, 'UPDATE event_rule_hits SET sent_at=?', iso()); else markHits(ids, 'UPDATE event_rule_hits SET tries=tries+1, next_try=?', new Date(now().getTime() + RETRY_MS).toISOString()); })
           .catch((e) => log.warn(`Event rule "${rule.name}": ${e.message}`))
           .finally(() => { for (const id of ids) inflight.delete(id); });

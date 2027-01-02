@@ -937,6 +937,10 @@ export const MIGRATIONS = [
     ['deviceErrors', 'Errors of a device (syslog)', 'Errors of a device or computer (syslog)'],
   ].map(([key, was, now]) => `UPDATE event_rules SET name = '${now}', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
      options = json_set(CASE WHEN json_valid(options) THEN options ELSE '{}' END, '$.preset', '${key}') WHERE name = '${was}';`).join('\n'),
+  // 62: the ready-made rule "many refused requests" counts per page as well (a scanner asks for each page once); where the
+  // expression is still the one it came with
+  String.raw`UPDATE event_rules SET match = json_set(match, '$.regex', '(?:^|\s)([0-9a-f.:]+) \S+ \S+ \[[^\]]+\] "[A-Z]+ (?<page>[^"? ]*)[^"]*" 40[13] |\] [^"\]]*40[13] - [A-Z]+ https? \S+ (?="[^"]*" \[Client ([^\]]+)\])"(?<page2>[^"?]*)'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE json_valid(match) AND json_extract(match, '$.regex') = '(?:^|\s)([0-9a-f.:]+) \S+ \S+ \[[^\]]+\] "[^"]*" 40[13] |\] [^"\]]*40[13] - [A-Z]+ https? \S+ "[^"]*" \[Client ([^\]]+)\]';`,
 ];
 
 // The messages of the devices (SNMP traps, syslog, Windows events): a file of their own next to the database, attached
